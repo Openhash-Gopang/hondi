@@ -14250,6 +14250,8 @@ export default {
     if (pathname === '/admin/plan-set')          return handleAdminPlanSet(request, env, corsHeaders);
     if (pathname === '/admin/plan-deposits')     return handleAdminPlanDeposits(request, env, corsHeaders);
     if (pathname === '/biz/plan-request')        return handlePlanRequest(request, env, corsHeaders);
+    if (pathname === '/biz/receipt-request')     return handleReceiptRequest(request, env, corsHeaders);
+    if (pathname === '/admin/receipt-requests')  return handleAdminReceiptRequests(request, env, corsHeaders);
     if (pathname === '/auth/confirm-backup')      return handleConfirmBackup(request, env, corsHeaders);
     if (pathname === '/auth/verify')             return handleVerify(request, env, corsHeaders);
     if (pathname === '/auth/refresh')            return handleRefresh(request, env, corsHeaders);
@@ -18729,7 +18731,55 @@ async function handlePlanRequest(request, env, corsHeaders) {
     if (_others) { const k2 = _planDistinctKrw(req, _others, Date.now()); if (k2 !== req.krw) req.krw = k2; }
   } catch (e) { /* 목록 조회 실패는 금액 구분만 건너뛴다(동명이인은 관리자 확인으로 남는다) */ }
   await env.AI_SETUP_SEALS_KV.put('hondi:plan_req:' + req.guid, JSON.stringify(req), { expirationTtl: 48 * 3600 });   // 사용자당 하나 — 새로 만들면 이전 요청을 덮어쓴다
-  return new Response(JSON.stringify({ ok: true, tier: req.tier, grant: req.grant, usd: req.usd, krw: req.krw, rate: req.rate, depositor_name: String(r.names[0] || '').trim(), expires_at: new Date(req.expires).toISOString() }), { status: 200, headers: corsHeaders });
+  return new Response(JSON.stringify({ ok: true, tier: req.tier, grant: req.grant, usd: req.usd, supply_krw: req.supply_krw, vat_krw: req.vat_krw, krw: req.krw, rate: req.rate, depositor_name: String(r.names[0] || '').trim(), expires_at: new Date(req.expires).toISOString() }), { status: 200, headers: corsHeaders });
+}
+
+// POST /biz/receipt-request — 현금영수증·전자세금계산서 발행 요청 접수(2026-11-22, 주피터 지시). 발행은 운영자가 홈택스에서 처리한다.
+//  body { phone_verify_token, kind: cash_personal|cash_biz|tax_invoice, target: 'plan'|'gdc', amount_krw, deposited_on, biz_no?, phone?, company?, rep?, email, consent:true }
+const _RCPT_KEY = 'hondi:receipt_reqs';
+async function handleReceiptRequest(request, env, corsHeaders) {
+  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+  const body = await request.json().catch(() => ({})) || {};
+  const r = await _resolveGuidFromPhoneVerifyToken(env, body.phone_verify_token);
+  if (!r.ok) { const m = mapPhoneAuthError(r); return _err(m.status, m.code, m.message, corsHeaders); }
+  if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', '잠시 후 다시 시도해 주세요', corsHeaders);
+  const kind = String(body.kind || '');
+  if (!['cash_personal', 'cash_biz', 'tax_invoice'].includes(kind)) return _err(400, 'BAD_KIND', '발행 구분을 선택해 주세요', corsHeaders);
+  if (body.consent !== true) return _err(400, 'NO_CONSENT', '개인정보 수집·이용에 동의해야 접수할 수 있습니다', corsHeaders);
+  const digits = (v) => String(v || '').replace(/\D/g, '');
+  const amount = Math.floor(Number(body.amount_krw));
+  if (!(amount >= 1)) return _err(400, 'BAD_AMOUNT', '입금액을 확인해 주세요', corsHeaders);
+  const email = String(body.email || '').trim().slice(0, 120);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return _err(400, 'BAD_EMAIL', '수신 이메일을 확인해 주세요', corsHeaders);
+  const biz = digits(body.biz_no), phone = digits(body.phone);
+  if (kind === 'cash_personal' && !(phone.length >= 10 && phone.length <= 11)) return _err(400, 'BAD_PHONE', '소득공제용은 휴대폰 번호가 필요합니다', corsHeaders);
+  if ((kind === 'cash_biz' || kind === 'tax_invoice') && biz.length !== 10) return _err(400, 'BAD_BIZ_NO', '사업자등록번호 10자리를 입력해 주세요', corsHeaders);
+  if (kind === 'tax_invoice' && (!String(body.company || '').trim() || !String(body.rep || '').trim())) return _err(400, 'NO_COMPANY', '세금계산서는 상호와 대표자명이 필요합니다', corsHeaders);
+  const item = {
+    id: 'rc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), guid: r.guid, name: String(r.names?.[0] || '').trim(),
+    kind, target: body.target === 'gdc' ? 'gdc' : 'plan', amount_krw: amount, deposited_on: String(body.deposited_on || '').slice(0, 20),
+    biz_no: biz, phone, company: String(body.company || '').trim().slice(0, 80), rep: String(body.rep || '').trim().slice(0, 40), email,
+    created: new Date().toISOString(), done: false,
+  };
+  let list = []; try { list = JSON.parse(await env.AI_SETUP_SEALS_KV.get(_RCPT_KEY) || '[]'); } catch (e) { list = []; }
+  list.unshift(item);
+  await env.AI_SETUP_SEALS_KV.put(_RCPT_KEY, JSON.stringify(list.slice(0, 300)));
+  return new Response(JSON.stringify({ ok: true, id: item.id }), { status: 200, headers: corsHeaders });
+}
+
+// POST /admin/receipt-requests { action: 'list' | 'done', id } — 발행 요청 목록과 "처리 완료" 표시. 관리자 Bearer 필요.
+async function handleAdminReceiptRequests(request, env, corsHeaders) {
+  if (!(await _requireAdmin(request, env))) return _err(401, 'UNAUTHORIZED', '관리자 인증 필요', corsHeaders);
+  if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', 'KV 미연결', corsHeaders);
+  const body = request.method === 'POST' ? (await request.json().catch(() => ({})) || {}) : {};
+  let list = []; try { list = JSON.parse(await env.AI_SETUP_SEALS_KV.get(_RCPT_KEY) || '[]'); } catch (e) { list = []; }
+  if (body.action === 'done') {
+    const it = list.find(x => x.id === body.id);
+    if (!it) return _err(404, 'NOT_FOUND', '요청을 찾을 수 없습니다', corsHeaders);
+    it.done = true; it.done_at = new Date().toISOString();
+    await env.AI_SETUP_SEALS_KV.put(_RCPT_KEY, JSON.stringify(list));
+  }
+  return new Response(JSON.stringify({ ok: true, requests: list }), { status: 200, headers: corsHeaders });
 }
 
 // GET /admin/plan-deposits — 최근 플랜 입금 처리 결과(자동 지정·금액 불일치 등) 50건. 관리자 Bearer 필요.

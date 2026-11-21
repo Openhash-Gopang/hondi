@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planPriceUsd, grantedTier, planKrw, normName, nameCandidates, matchPlanRequest, distinctKrw, makePlanRequest, judgeDeposit, nextPaidUntil, isBeta, validTier, PLAN_REQ_TTL_MS } from '../src/worker/plan-pay.js';
+import { planPriceUsd, grantedTier, planKrw, planSupplyKrw, planVatKrw, normName, nameCandidates, matchPlanRequest, distinctKrw, makePlanRequest, judgeDeposit, nextPaidUntil, isBeta, validTier, PLAN_REQ_TTL_MS } from '../src/worker/plan-pay.js';
 
 const BETA = Date.parse('2026-11-06T12:00:00+09:00'), AFTER = Date.parse('2027-01-02T12:00:00+09:00'), D = 86400000;
 
@@ -12,20 +12,20 @@ test('베타 기간에는 어느 등급이든 $20, 지정 등급은 p200 / 이�
   assert.equal(validTier('p10'), true); assert.equal(validTier('x'), false); assert.equal(validTier('toString'), false);
 });
 test('입금액은 환율을 곱해 원 미만 올림, 입금자명은 공백·기호를 없애 비교한다', () => {
-  assert.equal(planKrw(20, 1300), 26000); assert.equal(planKrw(20, 1342.37), 26848);
+  assert.equal(planKrw(20, 1300), 28600, '공급가액 26,000 + 부가세 2,600'); assert.equal(planKrw(20, 1342.37), 29533, '26,848 + 2,685'); assert.equal(planSupplyKrw(20, 1300), 26000); assert.equal(planVatKrw(20, 1300), 2600);
   assert.equal(normName(' 홍 길동 (주) '), '홍길동주'); assert.equal(normName('Kim.Min-su'), 'kimminsu');
   assert.deepEqual(nameCandidates('홍길동', '홍 길동', '', null, '김'), ['홍길동']);   // 중복 제거, 2자 미만 제외
 });
 test('입금 요청 만들기·판정: 금액 차이가 10원 미만이면 통과, 만료·없음·불일치는 사유를 돌려준다', () => {
   const r = makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'p100', krwPerUsd: 1400, now: BETA });
-  assert.equal(r.krw, 28000); assert.equal(r.grant, 'p200'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
-  assert.deepEqual(judgeDeposit(r, 28000, BETA + 1000), { ok: true, reason: 'OK' });
-  assert.equal(judgeDeposit(r, 27999, BETA + 1000).ok, true, '1원 차이는 무시');
-  assert.equal(judgeDeposit(r, 28009, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 27991, BETA + 1000).ok, true, '9원 차이까지 통과');
-  assert.equal(judgeDeposit(r, 27990, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 28010, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
-  assert.equal(judgeDeposit(r, 56000, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
-  assert.equal(judgeDeposit(r, 28000, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
-  assert.equal(judgeDeposit(null, 28000).reason, 'NO_PLAN_REQUEST');
+  assert.equal(r.krw, 30800); assert.equal(r.grant, 'p200'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
+  assert.deepEqual(judgeDeposit(r, 30800, BETA + 1000), { ok: true, reason: 'OK' });
+  assert.equal(judgeDeposit(r, 30799, BETA + 1000).ok, true, '1원 차이는 무시');
+  assert.equal(judgeDeposit(r, 30809, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 30791, BETA + 1000).ok, true, '9원 차이까지 통과');
+  assert.equal(judgeDeposit(r, 30790, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 30810, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
+  assert.equal(judgeDeposit(r, 61600, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
+  assert.equal(judgeDeposit(r, 30800, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
+  assert.equal(judgeDeposit(null, 30800).reason, 'NO_PLAN_REQUEST');
   assert.equal(makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'bad', krwPerUsd: 1400 }), null);
   assert.equal(makePlanRequest({ guid: '', names: ['홍길동'], tier: 'p10', krwPerUsd: 1400 }), null);
   assert.equal(makePlanRequest({ guid: 'g1', names: [], tier: 'p10', krwPerUsd: 1400 }), null, '이름이 없으면 요청을 만들지 않는다');

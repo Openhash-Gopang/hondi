@@ -19,7 +19,11 @@ export const isBeta = (now = Date.now()) => Number(now) < FIELD_TEST_END_MS;
 export const validTier = (t) => Object.prototype.hasOwnProperty.call(PLAN_LIST_USD, t);
 export const planPriceUsd = (tier, now = Date.now()) => (isBeta(now) ? PLAN_BETA_USD : PLAN_LIST_USD[tier]);
 export const grantedTier = (tier, now = Date.now()) => (isBeta(now) ? 'p200' : tier);
-export const planKrw = (usd, krwPerUsd) => Math.ceil(Number(usd) * Number(krwPerUsd));
+// 부가세 별도(2026-11-22, 주피터 지시): 공급가액 = 달러 가격 × 환율(올림), 입금액 = 공급가액 + 부가세 10%(반올림).
+export const VAT_RATE = 0.1;
+export const planSupplyKrw = (usd, krwPerUsd) => Math.ceil(Number(usd) * Number(krwPerUsd));
+export const planVatKrw = (usd, krwPerUsd) => Math.round(planSupplyKrw(usd, krwPerUsd) * VAT_RATE);
+export const planKrw = (usd, krwPerUsd) => planSupplyKrw(usd, krwPerUsd) + planVatKrw(usd, krwPerUsd);
 
 // 입금자명 비교용 정리: 공백·점·가운데점·괄호·하이픈 등을 없애고 소문자로 맞춘다("홍 길동", "홍길동(주)" 같은 표기 차이 흡수).
 export const normName = (s) => String(s == null ? '' : s).normalize('NFC').toLowerCase().replace(/[\s·.,\-_()（）\[\]{}'"]/g, '');
@@ -32,7 +36,7 @@ export function makePlanRequest({ guid, names, tier, krwPerUsd, now = Date.now()
   const cands = nameCandidates(...(Array.isArray(names) ? names : [names]));
   if (!guid || !cands.length) return null;
   const usd = planPriceUsd(tier, now);
-  return { guid, names: cands, tier, grant: grantedTier(tier, now), usd, krw: planKrw(usd, krwPerUsd), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
+  return { guid, names: cands, tier, grant: grantedTier(tier, now), usd, supply_krw: planSupplyKrw(usd, krwPerUsd), vat_krw: planVatKrw(usd, krwPerUsd), krw: planKrw(usd, krwPerUsd), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
 }
 
 // 입금 알림 금액 ↔ 입금 요청 비교. 차이가 10원 미만이면 통과한다(분할·초과 입금은 자동 처리하지 않는다).
