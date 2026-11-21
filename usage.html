@@ -380,7 +380,9 @@ async function loadUsage() {
       const estEl = document.getElementById('quota-est');
       if (quotaData.estimated_monthly_krw > 0) {
         let msg = `지금 쓰시는 속도라면 한 달에 대략 <b>${fmt(quotaData.estimated_monthly_krw)}원</b> 정도예요.`;
-        if (quotaData.projected_days_to_limit != null) {
+        if (quotaData.remaining_krw <= 0) {
+          msg += ' 가입 무료 한도를 모두 사용했어요.';
+        } else if (quotaData.projected_days_to_limit != null && quotaData.projected_days_to_limit > 0) {
           msg += ` 이 속도라면 약 <b>${quotaData.projected_days_to_limit}일</b> 후 무료 한도를 다 쓰게 돼요.`;
         }
         estEl.innerHTML = msg;
