@@ -3027,7 +3027,7 @@ async function handleFreeQuotaStatus(request, env, corsHeaders) {
     since,
     days_elapsed: Math.round(daysElapsed * 10) / 10,
     estimated_monthly_krw: Math.round(estimatedMonthlyKrw),
-    projected_days_to_limit: dailyAvgKrw > 0 ? Math.round(((FREE_LIMIT_KRW - spent) / dailyAvgKrw) * 10) / 10 : null,
+    projected_days_to_limit: (dailyAvgKrw > 0 && spent < FREE_LIMIT_KRW) ? Math.round(((FREE_LIMIT_KRW - spent) / dailyAvgKrw) * 10) / 10 : null,
   }), { status: 200, headers: corsHeaders });
 }
 
