@@ -89,3 +89,15 @@ test('PC 페이지가 홈 이벤트를 처리하면 이동하지 않는다', () 
   const win = { name: '', location: { pathname: '/desktop', search: '?x=1', hash: '', assign: () => { assigned = 1; }, reload: () => { reloaded++; } }, CustomEvent: function () { this.defaultPrevented = false; }, dispatchEvent: (ev) => { ev.defaultPrevented = true; return false; } };
   load(win).logoClick(); assert.equal(assigned, null); assert.equal(reloaded, 0);
 });
+
+test('PC 가 아닌 주소(/pricing 등)에서 로고를 눌러도 메인은 항상 desktop.html 로 열린다(webapp.html 아님)', () => {
+  let to = null;
+  const w = { location: { href: 'about:blank', replace: (u) => { to = u; } }, focus: () => {} };
+  const api = load({ name: '', location: { pathname: '/pricing', search: '?v=6', hash: '#gdc' }, open: () => w });
+  assert.equal(api.isDesktopPage(), false); api.logoClick();
+  assert.equal(to, 'https://naviweb.kr/desktop.html'); assert.doesNotMatch(api.MAIN_URL, /webapp/);
+});
+test('팝업이 막혀도 이 탭을 desktop.html 로 이동', () => {
+  const win = { name: '', open: () => null, location: { pathname: '/pricing', href: 'x' } };
+  load(win).logoClick(); assert.equal(win.location.href, 'https://naviweb.kr/desktop.html');
+});
