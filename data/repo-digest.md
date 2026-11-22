@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-23 07:14 KST · 기준 커밋 0e26a7de
+- 갱신: 2026-11-23 07:22 KST · 기준 커밋 495136f2
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-23 로그인 전 입력창에 금지 아이콘 대신 입력 커서(버튼은 포인터)를 보여 준다
 - 2026-11-23 fix(navi-home): 나비 로고는 PC에서 항상 desktop.html 을 연다
 - 2026-11-23 로그인 후 공용 PC 확인: 내 PC면 비활동 자동 로그아웃을 끄고 자동 로그인 유지
 - 2026-11-22 Merge pull request #1305 from Openhash-Gopang/feat/capture-dismissible-hints
@@ -43,7 +44,6 @@
 - 2026-11-21 feat(SP_form-builder): v1.1 — 호스트 한도(항목 60·이름 40자·단위 6자·선택지 2~12) 정합, 되돌리기·저장·원본 한계 안내, 품질 기준 추가
 - 2026-11-21 manual: K-정부 장에 나비와 기관 소통 설명·일러스트 추가
 - 2026-11-21 Merge pull request #1278 from Openhash-Gopang/professor-single-persona-v1-7
-- 2026-11-21 K-Professor v1.7: 과목당 단일 교수 페르소나·맞춤 교재와 일정·상대 성취 위치·진로 조율 원칙(§3-11) 신설
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
