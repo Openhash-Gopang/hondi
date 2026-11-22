@@ -4,6 +4,7 @@
  *  - 예외(2026-11-16, 주피터 지시): PC 화면(/desktop, /desktop.html)의 로고는 메인 채팅창이 아니라 **desktop 홈**으로 간다.
  *    같은 나비 로고라도 폰은 "나만의 AI 비서(메인 채팅창)", PC는 "desktop 홈"이다. PC 페이지가 'navi-home-desktop' 이벤트를 받아
  *    preventDefault() 하면 그 페이지가 직접 홈 화면으로 되돌리고, 아니면 주소의 ?·# 를 지우고 다시 연다.
+ *  - 메인 주소(2026-11-23, 주피터 지시): 이 로고는 폰에는 나타나지 않으므로 메인 탭은 항상 PC 화면 https://naviweb.kr/desktop.html 이다(예전 webapp.html 로 열려 PC 에서 폰 화면이 뜨던 문제 수정).
  *  - 메인 탭 = 창 이름이 'naviweb-main'인 탭. 로고를 누르면:
  *      ① window.open('', 'naviweb-main') — 이미 열린 메인 탭이 있으면 주소를 바꾸지 않고(새로고침 없이) 그 창을 돌려받아 focus() 한다.
  *      ② 없으면 빈 창이 새로 열리므로 메인 주소로 이동시킨다. 새 창은 정의상 맨 앞에 뜬다.
@@ -12,7 +13,7 @@
  */
 (function (g) {
   'use strict';
-  var MAIN_WINDOW = 'naviweb-main', MAIN_URL = 'https://app.naviweb.kr/webapp', CH = 'naviweb-main-channel';
+  var MAIN_WINDOW = 'naviweb-main', MAIN_URL = 'https://naviweb.kr/desktop.html', CH = 'naviweb-main-channel';
   var uid = Math.random().toString(36).slice(2), bc = null;
   function channel() { if (bc || typeof g.BroadcastChannel !== 'function') return bc; try { bc = new g.BroadcastChannel(CH); } catch (e) { bc = null; } return bc; }
   function isMainTab() { try { return g.name === MAIN_WINDOW; } catch (e) { return false; } }
