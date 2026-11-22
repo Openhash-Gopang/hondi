@@ -662,7 +662,8 @@
     '.hub-mid-status{min-height:1.5em;margin:2px 0 8px;font-size:15px;font-weight:600;color:#475569}' +
     '.hub-mid-status.hub-mid-ok{color:#15803d}.hub-mid-status.hub-mid-bad{color:#b91c1c}' +
     '@media (prefers-color-scheme:dark){#hondi-mailid-modal .hub-mid-preview{background:#0f172a;border-color:#475569}#hondi-mailid-modal .hub-modal{background:#1e293b;color:#f1f5f9}#hondi-mailid-modal .hub-note{color:#cbd5e1}#hondi-mailid-modal .hub-btn{background:transparent;border-color:transparent;color:#4db6ac}#hondi-mailid-modal .hub-btn.hub-primary{background:#00796B;border-color:#00796B;color:#fff}.hub-mid-input{background:#0f172a;border-color:#475569;color:#f1f5f9}.hub-mid-suffix{color:#cbd5e1}.hub-mid-status.hub-mid-ok{color:#86efac}.hub-mid-status.hub-mid-bad{color:#fca5a5}}' +
-    'html.hondi-anon [data-requires-login]{opacity:.55;cursor:not-allowed}' +
+    'html.hondi-anon [data-requires-login]{opacity:.55;cursor:pointer}html.hondi-anon textarea[data-requires-login],html.hondi-anon input[data-requires-login]{opacity:1;cursor:text}' +   // 금지 아이콘(not-allowed) 대신: 눌러 보면 로그인 안내가 뜬다. 글 입력칸은 입력 커서(2026-11-23)
+
     '#hondi-user-toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translateX(-50%);z-index:2147482100;max-width:88vw;padding:11px 18px;border-radius:12px;background:#0f172a;color:#fff;font:600 15px/1.4 Pretendard,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)}' +
     '@media print{#hondi-user-badge,#hondi-user-toast,#hondi-blocked-modal,#hondi-mailid-modal{display:none!important}}';
 
