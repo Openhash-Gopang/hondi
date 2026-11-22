@@ -106,6 +106,7 @@
     token = null; tokenExp = 0;
     clearCookie(COOKIE_TOKEN);
     clearCookie(COOKIE_EXP);
+    clearCookie('hondi_pc');   // 로그아웃하면 "내 PC" 선택도 잊는다 — 다음 로그인 때 다시 묻는다(2026-11-23)
     notifyAuthChange();
   }
   function hasValidLogin() { return !!token && Date.now() < tokenExp - 30000; }
@@ -322,6 +323,37 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && els.overlay && els.overlay.classList.contains('show')) { e.preventDefault(); cancelOverlay(); } });
   function hideOverlay() { if (els.overlay) els.overlay.classList.remove('show'); }
 
+  // ── 공용 PC 확인 → 자동 로그인 (2026-11-23, 주피터 지시) ───────────────
+  // 로그인(문자·폰 승인)에 성공하면 "공용 PC입니까?"를 묻는다.
+  //   · 내 PC → 쿠키 hondi_pc=own(.naviweb.kr, 30일). 비활동 자동 로그아웃을 하지 않고, 토큰이 만료에 가까우면 조용히 갱신해 계속 로그인 상태로 둔다.
+  //   · 공용 PC(또는 창을 그냥 닫음) → 쿠키를 남기지 않는다. 기존대로 30분 동안 입력이 없으면 로그아웃한다.
+  //   · 로그아웃하면 선택을 지우므로 다음 로그인 때 다시 묻는다.
+  function isOwnPc() { return readCookie('hondi_pc') === 'own'; }
+  function askPcKind(next) {
+    if (IS_MOBILE_UA || (global.K_AUTH_CONFIG && global.K_AUTH_CONFIG.askPc === false) || readCookie('hondi_pc') || !document.body) { next(); return; }
+    var box = document.createElement('div'), finished = false;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', '공용 PC 확인');
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(32,33,36,.5);display:flex;align-items:center;justify-content:center;z-index:2147483100;font-family:inherit';
+    box.innerHTML = '<div style="background:#fff;color:#202124;border-radius:28px;max-width:360px;width:calc(100% - 32px);padding:24px;box-shadow:0 8px 24px rgba(0,0,0,.25)">'
+      + '<div style="font-size:22px;line-height:28px;margin-bottom:8px">공용 PC입니까?</div>'
+      + '<div style="font-size:14px;line-height:20px;color:#5f6368;margin-bottom:20px">내 PC라면 자동 로그인을 켜서, 오래 쓰지 않아도 로그아웃되지 않게 합니다. 공용 PC라면 30분 동안 쓰지 않을 때 안전을 위해 로그아웃합니다.</div>'
+      + '<div style="display:flex;flex-direction:column;gap:8px">'
+      + '<button type="button" data-pc="own" style="height:40px;border:0;border-radius:20px;background:#1a73e8;color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer">아니요, 내 PC입니다 (자동 로그인)</button>'
+      + '<button type="button" data-pc="public" style="height:40px;border:1px solid #dadce0;border-radius:20px;background:#fff;color:#1a73e8;font:inherit;font-size:14px;font-weight:500;cursor:pointer">예, 공용 PC입니다</button></div></div>';
+    function finish(kind) {
+      if (finished) return; finished = true;
+      if (kind === 'own') { try { writeCookie('hondi_pc', 'own', 30 * 86400); touchActivity(true); } catch (e) {} }
+      if (box.parentNode) box.parentNode.removeChild(box);
+      document.removeEventListener('keydown', onKey, true);
+      next();
+    }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish('public'); } }
+    box.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('button[data-pc]'); if (b) finish(b.getAttribute('data-pc')); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(box);
+    var f = box.querySelector('button[data-pc="own"]'); if (f) f.focus();
+  }
+  var IS_MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
   function resolveWaiters() {
     var w = waiters; waiters = [];
     w.forEach(function (resolve) { resolve(token); });
@@ -532,7 +564,7 @@
         done = true;
         if (smsAbort) { try { smsAbort.abort(); } catch (e) {} smsAbort = null; }
         persist(v.phone_verify_token, new Date(v.expires_at).getTime());
-        hideOverlay(); setMsg('', ''); resetToPhoneStep(); resolveWaiters();
+        hideOverlay(); setMsg('', ''); resetToPhoneStep(); askPcKind(resolveWaiters);
       } catch (e) { els.devlinkStatus.textContent = e.message; }
     };
     // 자동 입력(WebOTP) — 안드로이드 Chrome
@@ -714,7 +746,7 @@
           persist(data.phone_verify_token, new Date(data.expires_at).getTime());
           hideOverlay();
           setMsg('', '');
-          resolveWaiters();
+          askPcKind(resolveWaiters);
         }
       } catch (e) { /* 일시적 오류 무시, 다음 polling에서 재시도 */ }
     }));
@@ -824,7 +856,7 @@
     try { writeCookie(COOKIE_ACT, String(now), 86400); } catch (e) {}
   }
   function idleLogoutApplies() {
-    return IDLE_MS > 0 && !IS_MOBILE && hasValidLogin() && !isTestToken(token);
+    return IDLE_MS > 0 && !IS_MOBILE && hasValidLogin() && !isTestToken(token) && !isOwnPc();
   }
   function checkIdle() {
     if (!idleLogoutApplies() || inflight > 0) return;
@@ -856,6 +888,7 @@
   }
 
   loadFromCookie();
+  if (isOwnPc() && token) maybeRefresh();   // 내 PC: 접속할 때마다 만료가 가까우면 조용히 갱신해 자동 로그인을 이어 간다
   if (IDLE_MS > 0 && !IS_MOBILE) checkIdle();   // 닫았다가 오래 뒤에 다시 연 경우: 로그인 상태를 읽자마자 판단
   if (idleLogoutApplies()) touchActivity(true);
   // 테스트 아이디 폐지(2026-11-15): 접속 시 남아 있는 옛 테스트 토큰이 있으면 지운다.
