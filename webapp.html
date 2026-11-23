@@ -255,7 +255,7 @@ function _updateLogoutBtn() {
   }
 }
 </script>
-<script src="/embed-delegate.js?v=20261101"></script>
+<script src="/embed-delegate.js?v=20261123a"></script>
 <script src="/gwp-registry.js?v=20261015"></script>
 <!-- pdv-store.js는 GWP_REGISTRY(위 스크립트) 로드 이후여야 classify()가 서비스 분류를
      제대로 찾는다. record.js의 _recordPDV()가 발행하는 'gopang:pdv-recorded' 이벤트를
@@ -2659,6 +2659,7 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
 <script type="module">
 /* 2026-11-16 — ① 상단 중앙 SP 이름 표시  ② ?call= : 나비가 다른 탭에서 초대한 상대와 1:1 대화를 바로 시작한다(새 탭 대화창). */
 import { renderSPLabel, setSPLabel } from './src/gopang/ui/sp-label.js';
+window.__setSPLabel = setSPLabel;   // 2026-11-23: 일반 스크립트(호스트가 SP 를 바꾸는 hondi-embed-sp 처리)가 헤더의 SP 이름을 바꿀 때 쓴다 — 모듈 import 는 그 스크립트에서 보이지 않는다
 const _isCallTab = !!new URLSearchParams(location.search).get('call');
 if (_isCallTab) window.__naviIsCallTab = true;   // replaceState 로 지우기 전에 동기로 읽는다
 try { const _co = JSON.parse(new URLSearchParams(location.search).get('call') || 'null'); if (_co) { window.__callTabName = _co.n || _co.h || '상대'; } } catch {}   // 새 탭 첫 문구용
@@ -5546,6 +5547,7 @@ function _messagesWithLocation(historyArr) {
         const key = d.sp ? String(d.sp).slice(0, 80) : '', label = String(d.label || '').slice(0, 40);
         if (!key) {
           const was = !!window.__hondiEmbedSp; window.__hondiEmbedSp = null;
+          if (typeof window.__setSPLabel === 'function') window.__setSPLabel('');   // 헤더 제목도 기본 '나만의 AI 비서'로
           if (was) { _panelHistory.length = 0; msgList.innerHTML = ''; _appendPanelMsg('ai', '원래의 나비로 돌아왔습니다. 무엇을 도와드릴까요?'); }
           _spPost(e, { type: 'hondi-embed-sp-ready', sp: '', ok: true }); return;
         }
@@ -5565,6 +5567,7 @@ function _messagesWithLocation(historyArr) {
           let txt;
           if (inlineTxt) txt = inlineTxt; else { const res = await fetch(url, { cache: 'no-cache' }); if (!res.ok) throw new Error('sp ' + res.status); txt = await res.text(); } if (!txt || txt.length < 50) throw new Error('sp 내용이 비정상적으로 짧음');
           window.__hondiEmbedSp = { key, label, text: txt, expert: d.role === 'expert', context: String(d.context || '').slice(0, 400) };
+          if (typeof window.__setSPLabel === 'function') window.__setSPLabel(label);   // 2026-11-23: 응답은 그 SP 인데 제목만 '나만의 AI 비서'로 남던 문제 — 헤더 제목을 지금 SP 이름(예: 세무 SP)으로
           _panelHistory.length = 0; msgList.innerHTML = '';
           _appendPanelMsg('ai', String(d.greeting || ('안녕하세요! 나비 ' + label + ' 서비스입니다. 원하시는 것을 말씀해 주세요.')).slice(0, 300));
           _spPost(e, { type: 'hondi-embed-sp-ready', sp: key, ok: true });
@@ -5625,7 +5628,7 @@ function _messagesWithLocation(historyArr) {
       _setPanelGenerating(true);
       const r = await _embedDel.send(text, attachedList);
       bub.classList.remove('streaming'); _setPanelGenerating(false);
-      bub.textContent = r == null ? '화면의 나비가 응답하지 않았습니다. 잠시 뒤 다시 시도해 주세요.' : (r || '처리했습니다.');
+      bub.textContent = r == null ? (_embedDel.lastFailure && _embedDel.lastFailure() === 'noack' ? '화면의 나비와 연결되지 않았습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.' : '화면의 나비가 응답하지 않았습니다. 잠시 뒤 다시 시도해 주세요.') : (r || '처리했습니다.');
       return;
     }
     _setPanelGenerating(true);

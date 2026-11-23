@@ -17,7 +17,7 @@
 (function (root) {
   'use strict';
   var HOSTS = ['https://mail.hondi.net', 'https://naviweb.kr', 'https://www.naviweb.kr'];
-  var TEXT_MAX = 2000, REPLY_MAX = 2000, WAIT_MS = 90000, FILES_MAX = 4, TEXT_FILE_MAX = 20000, DATA_MAX = 8 * 1024 * 1024;
+  var TEXT_MAX = 2000, REPLY_MAX = 2000, WAIT_MS = 90000, ACK_MS = 8000, FILES_MAX = 4, TEXT_FILE_MAX = 20000, DATA_MAX = 8 * 1024 * 1024;
 
   function isHost(ev, parentWin) {
     return !!ev && !!ev.data && typeof ev.data === 'object' && ev.source === parentWin && HOSTS.indexOf(ev.origin) >= 0;
@@ -35,14 +35,15 @@
     return out;
   }
   function create(opts) {
-    var parentWin = opts.parent, post = opts.post, origin = '', pending = {}, noteFn = null, seq = 0;
+    var parentWin = opts.parent, post = opts.post, origin = '', pending = {}, noteFn = null, seq = 0, hostAck = false, lastFail = '';
     function onMessage(ev) {
       if (!isHost(ev, parentWin)) return false;
       var d = ev.data;
-      if (d.type === 'hondi-embed-host') { origin = d.ai === 'delegate' ? ev.origin : ''; return true; }
+      if (d.type === 'hondi-embed-host') { origin = d.ai === 'delegate' ? ev.origin : ''; hostAck = d.ack === 1; return true; }   // ack:1 을 알린 호스트만 ack 타임아웃 대상(옛 호스트와 섞여도 거짓 실패가 나지 않게)
+      if (d.type === 'hondi-embed-ai-ack') { var pa = pending[String(d.id || '')]; if (pa && pa.ackT) { clearTimeout(pa.ackT); pa.ackT = 0; } return true; }
       if (d.type === 'hondi-embed-ai-reply') {
         var p = pending[String(d.id || '')]; if (!p) return true;
-        delete pending[d.id]; clearTimeout(p.t); p.resolve(String(d.text == null ? '' : d.text).slice(0, REPLY_MAX)); return true;
+        delete pending[d.id]; clearTimeout(p.t); if (p.ackT) clearTimeout(p.ackT); p.resolve(String(d.text == null ? '' : d.text).slice(0, REPLY_MAX)); return true;
       }
       if (d.type === 'hondi-embed-ai-note') { if (noteFn) noteFn(String(d.text == null ? '' : d.text).slice(0, REPLY_MAX)); return true; }
       return false;
@@ -55,11 +56,12 @@
       if (!t.trim() && !fl.length) return undefined;
       var id = 'e' + (++seq) + '-' + Date.now().toString(36);
       return new Promise(function (resolve) {
-        pending[id] = { resolve: resolve, t: setTimeout(function () { delete pending[id]; resolve(null); }, opts.waitMs || WAIT_MS) };
-        try { post({ type: 'hondi-embed-ai', id: id, text: t, files: fl.length ? fl : undefined }, origin); } catch (e) { clearTimeout(pending[id].t); delete pending[id]; resolve(null); }
+        pending[id] = { resolve: resolve, t: setTimeout(function () { delete pending[id]; lastFail = 'timeout'; resolve(null); }, opts.waitMs || WAIT_MS) };
+        if (hostAck) pending[id].ackT = setTimeout(function () { var p = pending[id]; if (!p) return; clearTimeout(p.t); delete pending[id]; lastFail = 'noack'; resolve(null); }, opts.ackMs || ACK_MS);   // 호스트가 질문을 받았다는 신호가 없으면 90초를 기다리지 않고 곧 알린다
+        try { post({ type: 'hondi-embed-ai', id: id, text: t, files: fl.length ? fl : undefined }, origin); } catch (e) { clearTimeout(pending[id].t); if (pending[id].ackT) clearTimeout(pending[id].ackT); delete pending[id]; lastFail = 'noack'; resolve(null); }
       });
     }
-    return { onMessage: onMessage, send: send, active: function () { return !!origin; }, onNote: function (fn) { noteFn = fn; } };
+    return { onMessage: onMessage, send: send, active: function () { return !!origin; }, onNote: function (fn) { noteFn = fn; }, lastFailure: function () { return lastFail; } };
   }
   /**
    * 순수 함수 — 서류 SP 의 답변에서 [AGENT_TASK: …]·[DOC_HANDBACK: …] 를 뽑고 지운 본문을 돌려준다.
