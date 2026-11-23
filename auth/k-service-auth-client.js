@@ -102,14 +102,23 @@
     try { writeCookie('hondi_act', String(Date.now()), 86400); } catch (e) {}   // 로그인 직후 곧바로 "오래 사용 안 함"으로 로그아웃되지 않게
     notifyAuthChange();
   }
-  function clear() {
+  // keepPc=true: 내부 정리(만료·오류)에서는 "내 PC" 선택을 지우지 않는다. 사용자가 직접 로그아웃할 때만 지운다.
+  function clear(keepPc) {
     token = null; tokenExp = 0;
     clearCookie(COOKIE_TOKEN);
     clearCookie(COOKIE_EXP);
-    clearCookie('hondi_pc');   // 로그아웃하면 "내 PC" 선택도 잊는다 — 다음 로그인 때 다시 묻는다(2026-11-23)
+    if (!keepPc) clearCookie('hondi_pc');   // 로그아웃하면 "내 PC" 선택도 잊는다 — 다음 로그인 때 다시 묻는다(2026-11-23)
     notifyAuthChange();
   }
-  function hasValidLogin() { return !!token && Date.now() < tokenExp - 30000; }
+  // 2026-11-23 — 메모리의 토큰을 쿠키와 맞춘다. 같은 PC의 다른 탭에서 로그인·갱신·로그아웃해도 이 탭이 바로 따라가게 한다.
+  // (예전에는 탭 메모리만 봐서, 쿠키가 유효한데도 이 탭은 "로그인하지 않음"으로 보고 로그인 창을 띄웠다.)
+  function syncFromCookie() {
+    var t = readCookie(COOKIE_TOKEN), e = Number(readCookie(COOKIE_EXP) || 0);
+    if (t && e && Date.now() < e - 30000) {
+      if (t !== token || e !== tokenExp) { token = t; tokenExp = e; }
+    } else if (token) { token = null; tokenExp = 0; }
+  }
+  function hasValidLogin() { syncFromCookie(); return !!token && Date.now() < tokenExp - 30000; }
 
   // ── 슬라이딩 세션 갱신 (2026-09-12 신설) ─────────────────────
   // in-flight 갱신 요청을 하나로 합친다 — 같은 페이지에서 여러
@@ -118,6 +127,7 @@
   // 나머지는 그 결과를 같이 기다린다.
   var refreshing = null;
   function maybeRefresh() {
+    syncFromCookie();
     if (!token || !tokenExp) return Promise.resolve();
     if (tokenExp - Date.now() > REFRESH_WINDOW_MS) return Promise.resolve(); // 아직 여유 있음
     if (refreshing) return refreshing;
@@ -764,7 +774,7 @@
   }
   function ensureLogin() {
     if (hasValidLogin() && !isTestToken(token)) return Promise.resolve(token);
-    if (isTestToken(token)) clear(); // 폐지된 테스트 아이디 토큰 정리
+    if (isTestToken(token)) clear(true); // 폐지된 테스트 아이디 토큰 정리
     return legacyEnsureLogin();
   }
   function getToken() { return hasValidLogin() ? token : null; }
@@ -813,7 +823,7 @@
           }
           return resp;
         }
-        clear();
+        clear(true);
         await ensureLogin();
         built = build();
         resp = await fetch(built[0], built[1]);
@@ -863,7 +873,7 @@
     var last = Number(readCookie(COOKIE_ACT) || 0);
     if (!last) { touchActivity(true); return; }
     if (Date.now() - last > IDLE_MS) {
-      clear();
+      clear(true);
       try { global.dispatchEvent(new CustomEvent('hondi-idle-logout')); } catch (e) {}
       showIdleNotice();
     }
@@ -892,7 +902,7 @@
   if (IDLE_MS > 0 && !IS_MOBILE) checkIdle();   // 닫았다가 오래 뒤에 다시 연 경우: 로그인 상태를 읽자마자 판단
   if (idleLogoutApplies()) touchActivity(true);
   // 테스트 아이디 폐지(2026-11-15): 접속 시 남아 있는 옛 테스트 토큰이 있으면 지운다.
-  if (isTestToken(token)) clear();
+  if (isTestToken(token)) clear(true);
 
   global.KAuth = {
     ensureLogin: ensureLogin,
