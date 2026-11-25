@@ -28,6 +28,7 @@
     { type:'pdv-draft', reqId, op:'profile_get', keys? }      → { ok, values }  도우미용 개인 정보(name·sido·address·phone·email) 조회 (2026-11-09)
     { type:'pdv-draft', reqId, op:'profile_set', values }     → { ok, saved }   위 항목 보관(주민등록번호 꼴은 거부)
     { type:'pdv-draft', reqId, op:'purge', now? }             → { ok, removed }  kind='attach' 중 유효 기간(expires)이 지난 보관 서류를 지운다(2026-11-06)
+  kind='history' (내 서류함 ▸ 작성·제출 이력, 2026-11-26): title=서류·업무 이름, subject=기관, body=상태와 경과 JSON(50000자까지, 입력값은 넣지 않음), fileData=발급·접수 파일(8MB까지). 초안 정리에서 제외, 타임라인에는 처음 기록할 때 제목 1건만 남긴다.
   kind='form' (내 서류함, 2026-11-05): box='fav'|'mine'|'upload', title=양식 이름, site=서류 사이트, body='mine' 이면 서식 JSON(50000자까지), fileData='upload' 이면 올린 양식 원본(8MB까지), uses·lastUsed=사용 횟수·마지막 사용(ms). 초안 정리에서 제외, 서류·편지 목록(kind 지정)에는 나타나지 않는다.
   kind='attach' (재활용 첨부서류, 2026-11-06): 서류를 쓰며 첨부한 파일(주민등록등본·등기사항증명서 등)을 다음 서류에 다시 쓰도록 이 기기에 보관한다.
     title=보관 당시 항목 이름, key=서류 종류 키(나비 서류 화면이 정함: 'resident-reg' 등), fileName/fileMime/fileData=파일(8MB까지), issued=발급 시각(ms), expires=유효 기간 끝(ms, 필수),
@@ -45,7 +46,7 @@
   'use strict';
   var ALLOW = ['https://mail.naviweb.kr', 'https://naviweb.kr', 'https://www.naviweb.kr', 'https://app.naviweb.kr'];   // hondi.net: 내 데이터 금고(pdv.html)의 '보관 서류' 탭
   var DB_NAME = 'gopang_pdv_drafts', STORE = 'items';
-  var KINDS = ['doc', 'letter', 'campaign', 'guide', 'form', 'attach'];   // form: 내 서류함(2026-11-05) — box 'fav'(자주 쓰는 양식)·'mine'(내가 만든 양식, body=서식 JSON)·'upload'(업로드한 양식, fileData=원본)   // guide: 나비 길잡이 과제 계획서(2026-11-03) — body 에 계획서 본문, subject 에 마지막 수정 시각(ms)
+  var KINDS = ['doc', 'letter', 'campaign', 'guide', 'form', 'attach', 'history'];   // form: 내 서류함(2026-11-05) — box 'fav'(자주 쓰는 양식)·'mine'(내가 만든 양식, body=서식 JSON)·'upload'(업로드한 양식, fileData=원본)   // guide: 나비 길잡이 과제 계획서(2026-11-03) — body 에 계획서 본문, subject 에 마지막 수정 시각(ms)
   var PROFILE_KEY = 'hondi_pdv_profile_v1', PROFILE_FIELDS = ['name', 'sido', 'address', 'phone', 'email'];   // 도우미가 쓰는 개인 정보 항목(2026-11-09)
   var MAX_FILE = 8 * 1024 * 1024;   // 서류 파일 한 건 상한
   var MAX_ITEMS = 300;
@@ -132,11 +133,11 @@
   // PDV 타임라인(공용 gopang_pdv_store)에 6하원칙 요약 1건 — 제목만, 원문·파일 없음
   function pdvNote(item, what) {
     try {
-      var label = item.kind === 'attach' ? '첨부서류' : item.kind === 'doc' ? '서류' : item.kind === 'letter' ? '편지' : item.kind === 'guide' ? '과제 계획서' : item.kind === 'form' ? '내 서류함 양식' : '캠페인';
+      var label = item.kind === 'attach' ? '첨부서류' : item.kind === 'doc' ? '서류' : item.kind === 'letter' ? '편지' : item.kind === 'guide' ? '과제 계획서' : item.kind === 'form' ? '내 서류함 양식' : item.kind === 'history' ? '서류 이력' : '캠페인';
       window.dispatchEvent(new CustomEvent('gopang:pdv-recorded', { detail: {
         type: 'draft', serviceId: 'navi-drafts', svc: 'navi-drafts', source: 'mail.naviweb.kr', ts: new Date().toISOString(),
         who: '본인', when: new Date().toISOString(), where: 'mail.naviweb.kr',
-        what: label + ' ' + what + ': ' + item.title, how: '자동 저장(이 기기 PDV)', why: '작성 중단 시 이어서 쓰기'
+        what: label + ' ' + what + ': ' + item.title, how: '자동 저장(이 기기 PDV)', why: item.kind === 'history' ? '작성·제출 이력 보관' : '작성 중단 시 이어서 쓰기'
       } }));
     } catch (e) {}
   }
@@ -159,7 +160,7 @@
           if (!(out.expires > Date.now())) throw new Error('EXPIRED');   // 이미 유효 기간이 지난 서류는 보관하지 않는다
         }
         return tx('readwrite', function (os) { return os.put(out); }).then(function () {
-          if (!prev) pdvNote(out, out.kind === 'attach' ? '보관' : '초안 저장');
+          if (!prev) pdvNote(out, out.kind === 'attach' ? '보관' : out.kind === 'history' ? '기록' : '초안 저장');
           if (out.kind === 'attach') {   // 보관 건수 상한: 오래된 것부터 지운다
             return getAll().then(function (all2) {
               var atts = all2.filter(function (x) { return x.kind === 'attach'; }).sort(function (a, b) { return a.updated - b.updated; });
@@ -170,7 +171,7 @@
           }
           return getAll().then(function (all) {
             if (all.length > MAX_ITEMS) {   // 오래된 초안부터 정리(작성한 서류·과제 계획서는 지우지 않는다)
-              var drafts = all.filter(function (x) { return x.status === 'draft' && x.kind !== 'guide' && x.kind !== 'form' && x.kind !== 'attach'; }).sort(function (a, b) { return a.updated - b.updated; });
+              var drafts = all.filter(function (x) { return x.status === 'draft' && x.kind !== 'guide' && x.kind !== 'form' && x.kind !== 'attach' && x.kind !== 'history'; }).sort(function (a, b) { return a.updated - b.updated; });
               var over = all.length - MAX_ITEMS;
               return tx('readwrite', function (os) { drafts.slice(0, over).forEach(function (x) { os.delete(x.id); }); });
             }
