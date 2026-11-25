@@ -27,7 +27,7 @@ const GWP_TO_EXPERT = {
 // navidoc 은 분야를 정하지 않은 일반 서류(pro.naviweb.kr) — 레지스트리 미등록 id 이므로 이 화면에서만 쓴다.
 const GWP_TO_DOC = { navilaw: 'law', navipatent: 'law', navischool: 'all', navidoctor: 'doctor', navidoc: 'all' };
 
-const TAG_RE = /\[\s*(GWP|EXPERT|DOC_EDIT|CALL_[A-Z_]+)\s*:\s*([^\]]*)\]/g;
+const TAG_RE = /\[\s*(GWP|EXPERT|DOC_EDIT|AGENT_TASK|CALL_[A-Z_]+)\s*:\s*([^\]]*)\]/g;
 const ASK_RE = /\[\s*ASK\s*\]/i;
 
 // AC 응답에서 라우팅 태그를 찾아 첫 번째 것을 경로로 바꾼다. 없으면 { type:'assistant' }.
@@ -49,6 +49,17 @@ export function routeFromReply(text) {
     // CALL_* 은 시스템 전환형 — 이 화면에서는 AC가 직접 답한 본문만 쓴다
   }
   return asking ? { type: 'assistant', asking: true } : { type: 'assistant' };
+}
+
+// [AGENT_TASK: slot=서류·업무 이름; goal=할 일 한 문장] → 화면이 나비웹 도우미에 맡긴다. 화면이 도우미 연결을 알린 요청에서만 서버가 부른다.
+// 사이트 주소는 받지 않는다(화면이 자기 서류 목록에서 정한다). 민감 번호가 들어 있으면 버린다.
+export function agentTaskFromReply(text) {
+  const m = /\[\s*AGENT_TASK\s*:\s*([^\]]*)\]/i.exec(String(text || ''));
+  if (!m) return null;
+  const pick = (k, n) => { const x = new RegExp('(?:^|;)\\s*' + k + '\\s*=\\s*([^;]*)', 'i').exec(m[1]); return x ? docClean(x[1], n) : ''; };
+  const slot = pick('slot', 60), goal = pick('goal', 300);
+  if (!slot || !goal || DOC_RRN_RE.test(slot + ' ' + goal) || DOC_CARD_RE.test(slot + ' ' + goal)) return null;
+  return { type: 'agent', slot, goal, label: '도우미 실행' };
 }
 
 export function stripTags(text) {
@@ -128,7 +139,11 @@ export function finalizeRoute(route, userText, opts = {}) {
 }
 
 // AC 에 덧붙이는 런타임 안내문(나비웹 /kmail/assist 전용 — 메인 앱·AC-PRO-CORE 본문에는 영향 없음)
-export function assistNote(asked = 0) {
+const HELPER_NOTE = ' [환경] 나비웹 도우미: 호출 가능. 기관·외부 사이트에서 서류 발급·조회·신청·입력을 지금 해 달라는 요청이면 [GWP: kgov] 같은 서비스 태그 대신 '
+  + '[AGENT_TASK: slot=<서류 또는 업무 이름>; goal=<도우미가 할 일 한 문장>] 태그 하나와 한 문장 안내만 내세요. 대상이 모호하면 태그 없이 한 가지만 물으세요. '
+  + '방법·수수료를 묻는 질문에는 태그를 내지 마세요. goal 에 주민등록번호·계좌번호·비밀번호·인증서 정보를 쓰지 마세요.';
+
+export function assistNote(asked = 0, helper = false) {
   const base = '[나비 메인 화면] 사용자는 naviweb.kr 의 첫 화면 입력창에 쓰고 있습니다. '
     + '메일 보내기·확인·주소록·캠페인은 [GWP: kmail]. '
     + '특정 서류(신청서·소장·계약서·진단서 등)의 작성을 요청하면 분야에 맞는 서류 작성 서비스로 연결하세요 — 법률·등기·소송·계약 [GWP: navilaw], 특허·상표 [GWP: navipatent], 학교·교육 [GWP: navischool], 병원·의료 [GWP: navidoctor], 분야를 정하기 어렵거나 세무·회계 서류 [GWP: navidoc]. '
@@ -137,7 +152,7 @@ export function assistNote(asked = 0) {
   const ask = (Number(asked) || 0) >= MAX_ASKS
     ? '이미 충분히 되물었습니다. 더 묻지 말고 가장 가능성 높은 경로로 연결하거나 직접 답하세요.'
     : '메일·서류·그냥 대화 중 무엇인지 정말 알 수 없을 때에만 짧은 확인 질문 한 문장을 쓰고 끝에 [ASK] 를 붙이세요(태그는 이것 하나만). 대화 맥락으로 판단되면 묻지 마세요.';
-  return base + ask;
+  return base + ask + (helper ? HELPER_NOTE : '');
 }
 
 // ── 나만의 AI 비서 점검 신호(2026-11-01) ─────────────────────────────────

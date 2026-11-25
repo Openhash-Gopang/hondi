@@ -30,7 +30,7 @@ import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailS
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
-import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit } from './src/worker/kmail-assist.js';
+import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit } from './src/worker/kmail-assist.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
 import { validateMailRecipients as _kmailValidateRecipients } from './src/worker/kmail-recipients.js';
 import { buildContactsNote as _kmailBuildContactsNote, sumRegisteredInMessages as _kmailSumRegistered, summarizeContacts as _kmailSummarizeContacts, buildSummaryContext as _kmailBuildSummaryContext, describeLookupScope as _kmailDescribeLookupScope } from './src/worker/kmail-contacts-summary.js';
@@ -40337,7 +40337,7 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
       messages: [
         ...(universal ? [{ role: 'system', content: universal }] : []),
         { role: 'system', content: sp },
-        { role: 'system', content: _assistNote(asked) + ' 현재 시각(KST): ' + nowKST },
+        { role: 'system', content: _assistNote(asked, body.helper === true) + ' 현재 시각(KST): ' + nowKST },
         ...(docSnap ? [{ role: 'system', content: _assistDocNote(docSnap) }] : []),
         ...(assistSignals.length ? [...clean.slice(0, -1), { role: 'user', content: _assistWithCtx(last, assistSignals, await _assistLoadGuide()) }] : clean),
       ],
@@ -40346,7 +40346,8 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   } catch (e) { return _err(502, 'AI_CALL_FAILED', 'AI 호출 실패: ' + e.message, corsHeaders); }
   if (!reply) return _err(502, 'AI_EMPTY_REPLY', 'AI 응답이 비어있습니다', corsHeaders);
   const editRoute = docSnap ? _assistDocEdit(reply, docSnap, last) : null;
-  const route = editRoute || _assistFinalize(_assistRoute(reply), last, { asked });
+  const agentRoute = body.helper === true ? _assistAgentTask(reply) : null;   // 2026-11-26: 화면이 도우미 연결을 알린 때만
+  const route = editRoute || agentRoute || _assistFinalize(_assistRoute(reply), last, { asked });
   return new Response(JSON.stringify({ ok: true, reply: route.type === 'ask' ? '' : _assistStrip(reply), route, via: 'ac' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 }
 
