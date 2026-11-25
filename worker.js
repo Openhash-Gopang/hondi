@@ -10191,10 +10191,22 @@ async function handleGovFeeSemanticSearch(request, env, corsHeaders) {
   }), { headers: corsHeaders });
 }
 
-async function handleProcedureMapDraft(request, env, corsHeaders) {
+const ORCHESTRATION_ADMIN_WRITES = new Set([
+  '/orchestration/procedure-map/update',
+  '/orchestration/org-profile/draft', '/orchestration/org-profile/update',
+  '/orchestration/atom-row/draft', '/orchestration/atom-row/update',
+]);
+
+async function handleProcedureMapDraft(request, env, corsHeaders, { admin = false } = {}) {
   let payload;
   try { payload = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid json' }), { status: 400, headers: corsHeaders }); }
-  if (!payload.goal) return new Response(JSON.stringify({ error: 'goal required' }), { status: 400, headers: corsHeaders });
+  if (!payload?.goal) return new Response(JSON.stringify({ error: 'goal required' }), { status: 400, headers: corsHeaders });
+  // 관리자가 아니면 "이런 절차가 필요하다"는 목표 이름만 남긴다 — 검토 전 기록도 조회에 나오므로 남이 넣은 절차 내용을 받지 않는다.
+  if (!admin) {
+    const goal = String(payload.goal).trim().slice(0, 200);
+    if (!goal) return new Response(JSON.stringify({ error: 'goal required' }), { status: 400, headers: corsHeaders });
+    payload = { goal };
+  }
 
   const existing = await _l1FindProcedureMap(env, payload.goal).catch(() => null);
   if (existing) {
@@ -14557,8 +14569,12 @@ export default {
       return handleGovFeeSemanticSearch(request, env, corsHeaders);
     if (pathname === '/orchestration/gov-fee-embed-index' && request.method === 'POST')
       return handleGovFeeEmbedIndex(request, env, corsHeaders);
+    // ── 오케스트레이션 기록 쓰기 — 2026-11-26 보안 수정. 예전에는 인증 없이 누구나 steps·status 를 바꿀 수 있었다.
+    //    수정(update)과 기관·원자 초안은 관리자만. procedure-map 초안은 화면(K-Compose)이 부르므로 열어 두되, 관리자가 아니면 목표 이름만 받는다.
+    if (request.method === 'POST' && ORCHESTRATION_ADMIN_WRITES.has(pathname) && !(await _requireAdmin(request, env)))
+      return _err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', corsHeaders);
     if (pathname === '/orchestration/procedure-map/draft' && request.method === 'POST')
-      return handleProcedureMapDraft(request, env, corsHeaders);
+      return handleProcedureMapDraft(request, env, corsHeaders, { admin: !!(await _requireAdmin(request, env)) });
     if (pathname === '/orchestration/procedure-map/update' && request.method === 'POST')
       return handleProcedureMapUpdate(request, env, corsHeaders);
     if (pathname === '/orchestration/org-profile' && request.method === 'GET')

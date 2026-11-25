@@ -16,6 +16,7 @@
 import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -98,7 +99,10 @@ function installMockFetch() {
 // ══════════════════════════════════════════════════════════════════
 
 let worker, restoreFetch;
-const ENV = { L1_ADMIN_EMAIL: 'admin@test', L1_ADMIN_PASSWORD: 'pw' };
+const ENV = { L1_ADMIN_EMAIL: 'admin@test', L1_ADMIN_PASSWORD: 'pw', ADMIN_MASTER_KEY: 'test-only-master-key' };
+// 2026-11-26: 오케스트레이션 쓰기는 관리자 토큰이 필요하다 — 기존 시나리오는 관리자로 호출한다(anon:true 면 토큰 없이).
+const _b64u = (b) => Buffer.from(b).toString('base64url');
+const ADMIN_TOKEN = (() => { const p = _b64u(JSON.stringify({ role: 'prompt_admin', admin: 'test', exp: Math.floor(Date.now() / 1000) + 600 })); return p + '.' + createHmac('sha256', ENV.ADMIN_MASTER_KEY).update(p).digest('base64url'); })();
 
 before(async () => {
   restoreFetch = installMockFetch();
@@ -113,12 +117,12 @@ beforeEach(() => {
   // 없다(authCalls 카운트만 테스트 실행 순서에 따라 달라질 뿐).
 });
 
-function req(pathname, { method = 'GET', body, search } = {}) {
+function req(pathname, { method = 'GET', body, search, anon = false } = {}) {
   const url = new URL(`https://hondi-proxy.example${pathname}`);
   if (search) for (const [k, v] of Object.entries(search)) url.searchParams.set(k, v);
   return new Request(url, {
     method,
-    headers: { 'Origin': 'http://localhost', 'Content-Type': 'application/json' },
+    headers: { 'Origin': 'http://localhost', 'Content-Type': 'application/json', ...(anon ? {} : { 'Authorization': `Bearer ${ADMIN_TOKEN}` }) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
@@ -352,6 +356,24 @@ describe('N-12: org-profile 전체 왕복 — draft 생성 후 GET 조회', () =
     const { json } = await call('/orchestration/org-profile', { search: { org_id: 'roundtrip-org' } });
     assert.equal(json.status, 'hit_pending_review');
     assert.equal(json.org.org_name, 'T');
+  });
+});
+
+describe('N-17: 오케스트레이션 쓰기 인증(2026-11-26)', () => {
+  it('토큰 없이는 수정·기관·원자 쓰기가 401 이고 기록이 바뀌지 않는다', async () => {
+    db.procedure_maps.push({ id: 'p1', goal: 'g', status: 'pending_review', steps: [] });
+    for (const path of ['/orchestration/procedure-map/update', '/orchestration/org-profile/draft', '/orchestration/org-profile/update', '/orchestration/atom-row/draft', '/orchestration/atom-row/update']) {
+      const r = await call(path, { method: 'POST', anon: true, body: { goal: 'g', org_id: 'o', org_name: 'n', branch: 'b', atom_id: 'a', pattern: 'QUERY', changes: [{ field: 'status', value: 'active' }] } });
+      assert.equal(r.status, 401, path);
+    }
+    assert.equal(db.procedure_maps[0].status, 'pending_review');
+    assert.equal(db.org_profiles.length + db.atom_rows.length, 0);
+  });
+  it('토큰 없는 절차 초안은 목표 이름만 남기고 내용·상태는 버린다', async () => {
+    const r = await call('/orchestration/procedure-map/draft', { method: 'POST', anon: true, body: { goal: '새 절차', status: 'active', domain: 'x', steps: [{ sub_goal: '아무 사이트' }], free_alternative: { url: 'https://evil.example' } } });
+    assert.equal(r.status, 200);
+    const rec = db.procedure_maps[0];
+    assert.equal(rec.status, 'pending_review'); assert.deepEqual(rec.steps, []); assert.equal(rec.free_alternative, null); assert.equal(rec.domain, '');
   });
 });
 
