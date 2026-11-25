@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { taskStem, isOfficialUrl, sanitizeDraft, matchProcedures, publicView } from '../src/worker/task-procedure.js';
+import { makeTaskProcedureHandler } from '../src/worker/task-procedure-handler.js';
+
+const good = () => ({ title: '위치기반서비스사업 신고', agency: '시험 기관', entry_url: 'https://www.gov.kr/x', legal_kind: '신고',
+  steps: [{ actor: 'user', action: '로그인' }, { actor: 'helper', action: '신고서 제출', confirm_before: false }],
+  required_fields: ['상호', '사업자등록번호'], documents: ['사업계획서'], sources: [{ title: '법령', url: 'https://www.law.go.kr/a' }] });
+
+test('같은 업무의 다른 표현은 같은 줄기, 위치정보사업은 다른 줄기', () => {
+  const s = taskStem('위치기반서비스 등록');
+  for (const t of ['위치기반서비스 신고', '위치기반서비스사업 신고 해 줘', '위치기반서비스 등록해 줘', '위치기반 서비스 신청']) assert.equal(taskStem(t), s, t);
+  assert.notEqual(taskStem('위치정보사업 등록'), s);
+  assert.notEqual(taskStem('사업자 등록'), taskStem('사업 등록'));
+});
+test('공공기관 https 주소만 받는다', () => {
+  for (const u of ['https://www.gov.kr', 'https://www.law.go.kr/x', 'https://www.nps.or.kr']) assert.equal(isOfficialUrl(u), true, u);
+  for (const u of ['http://www.gov.kr', 'https://gov.kr.evil.com', 'https://evilgov.kr', 'https://a@www.gov.kr', 'https://example.or.kr', 'javascript:alert(1)']) assert.equal(isOfficialUrl(u), false, u);
+});
+test('초안은 항상 검토 대기, 제출 단계는 확인 필수, 모르는 칸은 버린다', () => {
+  const r = sanitizeDraft({ ...good(), stage: 'completed', approval: 'approved', values: { 상호: '홍길동상회' } }, '2026-11-26');
+  assert.ok(r.ok); assert.equal(r.record.stage, 'draft'); assert.equal(r.record.approval, 'pending'); assert.equal(r.record.values, undefined);
+  assert.equal(r.record.steps[1].confirm_before, true);
+});
+test('개인 자료·비공식 주소·출처 없음은 거절', () => {
+  for (const t of ['담당 010-1234-5678', '900101-1234567', 'a@b.com', '번호 123-45-67890']) assert.equal(sanitizeDraft({ ...good(), steps: [{ action: t }] }, 'd').code, 'PERSONAL_DATA', t);
+  assert.equal(sanitizeDraft({ ...good(), entry_url: 'https://evil.com' }, 'd').code, 'UNOFFICIAL_URL');
+  assert.equal(sanitizeDraft({ ...good(), steps: [{ action: 'x', url: 'https://evil.com' }] }, 'd').code, 'UNOFFICIAL_URL');
+  assert.equal(sanitizeDraft({ ...good(), sources: [{ url: 'https://blog.example.com' }] }, 'd').code, 'MISSING_SOURCE');
+});
+test('검색은 승인분의 최신 판만, 초안 단계는 재확인 표시', () => {
+  const base = sanitizeDraft(good(), '2026-11-26').record;
+  const rows = [{ ...base, version: 1, approval: 'approved' }, { ...base, version: 2, approval: 'approved' }, { ...base, version: 3, approval: 'pending' }];
+  const m = matchProcedures(rows, '위치기반서비스 등록해 줘');
+  assert.equal(m.length, 1); assert.equal(m[0].version, 2);
+  assert.equal(publicView(m[0], Date.parse('2026-11-27')).needs_recheck, true);
+  assert.equal(publicView({ ...m[0], stage: 'completed' }, Date.parse('2026-11-27')).needs_recheck, false);
+  assert.equal(publicView({ ...m[0], stage: 'completed' }, Date.parse('2027-06-01')).needs_recheck, true);
+  assert.equal(publicView(m[0], 0).submitted_by, undefined);
+});
+test('API: 초안은 로그인, 승인은 관리자만. 저장 표식에 guid 가 남지 않는다', async () => {
+  const saved = [];
+  const fetchImpl = async (url, opt = {}) => {
+    if (opt.method === 'POST') { saved.push(JSON.parse(opt.body)); return Response.json({ id: 'abcdefghij12345' }); }
+    return Response.json({ items: [] });
+  };
+  const h = makeTaskProcedureHandler({ base: 'https://l1', getToken: async () => 't', fetchImpl, requireAdmin: async () => null,
+    kAuth: { resolveGuid: async (_e, b) => (b.token === 'ok' ? { ok: true, guid: 'guid-123' } : { ok: false, status: 401, code: 'LOGIN_REQUIRED', message: 'x' }) } });
+  const call = (path, body) => { const u = new URL('https://w' + path); return h.handle(new Request(u, body ? { method: 'POST', body: JSON.stringify(body) } : {}), u, {}, {}); };
+  assert.equal((await call('/procedures/draft', { procedure: good() })).status, 401);
+  assert.equal((await call('/procedures/draft', { token: 'ok', procedure: good() })).status, 200);
+  assert.equal(saved[0].version, 1); assert.ok(!JSON.stringify(saved[0]).includes('guid-123'));
+  assert.equal((await call('/admin/procedures')).status, 401);
+  assert.equal((await call('/admin/procedures/review', { id: 'abcdefghij12345', approval: 'approved' })).status, 401);
+  assert.equal((await (await call('/procedures/search?q=' + encodeURIComponent('위치기반서비스 신고'))).json()).status, 'miss');
+});
