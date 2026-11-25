@@ -100,12 +100,12 @@ def _fetch_new_feedback(token):
     return items
 
 
-def _embed_batch(texts):
+def _embed_batch(texts, token):
     # worker.js /embed-text 통로 — 한 번에 최대 100건(서버측 제한과 동일)
     vectors = []
     for i in range(0, len(texts), 100):
         chunk = texts[i:i + 100]
-        res = _http_json(f'{WORKER_URL}/embed-text', method='POST', body={'texts': chunk})
+        res = _http_json(f'{WORKER_URL}/embed-text', method='POST', headers={'Authorization': f'Bearer {token}'}, body={'texts': chunk})
         vectors.extend(res.get('vectors', []))
     return vectors
 
@@ -145,7 +145,7 @@ def _cluster(items, vectors, threshold):
     return clusters
 
 
-def _draft_patch(context_sp, quotes, category, context_sps):
+def _draft_patch(context_sp, quotes, category, context_sps, token):
     """2026-07-27 신설 — 지금까지는 여기서 플레이스홀더 텍스트만 넣고
     실제 초안 작성은 전적으로 사람 몫이었다(2026-07-17 원 설계에서
     의도적으로 비워둔 부분). worker.js의 /sp-updates/draft-patch(내부에서
@@ -155,7 +155,7 @@ def _draft_patch(context_sp, quotes, category, context_sps):
     막으면 안 된다.
     """
     try:
-        res = _http_json(f'{WORKER_URL}/sp-updates/draft-patch', method='POST', body={
+        res = _http_json(f'{WORKER_URL}/sp-updates/draft-patch', method='POST', headers={'Authorization': f'Bearer {token}'}, body={
             'sp_id': context_sp, 'quotes': quotes, 'category': category, 'context_sps': context_sps,
         })
         draft = res.get('draft', '').strip()
@@ -189,7 +189,7 @@ def main():
         return
 
     texts = [it.get('raw_text', '') for it in items]
-    vectors = _embed_batch(texts)
+    vectors = _embed_batch(texts, token)
     if len(vectors) != len(items):
         print(f'경고: 임베딩 개수({len(vectors)})와 피드백 개수({len(items)})가 다름 — 중단', file=sys.stderr)
         sys.exit(1)
@@ -223,7 +223,7 @@ def main():
                 and len(context_sps) == 1
                 and top_category in ('bug', 'feature_request')):
             if not dry_run:
-                proposed_patch, confidence = _draft_patch(context_sps[0], quotes, top_category, context_sps)
+                proposed_patch, confidence = _draft_patch(context_sps[0], quotes, top_category, context_sps, token)
                 try:
                     _http_json(f'{WORKER_URL}/sp-updates/propose', method='POST', body={
                         'sp_id': context_sps[0],

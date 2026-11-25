@@ -20,6 +20,7 @@ procedure_maps(10,310건)를 worker.js의 /orchestration/benefit-embed-index
     (또는 실제 배포 도메인)
 """
 import json
+import os
 import time
 import argparse
 import urllib.request
@@ -92,6 +93,8 @@ def post_json(url, payload, timeout=60):
             "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         ),
     }
+    if os.environ.get("HONDI_SYSTEM_TOKEN"):   # 색인 경로는 L1 서버 관리자 토큰 필요(2026-11-26)
+        headers["Authorization"] = "Bearer " + os.environ["HONDI_SYSTEM_TOKEN"]
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))

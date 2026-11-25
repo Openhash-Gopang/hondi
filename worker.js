@@ -84,6 +84,7 @@ import { resolveGovFee, extractCityCodeFromTrace } from './src/gopang/gov/gov-fe
 // 2026-07-14: 레거시 별칭 안전망 — HONDI_TIER_MODELS에 없는 model이
 // 클라이언트에서 그대로 들어와도(레거시 호출 등) 여기서 한 번 더 정규화한다.
 import { resolveDeepseekModel, deepseekChatText, deepseekChat } from './src/gopang/core/deepseek-client.js';
+import { SYSTEM_ONLY_PATHS, isSystemCaller, checkAiChatRequest } from './src/worker/system-gate.js';
 // 2026-09-03 신설 — K-서비스 공용 인증 게이트. "phone_verify_token 또는
 // 지갑 서명으로 guid를 확정한다"는 판정 로직이 K-Plan/K-Law/K-Gov/
 // K-Business relay 4곳 + K-Mail 8개 엔드포인트에 각자 손으로 반복
@@ -14293,6 +14294,9 @@ export default {
     // ── SP 자기 갱신 제안 (2026-07-17 신설 — K-Intent v1.3/K-Compose
     // v1.7/K-Deliver v1.3/K-Report v1.1 RULE-03) ──
     if (pathname === '/sp-updates/propose')      return handleSpUpdatePropose(request, env, corsHeaders);
+    // ── 관리·색인용 경로 — 관리자 또는 L1 서버 관리자 토큰만(2026-11-26, src/worker/system-gate.js)
+    if (request.method === 'POST' && SYSTEM_ONLY_PATHS.has(pathname) && !(await isSystemCaller(request, env, { requireAdmin: _requireAdmin, l1Base: L1_DEFAULT })))
+      return _err(401, 'SYSTEM_AUTH_REQUIRED', '관리자 인증이 필요합니다', corsHeaders);
     if (pathname === '/sp-updates/draft-patch')  return handleSpUpdatesDraftPatch(request, env, corsHeaders);
     if (pathname === '/user-feedback/submit')    return handleUserFeedbackSubmit(request, env, corsHeaders);
     if (pathname === '/user-feedback/export')    return makeUserFeedbackExportHandler({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }).handle(request, new URL(request.url), env, corsHeaders);   // 운영자·자동 집계 전용(Bearer)
@@ -15405,7 +15409,11 @@ export default {
     if (pathname === '/admin/gov-task-drafts/review') return handleGovTaskDraftReview(request, bodyText, env, corsHeaders);
     if (pathname === '/business/relay')           return handleBusinessRelay(bodyText, env, corsHeaders, _meta, ctx);
     if (pathname.startsWith('/gemini/'))         return callOpenAIFromGeminiBody(bodyText, env, corsHeaders, _meta);
-    if (pathname === '/ai/chat')                 return handleAIChat(bodyText, env, corsHeaders, _meta);
+    if (pathname === '/ai/chat') {
+      const _ac = checkAiChatRequest(bodyText);
+      if (!_ac.ok) return _err(_ac.status, _ac.code, _ac.message, corsHeaders);
+      return handleAIChat(_ac.bodyText, env, corsHeaders, _meta);
+    }
 
     return new Response(JSON.stringify({ error: 'Not Found', path: pathname }), { status: 404, headers: corsHeaders });
   },

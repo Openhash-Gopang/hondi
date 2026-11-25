@@ -28,6 +28,17 @@ import urllib.error
 DEFAULT_BASE_URL = "https://hondi-proxy.tensor-city.workers.dev"
 
 
+def _system_token():
+    """이 경로는 L1 서버 관리자 토큰이 있어야 한다(2026-11-26). HONDI_SYSTEM_TOKEN 이 있으면 그것을, 없으면 PocketBase 계정으로 로그인한다."""
+    if os.environ.get("HONDI_SYSTEM_TOKEN"):
+        return os.environ["HONDI_SYSTEM_TOKEN"]
+    base = os.environ.get("POCKETBASE_URL", "").rstrip("/")
+    body = json.dumps({"identity": os.environ.get("POCKETBASE_ADMIN_EMAIL", ""), "password": os.environ.get("POCKETBASE_ADMIN_PASSWORD", "")}).encode("utf-8")
+    req = urllib.request.Request(f"{base}/api/admins/auth-with-password", data=body, method="POST", headers={"Content-Type": "application/json", "User-Agent": "Hondi-SP-Tree-Guardian-Trigger/1.0 (+github-actions)"})
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.loads(res.read().decode("utf-8"))["token"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default=os.environ.get("HONDI_PROXY_URL", DEFAULT_BASE_URL))
@@ -36,6 +47,7 @@ def main():
     url = f"{args.base_url.rstrip('/')}/sp-tree-guardian/audit"
     req = urllib.request.Request(url, data=b"{}", method="POST")
     req.add_header("Content-Type", "application/json")
+    req.add_header("Authorization", f"Bearer {_system_token()}")
     # 2026-0X-XX 신설 — sp_refresh_scheduler.py와 동일 사유
     req.add_header("User-Agent", "Hondi-SP-Tree-Guardian-Trigger/1.0 (+github-actions)")
     try:
