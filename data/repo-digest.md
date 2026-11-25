@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-26 08:11 KST · 기준 커밋 cd7f76f9
+- 갱신: 2026-11-26 08:30 KST · 기준 커밋 8ac07492
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-26 Merge pull request #1313 from Openhash-Gopang/feat/task-procedures
+- 2026-11-26 feat(procedures): 표준 업무 절차 DB(task_procedures)와 검색·초안·승인 API
 - 2026-11-26 Merge pull request #1312 from Openhash-Gopang/fix/home-issue-agent
 - 2026-11-26 fix(naviweb): 홈 발급 요청의 도우미 태그 해석, 폰의 발급 지시 안내
 - 2026-11-25 fix(naviweb-agent): 툴바 아이콘 여백 제거·크기별 아이콘 추가 (0.5.1)
@@ -42,8 +44,6 @@
 - 2026-11-21 Merge pull request #1285 from Openhash-Gopang/embed-ack
 - 2026-11-21 expert-chat 임베드: 보낸 글 수신 확인(ack) 신호 추가
 - 2026-11-21 Merge pull request #1284 from Openhash-Gopang/embed-error-post
-- 2026-11-21 expert-chat 임베드: 응답 실패 시 부모에 즉시 오류 알림
-- 2026-11-21 manual: K-서비스 호출하기 — 27개 서비스별 개요·예시·연습 예제·단색 일러스트
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
