@@ -29,4 +29,8 @@ jobs:
       # worker.js(_runSpTreeGuardianAudit)가 수행하고, 결과는 사람이
       # 검토하는 sp_tree_audit_findings 큐에만 쌓인다(자동 반영 없음).
       - name: Trigger SP-TREE-GUARDIAN audit
+        env:
+          POCKETBASE_URL: ${{ secrets.POCKETBASE_URL }}
+          POCKETBASE_ADMIN_EMAIL: ${{ secrets.POCKETBASE_ADMIN_EMAIL }}
+          POCKETBASE_ADMIN_PASSWORD: ${{ secrets.POCKETBASE_ADMIN_PASSWORD }}
         run: python3 tools/sp_tree_guardian_trigger.py

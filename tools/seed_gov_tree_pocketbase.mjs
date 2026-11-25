@@ -193,7 +193,7 @@ async function main() {
     console.log(`\n배치 ${i / BATCH_SIZE + 1} 전송 중... (${batch.length}건)`);
     const res = await _nativeFetch(`${WORKER_BASE}/gov-tree-instance/seed`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(process.env.HONDI_SYSTEM_TOKEN ? { Authorization: `Bearer ${process.env.HONDI_SYSTEM_TOKEN}` } : {}) },
       body: JSON.stringify({ records: batch }),
     });
     if (!res.ok) {

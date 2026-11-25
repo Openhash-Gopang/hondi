@@ -330,7 +330,7 @@ async function embedIndexBatch(workerBaseUrl, records) {
   const url = new URL('/orchestration/gov-fee-embed-index', workerBaseUrl);
   const res = await fetch(url.toString(), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(process.env.HONDI_SYSTEM_TOKEN ? { Authorization: `Bearer ${process.env.HONDI_SYSTEM_TOKEN}` } : {}) },
     body: JSON.stringify({ records }),
   });
   if (!res.ok) {
