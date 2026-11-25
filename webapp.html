@@ -4607,6 +4607,19 @@ window.closePDV = closePDV;
         }
         _closeOwnTab();
       } catch (e) { _closeOwnTab(); console.warn('[Panel] 0단계 처리 실패(무시, LLM으로 진행):', e && e.message); }
+      // 2026-11-26 — 폰에는 나비웹 도우미가 없다. 기관 서류 발급 지시는 K-Public 으로 보내지 않고 지금 할 수 없다고 바로 알린다.
+      try {
+        const { phoneIssueNotice } = await import('./src/gopang/ai/phone-issue-notice.js?v=20261126');
+        const _note = phoneIssueNotice(userText, { ua: navigator.userAgent, search: location.search });
+        if (_note) {
+          bubbleEl.classList.remove('streaming');
+          bubbleEl.textContent = _note;
+          _panelHistory.push({ role: 'user', content: userText }, { role: 'assistant', content: _note });
+          try { if (typeof _savePanelHistory === 'function') _savePanelHistory(); } catch {}
+          _setPanelGenerating(false);
+          return;
+        }
+      } catch (e) { console.warn('[Panel] 발급 안내 처리 실패(무시, LLM으로 진행):', e && e.message); }
     }
     const { PROVIDER_INFO, getPriorityOrder } = await import('./src/gopang/core/config.js');
     // free-model-pool.js 삭제(2026-07-01) — OR 24h쿨다운·분당예산 관리 대신
