@@ -14542,7 +14542,12 @@ export default {
     //    관리자 패널 수동 생성 불필요) ──
     // 표준 업무 절차 DB(2026-11-26) — procedure_maps 와 별개. 검색은 승인분만, 쓰기는 로그인, 승인은 관리자.
     if (pathname.startsWith('/procedures/') || pathname === '/admin/procedures' || pathname.startsWith('/admin/procedures/'))
-      return makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }).handle(request, url, env, corsHeaders);
+      return makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env),
+        research: (e) => ({
+          search: (q) => _performWebSearchCore(e, ctx, q),
+          fetchPage: (u) => _performUrlFetchForSummary(e, ctx, u),
+          llm: (messages) => deepseekChatText({ env: e, apiKey: e.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages, max_tokens: 3500, temperature: 0.1, timeoutMs: 50000, fallbackText: '' }),
+        }) }).handle(request, url, env, corsHeaders);
     if (pathname === '/orchestration/procedure-map' && request.method === 'GET')
       return handleProcedureMapLookup(request, env, corsHeaders);
     if (pathname === '/orchestration/benefit-candidates' && request.method === 'GET')

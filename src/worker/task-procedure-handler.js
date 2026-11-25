@@ -1,8 +1,10 @@
 // 표준 업무 절차 API (2026-11-26) — 컬렉션 task_procedures(L1 PocketBase, 규칙 전부 null)
 //   GET  /procedures/search?q=위치기반서비스 신고     승인된 절차만. 없으면 {status:'miss'}
+//   POST /procedures/plan                           로그인 사용자. 승인된 절차가 있으면 돌려주고, 없으면 웹 검색으로 계획을 수립한다(저장하지 않는다)
 //   POST /procedures/draft                          로그인 사용자(phone_verify_token 또는 서명). 항상 초안·검토 대기로 새 판을 만든다(덮어쓰기 없음)
 //   GET  /admin/procedures?approval=pending         관리자 Bearer
 //   POST /admin/procedures/review                   관리자 Bearer. { id, approval, stage?, note? }
+import { establishProcedure, taskInput } from './procedure-plan.js';
 import { sanitizeDraft, matchProcedures, publicView, taskStem, findPersonalData, STAGES } from './task-procedure.js';
 
 const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
@@ -14,7 +16,7 @@ async function sha256Hex(s) {
   return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a) }) {
+export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), research = null, fetchImpl = (...a) => fetch(...a) }) {
   const col = `${base}/api/collections/task_procedures/records`;
   const headers = async () => ({ 'Authorization': 'Bearer ' + (await getToken()), 'Content-Type': 'application/json' });
   const quote = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -32,6 +34,25 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
     const rows = await list(`approval='approved' && (task_stem='${quote(stem)}' || aliases~'${quote(stem.slice(0, 2))}')`);
     const found = matchProcedures(rows, q).map((r) => publicView(r, now()));
     return json({ ok: true, status: found.length ? 'hit' : 'miss', procedures: found }, 200, cors);
+  }
+
+  async function plan(request, env, cors) {
+    const body = await request.json().catch(() => null);
+    if (!body) return err(400, 'INVALID_JSON', 'JSON body 필수', cors);
+    const auth = await kAuth.resolveGuid(env, body, { sigMsg: `procedure-plan:${body.guid}:${body.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const input = taskInput(body);
+    if (!input.ok) return err(400, input.code, input.message, cors);
+    // DB 를 먼저 본다. DB 가 안 되면 계획 수립은 계속한다(그 사실은 알린다).
+    let dbError = false, hit = [];
+    try {
+      const stem = taskStem(input.task);
+      if (stem.length >= 2) hit = matchProcedures(await list(`approval='approved' && (task_stem='${quote(stem)}' || aliases~'${quote(stem.slice(0, 2))}')`), input.task);
+    } catch { dbError = true; }
+    if (hit.length) return json({ ok: true, status: 'approved', procedures: hit.map((r) => publicView(r, now())) }, 200, cors);
+    if (!research) return err(503, 'RESEARCH_UNAVAILABLE', '절차 조사를 사용할 수 없습니다', cors);
+    const made = await establishProcedure({ task: input.task, said: input.said, today: new Date(now()).toISOString().slice(0, 10), ...research(env) });
+    return json({ ...made, ok: true, established: made.ok === true, db_error: dbError }, 200, cors);
   }
 
   async function draft(request, env, cors) {
@@ -77,6 +98,7 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
       const p = url.pathname, m = request.method;
       try {
         if (p === '/procedures/search' && m === 'GET') return await search(url, cors);
+        if (p === '/procedures/plan' && m === 'POST') return await plan(request, env, cors);
         if (p === '/procedures/draft' && m === 'POST') return await draft(request, env, cors);
         if (p === '/admin/procedures' || p.startsWith('/admin/procedures/')) {
           const admin = await requireAdmin(request, env);
