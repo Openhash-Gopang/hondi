@@ -31,6 +31,7 @@ import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWor
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit } from './src/worker/kmail-assist.js';
+import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
 import { validateMailRecipients as _kmailValidateRecipients } from './src/worker/kmail-recipients.js';
 import { buildContactsNote as _kmailBuildContactsNote, sumRegisteredInMessages as _kmailSumRegistered, summarizeContacts as _kmailSummarizeContacts, buildSummaryContext as _kmailBuildSummaryContext, describeLookupScope as _kmailDescribeLookupScope } from './src/worker/kmail-contacts-summary.js';
@@ -14527,6 +14528,9 @@ export default {
     //    ORG_PROFILE·ATOM_ROW를 실제 L1 PocketBase 컬렉션에 저장한다.
     //    컬렉션 자체는 pb_migrations/1783500001~003로 생성됨(더 이상
     //    관리자 패널 수동 생성 불필요) ──
+    // 표준 업무 절차 DB(2026-11-26) — procedure_maps 와 별개. 검색은 승인분만, 쓰기는 로그인, 승인은 관리자.
+    if (pathname.startsWith('/procedures/') || pathname === '/admin/procedures' || pathname.startsWith('/admin/procedures/'))
+      return makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }).handle(request, url, env, corsHeaders);
     if (pathname === '/orchestration/procedure-map' && request.method === 'GET')
       return handleProcedureMapLookup(request, env, corsHeaders);
     if (pathname === '/orchestration/benefit-candidates' && request.method === 'GET')

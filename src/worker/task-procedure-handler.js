@@ -1,0 +1,93 @@
+// 표준 업무 절차 API (2026-11-26) — 컬렉션 task_procedures(L1 PocketBase, 규칙 전부 null)
+//   GET  /procedures/search?q=위치기반서비스 신고     승인된 절차만. 없으면 {status:'miss'}
+//   POST /procedures/draft                          로그인 사용자(phone_verify_token 또는 서명). 항상 초안·검토 대기로 새 판을 만든다(덮어쓰기 없음)
+//   GET  /admin/procedures?approval=pending         관리자 Bearer
+//   POST /admin/procedures/review                   관리자 Bearer. { id, approval, stage?, note? }
+import { sanitizeDraft, matchProcedures, publicView, taskStem, findPersonalData, STAGES } from './task-procedure.js';
+
+const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
+const err = (status, code, message, cors) => json({ ok: false, code, message }, status, cors);
+export const MAX_PENDING_PER_USER = 20;
+
+async function sha256Hex(s) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a) }) {
+  const col = `${base}/api/collections/task_procedures/records`;
+  const headers = async () => ({ 'Authorization': 'Bearer ' + (await getToken()), 'Content-Type': 'application/json' });
+  const quote = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  async function list(filter, perPage = 200) {
+    const res = await fetchImpl(`${col}?perPage=${perPage}&sort=-version&filter=${encodeURIComponent(filter)}`, { headers: await headers() });
+    if (!res.ok) throw new Error('L1 ' + res.status);
+    return (await res.json()).items || [];
+  }
+
+  async function search(url, cors) {
+    const q = String(url.searchParams.get('q') || '').slice(0, 100);
+    const stem = taskStem(q);
+    if (stem.length < 2) return err(400, 'MISSING_QUERY', 'q(업무 이름)가 필요합니다', cors);
+    // 줄기가 같거나 별칭에 줄기가 들어 있는 승인 기록만 가져온 뒤, 코드에서 정확히 맞춘다.
+    const rows = await list(`approval='approved' && (task_stem='${quote(stem)}' || aliases~'${quote(stem.slice(0, 2))}')`);
+    const found = matchProcedures(rows, q).map((r) => publicView(r, now()));
+    return json({ ok: true, status: found.length ? 'hit' : 'miss', procedures: found }, 200, cors);
+  }
+
+  async function draft(request, env, cors) {
+    const body = await request.json().catch(() => null);
+    if (!body) return err(400, 'INVALID_JSON', 'JSON body 필수', cors);
+    const auth = await kAuth.resolveGuid(env, body, { sigMsg: `procedure-draft:${body.guid}:${body.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const made = sanitizeDraft(body.procedure, new Date(now()).toISOString().slice(0, 10));
+    if (!made.ok) return err(400, made.code, made.message, cors);
+    const by = (await sha256Hex('task-procedure:' + auth.guid)).slice(0, 32);   // 누구인지 알 수 없는 표식만 남긴다
+    const mine = await list(`submitted_by='${by}' && approval='pending'`, MAX_PENDING_PER_USER);
+    if (mine.length >= MAX_PENDING_PER_USER) return err(429, 'TOO_MANY_PENDING', '검토를 기다리는 초안이 너무 많습니다', cors);
+    const same = await list(`task_stem='${quote(made.record.task_stem)}' && variant='${quote(made.record.variant)}'`, 1);
+    const record = { ...made.record, version: (same[0]?.version || 0) + 1, submitted_by: by };
+    const res = await fetchImpl(col, { method: 'POST', headers: await headers(), body: JSON.stringify(record) });
+    if (!res.ok) return err(502, 'SAVE_FAILED', '저장하지 못했습니다', cors);
+    const saved = await res.json();
+    return json({ ok: true, id: saved.id, version: record.version, stage: 'draft', approval: 'pending' }, 200, cors);
+  }
+
+  async function adminList(url, cors) {
+    const a = url.searchParams.get('approval') || 'pending';
+    if (!['pending', 'approved', 'rejected', 'retired'].includes(a)) return err(400, 'INVALID_APPROVAL', 'approval 값이 잘못되었습니다', cors);
+    return json({ ok: true, items: await list(`approval='${a}'`) }, 200, cors);
+  }
+
+  async function review(request, who, cors) {
+    const body = await request.json().catch(() => null);
+    const id = String(body?.id || '');
+    if (!/^[A-Za-z0-9]{10,20}$/.test(id)) return err(400, 'INVALID_ID', 'id 가 필요합니다', cors);
+    if (!['approved', 'rejected', 'retired'].includes(body.approval)) return err(400, 'INVALID_APPROVAL', 'approval 은 approved·rejected·retired', cors);
+    if (body.stage !== undefined && !STAGES.includes(body.stage)) return err(400, 'INVALID_STAGE', 'stage 는 draft·received·completed', cors);
+    const note = String(body.note || '').slice(0, 500);
+    if (findPersonalData(note)) return err(400, 'PERSONAL_DATA', '검토 메모에 개인 자료를 적을 수 없습니다', cors);
+    const patch = { approval: body.approval, reviewed_by: who, review_note: note, ...(body.stage ? { stage: body.stage } : {}) };
+    const res = await fetchImpl(`${col}/${id}`, { method: 'PATCH', headers: await headers(), body: JSON.stringify(patch) });
+    if (!res.ok) return err(res.status === 404 ? 404 : 502, 'REVIEW_FAILED', '검토 결과를 저장하지 못했습니다', cors);
+    return json({ ok: true, id, ...patch }, 200, cors);
+  }
+
+  return {
+    async handle(request, url, env, cors) {
+      const p = url.pathname, m = request.method;
+      try {
+        if (p === '/procedures/search' && m === 'GET') return await search(url, cors);
+        if (p === '/procedures/draft' && m === 'POST') return await draft(request, env, cors);
+        if (p === '/admin/procedures' || p.startsWith('/admin/procedures/')) {
+          const admin = await requireAdmin(request, env);
+          if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);
+          if (p === '/admin/procedures' && m === 'GET') return await adminList(url, cors);
+          if (p === '/admin/procedures/review' && m === 'POST') return await review(request, String(admin?.admin || admin?.email || 'admin').slice(0, 100), cors);
+        }
+        return err(404, 'NOT_FOUND', '없는 경로입니다', cors);
+      } catch {
+        return err(503, 'STORE_UNAVAILABLE', '절차 DB를 사용할 수 없습니다(컬렉션 미생성 또는 L1 오류)', cors);
+      }
+    },
+  };
+}
