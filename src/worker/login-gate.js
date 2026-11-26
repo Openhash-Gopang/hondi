@@ -7,7 +7,8 @@
 // 증명 필드는 확인 여부·모드와 관계없이 항상 본문에서 지운다(AI 공급사로 넘어가면 안 된다).
 //
 // env.LOGIN_GATE_MODE            off | log(기본: 막지 않고 기록) | enforce(확인 안 되면 401)
-// env.LOGIN_GATE_UNVERIFIED_GUID trust(본문 guid 를 그대로 과금에 씀) | ignore(확인 안 된 guid 는 버림 — 남의 계정에 과금되지 않음)
+// env.LOGIN_GATE_UNVERIFIED_GUID ignore(기본: 대화 경로에서 확인 안 된 guid 는 버림 — 남의 계정에 과금되지 않음. 그 호출은 과금·한도 없이 처리된다)
+//                                trust(되돌리기용: 본문 guid 를 그대로 과금에 씀)
 
 export const LOGIN_PROOF_FIELDS = ['phone_verify_token', 'gopang_token'];
 export const WALLET_SVC = 'ai';
@@ -89,7 +90,7 @@ export async function checkLoginGate({ bodyText, pathname, env, deps, now = Date
   } else if (mode === 'enforce') {
     return { ok: false, status: 401, code: 'LOGIN_REQUIRED', message: '나비웹에 로그인한 뒤 이용해 주세요.', reason: auth?.code };
   } else if (mode === 'log' && claimed && GUID_OPTIONAL_PATH(pathname)
-    && String(env?.LOGIN_GATE_UNVERIFIED_GUID || '').toLowerCase() === 'ignore') {
+    && String(env?.LOGIN_GATE_UNVERIFIED_GUID || '').toLowerCase() !== 'trust') {
     delete body.guid; changed = true; guidDropped = true;
   }
   return {
