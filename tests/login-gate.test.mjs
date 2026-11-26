@@ -31,14 +31,14 @@ test('두 증명이 함께 오면 본문 guid 와 맞는 것을 고른다', asyn
   const r = await run({ guid: 'B', phone_verify_token: 'PT-A', gopang_token: 'WT-B' });
   assert.equal(r.body.guid, 'B');
 });
-test('log 모드: 확인 안 돼도 막지 않으며, 기본은 guid 를 그대로 둔다', async () => {
-  const r = await run({ guid: 'X', phone_verify_token: 'bad' });
+test('log 모드: 확인 안 돼도 막지 않으며, trust 로 두면 guid 를 그대로 둔다', async () => {
+  const r = await run({ guid: 'X', phone_verify_token: 'bad' }, { LOGIN_GATE_UNVERIFIED_GUID: 'trust' });
   assert.equal(r.ok, true);
   assert.equal(r.body.guid, 'X');
   assert.equal('phone_verify_token' in r.body, false);
 });
-test('ignore: 확인 안 된 guid 는 대화 경로에서만 버린다', async () => {
-  const env = { LOGIN_GATE_UNVERIFIED_GUID: 'ignore' };
+test('기본: 확인 안 된 guid 는 대화 경로에서만 버린다(남의 계정에 과금되지 않음)', async () => {
+  const env = {};
   assert.equal('guid' in (await run({ guid: 'X' }, env)).body, false);
   assert.equal('guid' in (await run({ guid: 'X' }, env, '/chat/completions')).body, false);
   assert.equal((await run({ guid: 'X' }, env, '/business/relay')).body.guid, 'X');
