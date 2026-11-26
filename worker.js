@@ -60,6 +60,7 @@ import { makePocketBaseProVerifyStore } from './src/worker/pro-verify-store.js';
 import { makeProSubHandler } from './src/worker/pro-sub-handler.js';
 import { makePocketBaseProSubStore } from './src/worker/pro-sub-store.js';
 import { checkProGate } from './src/worker/pro-gate.js';
+import { checkLoginGate, isLoginGatePath } from './src/worker/login-gate.js';
 import { makeConsentSaleHandler } from './src/worker/consent-sale-handler.js';
 import { makeConsentSaleStore } from './src/worker/consent-sale-store.js';
 import { verifyPhoneAndStepUp } from './src/worker/phone-token.js';
@@ -14246,7 +14247,7 @@ export default {
       );
     }
 
-    const corsHeaders = buildCorsHeaders(corsOrigin);
+    let corsHeaders = buildCorsHeaders(corsOrigin);   // 로그인 확인 결과 헤더를 덧붙일 수 있게 let
     const url         = new URL(request.url);
     const pathname    = url.pathname;
 
@@ -15369,6 +15370,29 @@ export default {
       // 그대로 신뢰해도 된다(이미 이 자리에서 검증 끝남). 클라이언트가
       // 보낸 원래 guid/phone_verify_token은 폐기한다.
       bodyText = JSON.stringify({ ..._gateBody, guid: _authResult.guid, phone_verify_token: undefined });
+    }
+
+    // ── 공통 로그인 확인(2026-11-26) — src/worker/login-gate.js. 기본(log)은 막지 않고, 확인된 계정으로 guid 를 바꾸고 확인 못 한 호출을 기록한다.
+    if (isLoginGatePath(pathname)) {
+      const _lg = await checkLoginGate({
+        bodyText, pathname, env,
+        deps: {
+          resolvePhone: t => _resolveGuidFromPhoneVerifyToken(env, t),
+          parseToken: t => parseToken(env, t),
+          findProfile: g => _l1FindProfileByGuid(env, g),
+        },
+      });
+      if (!_lg.ok) {
+        console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_BLOCKED', path: pathname, code: _lg.code, reason: _lg.reason || null, ..._meta }));
+        return _err(_lg.status, _lg.code, _lg.message, corsHeaders);
+      }
+      if (_lg.mode !== 'off') {
+        if (!_lg.verified) console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_UNVERIFIED', path: pathname, code: _lg.code || null, claimed: _lg.claimed, guidDropped: _lg.guidDropped, ..._meta }));
+        else if (_lg.mismatch) console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_GUID_MISMATCH', path: pathname, method: _lg.method, claimed: _lg.claimed, ..._meta }));
+        // 어느 화면이 아직 증명을 안 보내는지 확인할 수 있게 결과만 응답 헤더로 알린다(계정 정보는 싣지 않는다)
+        corsHeaders = { ...corsHeaders, 'X-Navi-Login': _lg.verified ? 'verified-' + _lg.method : 'unverified', 'Access-Control-Expose-Headers': 'X-Navi-Login, X-Navi-LLM' };
+      }
+      bodyText = _lg.bodyText;
     }
 
     // ── 전문가용 SP 서버 게이트(2026-10-21, 계획 W1-5) — 전문가용(-assistant) SP 가 실린 AI 호출은 유효한 전문가 세션(body.pro_session)이 있어야 한다.
