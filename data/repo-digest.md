@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-26 09:09 KST · 기준 커밋 cfea3f1c
+- 갱신: 2026-11-26 09:13 KST · 기준 커밋 7db1d5aa
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-26 Merge pull request #1318 from Openhash-Gopang/fix/no-charge-unverified-guid
+- 2026-11-26 fix(billing): 로그인 확인이 안 된 guid 는 대화 과금에 쓰지 않는다
 - 2026-11-26 Merge pull request #1317 from Openhash-Gopang/feat/login-gate-log
 - 2026-11-26 feat(auth): AI 호출 공통 로그인 확인(기록 모드)과 화면의 로그인 증명 자동 첨부
 - 2026-11-26 Merge pull request #1316 from Openhash-Gopang/fix/system-routes-lock
@@ -42,8 +44,6 @@
 - 2026-11-21 Merge pull request #1292 from Openhash-Gopang/expert-chat-error-punct
 - 2026-11-21 expert-chat: 오류 문구 마침표 겹침 수정
 - 2026-11-21 Merge pull request #1291 from Openhash-Gopang/kaddr-latest-request-only
-- 2026-11-21 K-Address: 실패한 옛 요청이 다음 요청에 딸려 실행(삭제)되던 문제 수정 — 가장 최근 요청만 실행
-- 2026-11-21 manual: K-서비스 연습 안내에 무료 사용량·GDC 차감 안내 추가(라이브 스모크)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
