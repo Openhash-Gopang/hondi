@@ -105,13 +105,13 @@ describe('Phase 7 — 부트스트랩 + Shell UI', () => {
   //  또는 desktop.html(PC 정적 랜딩)로 즉시 리다이렉트만 하는 라우터
   //  페이지다. #gopang-shell/#boot-splash/src/app.js 참조는 더 이상
   //  존재하지 않는 게 정상이므로, 실제 역할에 맞는 항목으로 교체했다.)
-  it('B-03: index.html이 기기 판별 후 webapp.html(모바일/SSO) 또는 persona.html(PC)로 리다이렉트한다', () => {
+  it('B-03: index.html이 기기 판별 후 webapp.html(모바일/SSO) 또는 desktop.html(PC)로 리다이렉트한다', () => {
     const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
     assert.ok(html.includes('webapp.html'),          'webapp.html(모바일/SSO 진입점) 리다이렉트 대상 없음');
-    assert.ok(html.includes('persona.html'),         'persona.html(PC 메인 페이지) 리다이렉트 대상 없음');
+    assert.ok(html.includes('desktop.html'),         'desktop.html(PC 메인 페이지) 리다이렉트 대상 없음');
     assert.ok(html.includes('window.location.replace'), '리다이렉트 로직(location.replace) 없음');
-    // 2026-10-17: PC 기본 목적지는 persona.html, 모바일·SSO는 webapp.html (삼항식의 두 분기를 고정한다)
-    assert.ok(/\?\s*'webapp\.html'\s*:\s*'persona\.html'/.test(html), 'PC=persona.html / 모바일·SSO=webapp.html 삼항식이 아님');
+    // 2026-11-27: PC 기본 목적지는 desktop.html, 모바일·SSO는 webapp.html (삼항식의 두 분기를 고정한다)
+    assert.ok(/\?\s*'webapp\.html'\s*:\s*'desktop\.html'/.test(html), 'PC=desktop.html / 모바일·SSO=webapp.html 삼항식이 아님');
   });
 
   // ── B-03b: persona.html — PC 메인 페이지(홈 버튼이 desktop.html로 연결) ──
