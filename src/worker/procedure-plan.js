@@ -3,6 +3,7 @@
 //       ③ 모르는 것은 questions 로 남긴다 ④ 여기서 만든 계획은 저장하지 않는다 — 접수까지 확인된 뒤에 화면이 /procedures/draft 로 올린다.
 import { isOfficialUrl, sanitizeDraft, findPersonalData } from './task-procedure.js';
 
+const USER_ONLY = /로그인|본인\s*(인증|확인)|인증서|간편\s*인증|전자\s*서명|서명|결제|납부|동의|승인|보안\s*문자/;
 const ALWAYS_HOSTS = ['www.gov.kr', 'gov.kr', 'www.law.go.kr'];
 const MAX_PAGES = 4;
 const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
@@ -19,7 +20,7 @@ export const PLAN_SYSTEM = `당신은 대한민국 행정·공공 업무의 처�
  "agency": "처리 기관",
  "entry_url": "접수를 시작할 사이트 주소(자료의 주소 또는 그 사이트의 첫 주소)",
  "legal_basis": "근거 법령과 조항. 자료에 없으면 빈 문자열",
- "steps": [{"actor":"helper|user","action":"한 단계. 로그인·본인인증·전자서명·결제는 actor=user","submit":false}],
+ "steps": [{"actor":"helper|user","action":"한 단계. 로그인·본인인증·전자서명·결제·약관 동의·최종 승인만 actor=user 이고, 메뉴 이동·신청서 작성·서류 첨부·제출 단추 누르기는 모두 actor=helper. 두 가지는 한 단계에 섞지 않는다","submit":false}],
  "required_fields": ["신청서에 적어야 하는 항목의 이름만(값은 쓰지 않는다)"],
  "documents": ["첨부서류 이름"],
  "conditions": ["이 절차가 적용되는 조건"],
@@ -27,6 +28,7 @@ export const PLAN_SYSTEM = `당신은 대한민국 행정·공공 업무의 처�
  "sources": [{"title":"자료 제목","url":"자료에 있는 주소 그대로"}],
  "confident": true
 }
+신고·등록·허가의 구분과 적용 대상은 <자료>의 조문에 적힌 대로만 쓴다. 자료에 없는 구분을 term_note 나 questions 에서 암시하지 않는다.
 자료만으로 접수 기관과 접수 방법을 알 수 없으면 {"confident": false, "reason": "무엇을 알 수 없는지"} 만 출력한다.`;
 
 export function planQueries(task) {
@@ -53,7 +55,8 @@ export function buildPlan(task, raw, found, today) {
   const known = (u) => isOfficialUrl(u) && hosts.has(hostOf(u));
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).map((s) => urls.get(norm(s?.url))).filter(Boolean).map((f) => ({ title: f.title, url: f.url }));
   if (!known(raw.entry_url)) return { ok: false, status: 'not_established', reason: '접수 사이트 주소를 공공기관 자료에서 확인하지 못했습니다' };
-  const steps = (Array.isArray(raw.steps) ? raw.steps : []).map((s) => ({ actor: s?.actor, action: clip(s?.action, 300), submit: s?.submit === true, ...(known(s?.url) ? { url: s.url } : {}) }));
+  // 누가 하는지는 모델의 표시를 믿지 않고 단계 내용으로 정한다 — 모든 단계가 '사용자'로 나온 계획이 있었다
+  const steps = (Array.isArray(raw.steps) ? raw.steps : []).map((s) => ({ actor: USER_ONLY.test(String(s?.action || '')) ? 'user' : 'helper', action: clip(s?.action, 300), submit: s?.submit === true, ...(known(s?.url) ? { url: s.url } : {}) }));
   const official = clip(raw.official_name, 100);
   const made = sanitizeDraft({
     title: task, aliases: official && official !== task ? [official] : [], legal_kind: clip(raw.legal_kind, 40), agency: clip(raw.agency, 100), entry_url: raw.entry_url,
