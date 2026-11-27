@@ -98,10 +98,14 @@ function docSite(s) {
 }
 const kmailRoute = (mode) => ({ type: 'kmail', id: 'kmail', label: 'K-Mail', mode });
 
+// 도우미가 연결된 화면에서 도우미·외부 사이트를 짚어 말한 지시는 빠른 규칙(서류·메일·증상)으로 가로채지 않고 AC 가 판단한다(2026-11-27)
+export const HELPER_FIRST_RE = /(도우미|정부\s*24|홈택스|위택스|등기소|전자\s*소송|사이트에서)/;
+
 export function quickRoute(text, opts = {}) {
   const s = String(text || '').trim();
   const asked = Number(opts.asked) || 0;
   if (!s) return null;
+  if (opts.helper === true && HELPER_FIRST_RE.test(s)) return null;
   const isDoc = DOC_NOUN_RE.test(s) && DOC_ACT_RE.test(s);
   if (isDoc && !MAIL_RE.test(s)) {
     // "○○님께 보낼 계약서 써줘" — 서류 작성인지 편지인지 모호
@@ -139,9 +143,11 @@ export function finalizeRoute(route, userText, opts = {}) {
 }
 
 // AC 에 덧붙이는 런타임 안내문(나비웹 /kmail/assist 전용 — 메인 앱·AC-PRO-CORE 본문에는 영향 없음)
-const HELPER_NOTE = ' [환경] 나비웹 도우미: 호출 가능. 기관·외부 사이트에서 서류 발급·조회·신청·입력을 지금 해 달라는 요청이면 [GWP: kgov] 같은 서비스 태그 대신 '
-  + '[AGENT_TASK: slot=<서류 또는 업무 이름>; goal=<도우미가 할 일 한 문장>] 태그 하나와 한 문장 안내만 내세요. 대상이 모호하면 태그 없이 한 가지만 물으세요. '
-  + '방법·수수료를 묻는 질문에는 태그를 내지 마세요. goal 에 주민등록번호·계좌번호·비밀번호·인증서 정보를 쓰지 마세요.';
+const HELPER_NOTE = ' [환경] 나비웹 도우미: 호출 가능. 도우미 호출이 1순위입니다. 사용자의 요청·지시를 먼저 파악하고, 일을 해 달라는 것(진행·처리·발급·조회·신청·신고·등록·설립·예약·구매·접수·제출·입력, 외부 사이트에서 찾기 등)이면 '
+  + '[GWP: …]·[EXPERT: …]·[CALL_KINTENT: …] 대신 [AGENT_TASK: slot=<서류 또는 업무 이름>; goal=<도우미가 할 일과 사용자가 이미 알려 준 값 전부, 250자 이내>] 태그 하나와 한 문장 안내만 내세요(이 경우는 위의 서비스·전문가 연결 안내보다 우선합니다). '
+  + '사용자는 로그인·결제·동의·최종 승인만 하고 나머지는 도우미가 합니다. "대행할 수 없다", "법무사·변호사 검토가 필요하다", "초안을 작성해 드릴까요"로 호출을 미루지 마세요. 정보가 모자라도 먼저 호출하세요(도우미가 진행하며 묻습니다). 무슨 일인지 알 수 없을 때만 태그 없이 한 가지를 물으세요. '
+  + '"직접 진행해"처럼 앞의 요청을 가리키면 대화에서 그 일과 값을 찾아 태그에 넣으세요. 긴급 상황, 방법·수수료 질문, 상담, 메일·주소록, 서류 초안 작성·수정만의 요청에는 AGENT_TASK 를 내지 마세요. '
+  + 'goal 에는 세미콜론과 대괄호, 주민등록번호·계좌번호·비밀번호·인증서 정보를 쓰지 마세요.';
 
 export function assistNote(asked = 0, helper = false) {
   const base = '[나비 메인 화면] 사용자는 naviweb.kr 의 첫 화면 입력창에 쓰고 있습니다. '
