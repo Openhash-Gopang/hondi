@@ -12,6 +12,8 @@ test('같은 업무의 다른 표현은 같은 줄기, 위치정보사업은 다
   for (const t of ['위치기반서비스 신고', '위치기반서비스사업 신고 해 줘', '위치기반서비스 등록해 줘', '위치기반 서비스 신청']) assert.equal(taskStem(t), s, t);
   assert.notEqual(taskStem('위치정보사업 등록'), s);
   assert.notEqual(taskStem('사업자 등록'), taskStem('사업 등록'));
+  assert.equal(taskStem('위치기반서비스 사업자 등록해 줘'), s); assert.equal(taskStem('위치기반서비스 사업자 신고'), s);
+  assert.equal(taskStem('개인사업자 등록'), '개인사업자');
 });
 test('공공기관 https 주소만 받는다', () => {
   for (const u of ['https://www.gov.kr', 'https://www.law.go.kr/x', 'https://www.nps.or.kr']) assert.equal(isOfficialUrl(u), true, u);
