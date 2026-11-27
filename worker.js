@@ -40378,7 +40378,7 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   // 1) 명확한 발화는 규칙으로 즉시 — LLM 호출 없음
   const asked = Math.max(0, Math.min(9, parseInt(body.asked, 10) || 0));   // 클라이언트가 센 되묻기 횟수 — 상한(2)은 여기서 강제
   const docSnap = _assistDocSnap(body.doc);   // 열린 서류의 칸 스냅샷(서버가 다시 걸러 민감 값 제외)
-  const quick = (body.noQuick || docSnap) ? null : _assistQuick(last, { asked });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
+  const quick = (body.noQuick || docSnap) ? null : _assistQuick(last, { asked, helper: body.helper === true });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
   if (quick) return new Response(JSON.stringify({ ok: true, reply: '', route: quick, via: 'rule' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 
   // 2) 나머지는 AC-PRO-CORE 가 판단

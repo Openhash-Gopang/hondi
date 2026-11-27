@@ -129,3 +129,16 @@ test('stripTags / routeFromReply: DOC_EDIT 태그는 제거되고 다른 경로�
   assert.equal(stripTags('고칠게요. [DOC_EDIT: reason]'), '고칠게요.');
   assert.equal(routeFromReply('[DOC_EDIT: reason]').type, 'assistant');
 });
+
+test('도우미 우선: 안내문은 도우미 연결 때만 1순위 규칙을 담는다', () => {
+  const on = assistNote(0, true);
+  assert.match(on, /도우미 호출이 1순위/);
+  assert.match(on, /로그인·결제·동의·최종 승인만/);
+  assert.doesNotMatch(assistNote(0, false), /AGENT_TASK/);
+});
+test('도우미 우선: 도우미·기관 사이트를 짚은 지시는 빠른 규칙이 가로채지 않는다', () => {
+  const t = '정부24에서 전입신고서 작성해줘';
+  assert.equal(quickRoute(t, { helper: true }), null);
+  assert.equal(quickRoute(t).type, 'doc');
+  assert.equal(quickRoute('소장 작성해줘', { helper: true }).type, 'doc');
+});
