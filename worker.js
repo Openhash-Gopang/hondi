@@ -85,6 +85,7 @@ import { resolveGovFee, extractCityCodeFromTrace } from './src/gopang/gov/gov-fe
 // 2026-07-14: 레거시 별칭 안전망 — HONDI_TIER_MODELS에 없는 model이
 // 클라이언트에서 그대로 들어와도(레거시 호출 등) 여기서 한 번 더 정규화한다.
 import { resolveDeepseekModel, deepseekChatText, deepseekChat } from './src/gopang/core/deepseek-client.js';
+import { draftInsteadOfSend } from './src/worker/kmail-reply-draft.js';
 import { SYSTEM_ONLY_PATHS, isSystemCaller, checkAiChatRequest } from './src/worker/system-gate.js';
 // 2026-09-03 신설 — K-서비스 공용 인증 게이트. "phone_verify_token 또는
 // 지갑 서명으로 guid를 확정한다"는 판정 로직이 K-Plan/K-Law/K-Gov/
@@ -39120,7 +39121,7 @@ async function _kmailTriggerKPlanRecompose(env, campaign, digestText) {
 // 문서 §4-B의 "응답 지연 시 처리는 K-Plan이 사안별로 판단" 원칙을
 // "질문 자체를 없앤다"로 구현 — 비동기로 기다리는 대신 매번 즉답).
 async function _kplanDecideForKMail(env, { ownerGuid, planId, checkpointLabel, subject, bodyText, threadHistoryText }) {
-  if (!env.DEEPSEEK_API_KEY) return { decision: 'escalate', reason: 'DEEPSEEK_API_KEY 미설정' };
+  if (!env.ANTHROPIC_API_KEY) return { decision: 'escalate', reason: 'ANTHROPIC_API_KEY 미설정' };
 
   const token = await _l1AdminToken(env);
   const headers = { 'Authorization': `Bearer ${token}` };
@@ -39147,22 +39148,18 @@ async function _kplanDecideForKMail(env, { ownerGuid, planId, checkpointLabel, s
 
   const decideQuery =
     `실시간 사전 질의 — 플랜 "${planId}"` + (checkpointLabel ? ` / 체크포인트 "${checkpointLabel}"` : '') +
-    `의 실행 채널(K-Mail)로 인바운드 메일이 도착했습니다. 이 요청을 지금 이 플랜의 범위 안에서 사람 확인 ` +
-    `없이 K-Mail이 바로 처리(회신)해도 되는지 판단해주세요.\n\n` +
+    `의 실행 채널(K-Mail)로 인바운드 메일이 도착했습니다. 이 요청이 지금 이 플랜의 범위 안이라 K-Mail이 ` +
+    `회신 초안을 만들어도 되는지 판단해주세요. 초안은 사람이 확인한 뒤 직접 보냅니다. 자동으로 발송되지 않습니다.\n\n` +
     `플랜 목표: ${plan.goal || ''}\n계획서: ${(plan.refined_plan_md || '').slice(0, 2000)}\n\n` +
     `현재 상태:\n${stateText}\n\n` +
     (threadHistoryText ? `이 상대와의 과거 대화 이력(최근 순):\n${threadHistoryText}\n\n` : '') +
     `인바운드 메일 제목: ${subject}\n인바운드 메일 본문(일부): ${bodyText.slice(0, 1000)}\n\n` +
     `반드시 이 형식의 JSON만 답하세요(설명 없이):\n` +
     `{"verdict":"APPROVE 또는 ESCALATE","reply_guidance":"APPROVE면 회신에 담을 내용 한두 문장, 아니면 빈 문자열",` +
-    `"urgent":true 또는 false,"hold_message":"ESCALATE이면서 urgent일 때만: 사람 확인 전 임시로 상대에게 보낼 대기 응답 문구, 아니면 빈 문자열",` +
-    `"suggest_delegation":true 또는 false,"rule_text":"suggest_delegation이 true일 때만: 이번과 같은 유형의 요청을 앞으로 K-Plan에 안 물어보고 K-Mail이 바로 처리해도 되는 조건을 자연어 한 문장으로. 이 플랜/체크포인트에서 안정적으로 반복될 패턴이라고 판단될 때만 true — 한 번뿐인 예외적 요청이면 false"}`;
+    `"urgent":true 또는 false,"hold_message":"ESCALATE이면서 urgent일 때만: 사람이 확인해 직접 보낼 수 있는 대기 응답 초안 문구, 아니면 빈 문자열",` +
+    `"suggest_delegation":true 또는 false,"rule_text":"suggest_delegation이 true일 때만: 이번과 같은 유형의 요청에 앞으로 K-Plan에 안 물어보고 K-Mail이 회신 초안을 만들어도 되는 조건을 자연어 한 문장으로(사용자에게 제안만 합니다). 이 플랜/체크포인트에서 안정적으로 반복될 패턴이라고 판단될 때만 true — 한 번뿐인 예외적 요청이면 false"}`;
 
-  const raw = await deepseekChatText({
-    env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-chat'),
-    messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: decideQuery }],
-    max_tokens: 600, temperature: 0, timeoutMs: 20000, fallbackText: '',
-  });
+  const raw = await _kmailHaikuText(env, { system: systemPrompt, prompt: decideQuery, max_tokens: 600, timeoutMs: 20000 });
 
   let parsed = null;
   try {
@@ -39187,29 +39184,9 @@ async function _kplanDecideForKMail(env, { ownerGuid, planId, checkpointLabel, s
 
   if (parsed?.verdict === 'APPROVE') {
     const result = { decision: 'approve', replyGuidance: (parsed.reply_guidance || '').trim() };
-    // 2026-09-04 신설 — §7-3 "위임 정책 자동 승격" 최소 구현. K-Plan이
-    // 이번 승인을 반복 가능한 패턴이라고 스스로 판단했을 때만(매번
-    // 묻지 않고), 그 판단을 즉시 kmail_rules(action:delegate_execute)
-    // 로 승격한다 — "개발 초기엔 위임 문구를 단순하게" 원칙에 따라
-    // N회 반복을 세지 않고 K-Plan의 판단 1회를 그대로 신뢰한다(과한
-    // 일반화로 드러나면 사람이 나중에 그 규칙을 지우거나 고치면
-    // 된다 — "사람이 추후에 수정"이라는 위임 원칙과 일관).
+    // 2026-11-28(주피터 지시): 위임 규칙을 스스로 등록하지 않는다. 제안 문구만 돌려주고, 알림에 "제안"으로 보여 준다.
     if (parsed?.suggest_delegation === true && (parsed.rule_text || '').trim()) {
       result.suggestedRuleText = parsed.rule_text.trim();
-      try {
-        const dupFilter = encodeURIComponent(`owner_user_guid='${ownerGuid.replace(/'/g, "\\'")}' && action='delegate_execute' && kplan_plan_id='${planId.replace(/'/g, "\\'")}' && rule_text='${result.suggestedRuleText.replace(/'/g, "\\'")}'`);
-        const dupRes = await fetch(`${L1_DEFAULT}/api/collections/kmail_rules/records?filter=${dupFilter}&perPage=1`, { headers });
-        const dupData = await dupRes.json().catch(() => ({ items: [] }));
-        if (!(dupData.items && dupData.items[0])) {
-          const newRuleId = await _kmailChatCreateRule(env, ownerGuid, result.suggestedRuleText, {
-            action: 'delegate_execute', kplanPlanId: planId, kplanCheckpointLabel: checkpointLabel || '',
-          });
-          result.delegationPromoted = true;
-          result.newRuleId = newRuleId;
-        }
-      } catch (e) {
-        console.error('[K-Mail↔K-Plan 사전질의] 위임 규칙 자동 승격 실패(승인 자체는 계속 진행):', e.message);
-      }
     }
     return result;
   }
@@ -39321,6 +39298,39 @@ function _kmailInboundFromAddr(message, rawText) {
     if (m) addr = pick(m[1]);
   }
   return addr || (message && message.from) || 'unknown@unknown';
+}
+
+// 받은 메일의 위임 판정·회신 초안에 쓰는 모델은 Claude Haiku(2026-11-28, 주피터 지시). 실패하면 '' — 다른 모델로 넘기지 않는다
+// ('' 이면 판정은 escalate, 회신 초안은 K-Plan·규칙 판정이 준 요지를 그대로 쓰거나 만들지 않는다).
+async function _kmailHaikuText(env, { system, prompt, max_tokens, timeoutMs }) {
+  if (!env.ANTHROPIC_API_KEY) return '';
+  let timer;
+  try {
+    const call = (async () => {
+      const res = await _fetchHaikuAsOpenAI(env, { messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }], max_tokens, stream: false });
+      if (!res.ok) { console.warn('[K-Mail] Claude Haiku 호출 실패: HTTP', res.status); return ''; }
+      const data = await res.json();
+      return (data.choices?.[0]?.message?.content || '').trim();
+    })();
+    return await Promise.race([call, new Promise((resolve) => { timer = setTimeout(() => resolve(''), timeoutMs || 15000); })]);
+  } catch (e) {
+    console.warn('[K-Mail] Claude Haiku 호출 실패:', e.message);
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 서버가 만든 회신 초안을 임시보관함에 저장한다(사용자가 웹의 임시보관함에서 열어 직접 보낸다).
+async function _kmailSaveDraftRecord(env, ownerGuid, { recipients, subject, body }) {
+  const token = await _l1AdminToken(env);
+  const res = await fetch(`${L1_DEFAULT}/api/collections/kmail_drafts/records`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner_user_guid: ownerGuid, recipients, subject, body }),
+  });
+  if (!res.ok) throw new Error(`초안 저장 실패 (HTTP ${res.status})`);
+  const created = await res.json();
+  return created.id;
 }
 
 async function _handleKmailInboundEmail(message, env, ctx) {
@@ -39471,31 +39481,11 @@ async function _handleKmailInboundEmail(message, env, ctx) {
       }
     }
     if (recipRowForThread) {
-      const nextThreadStatus = delegation.decision === 'approve' ? 'resolved'
-        : (delegation.decision === 'escalate' ? 'pending_human' : 'open');
+      const nextThreadStatus = (delegation.decision === 'approve' || delegation.decision === 'escalate') ? 'pending_human' : 'open';
       await fetch(`${L1_DEFAULT}/api/collections/kmail_campaign_recipients/records/${recipRowForThread.id}`, {
         method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ thread_status: nextThreadStatus }),
       }).catch(e => console.warn('[K-Mail email] thread_status 갱신 실패(계속 진행):', e.message));
-    }
-
-    if (delegation.decision === 'escalate' && delegation.holdMessage) {
-      // §4-B "응답 지연 시 처리는 K-Plan이 사안별로 판단" — K-Plan이
-      // urgent로 판단하고 대기 문구까지 줬을 때만 즉시 발송한다. 이
-      // 발송 자체는 승인/거절 판단이 아니라 "확인 중" 안내일 뿐이라
-      // 위임 승인과 달리 사람 에스컬레이션(아래)을 대체하지 않는다.
-      try {
-        const settings = await _kmailGetUserSettings(env, ownerGuid).catch(() => ({ signature: '', sender_display_name: '' }));
-        const emailMatch = fromAddr.match(/[^\s<>]+@[^\s<>]+/);
-        const replyToEmail = emailMatch ? emailMatch[0] : fromAddr;
-        await _kmailSendOneEmail(env, {
-          guid: ownerGuid, to: replyToEmail, subject: `Re: ${subject}`, text: delegation.holdMessage,
-          sessionId, replyTo: campaignObj ? `kmail-${campaignObj.id}@${_KMAIL_DOMAIN}` : `${_kmailSenderLocalPart(ownerGuid, settings.mail_id)}@${_KMAIL_DOMAIN}`,
-          signature: settings.signature, senderName: settings.sender_display_name, mailId: settings.mail_id,
-        });
-      } catch (e) {
-        console.error('[K-Mail email] 대기 응답 발송 실패(에스컬레이션은 계속 진행):', e.message);
-      }
     }
 
     const writtenMsg = await _writeAiMessage(env, {
@@ -39509,52 +39499,13 @@ async function _handleKmailInboundEmail(message, env, ctx) {
     // 2026-11-03 신설 — 새 메일 푸시. 차단·자동삭제된 메일은 알리지 않는다. 푸시를 받을 기기(PWA 구독)가 없으면 _sendPushToGuid 가 조용히 건너뛴다.
     if (writtenMsg && !isBlocked && !matchedDelete) _kmailNotifyInboundPush(env, ownerGuid, fromAddr, subject).catch(e => console.warn('[K-Mail email] 새 메일 푸시 실패(무시):', e.message));
 
-    // §3 "2단계: 위임 범위 내 실행" — 사람 확인 없이 즉시 회신하고,
-    // 처리 결과를 kmail_delegated_reply로 남긴다(K-Plan/사람이 나중에
-    // §2-10/§2-11로 다시 찾아볼 수 있도록 — 지금은 다이제스트와 같은
-    // 자리에 기록만 하고, K-Plan 쪽 실시간 수신 엔드포인트는 후속 과제).
-    // §3 "3단계: 신규 판단 필요" — kmail_escalation으로 표시해 사람
-    // 눈에 바로 띄게 한다. 자동삭제·차단이 이미 아닌 메일이므로 원본
-    // (kmail_inbound)은 이미 정상적으로 보이는 채로 남아있다 — 이
-    // 태그는 "이건 특히 봐주세요"라는 덧표시다.
-    if (!isBlocked && !matchedDelete && delegation.decision === 'approve') {
-      try {
-        const settings = await _kmailGetUserSettings(env, ownerGuid).catch(() => ({ signature: '', sender_display_name: '' }));
-        const emailMatch = fromAddr.match(/[^\s<>]+@[^\s<>]+/);
-        const replyToEmail = emailMatch ? emailMatch[0] : fromAddr;
-        const replyBody = await deepseekChatText({
-          env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'),
-          messages: [{ role: 'user', content:
-            `다음 메일에 대한 답장을 정중한 업무 메일 톤으로 작성하세요. 담을 내용: ${delegation.replyGuidance || '요청을 수락한다는 내용'}\n\n원 메일 제목: ${subject}\n원 메일 본문(일부): ${bodyText.slice(0, 500)}\n\n본문만 작성하세요(제목·서명 제외, 3~5문장).` }],
-          max_tokens: 400, temperature: 0.4, timeoutMs: 15000,
-          fallbackText: delegation.replyGuidance || '요청 확인했습니다. 진행하겠습니다.',
-        });
-        await _kmailSendOneEmail(env, {
-          guid: ownerGuid, to: replyToEmail, subject: `Re: ${subject}`, text: replyBody,
-          sessionId, replyTo: campaignObj ? `kmail-${campaignObj.id}@${_KMAIL_DOMAIN}` : `${_kmailSenderLocalPart(ownerGuid, settings.mail_id)}@${_KMAIL_DOMAIN}`,
-          signature: settings.signature, senderName: settings.sender_display_name, mailId: settings.mail_id,
-        });
-        await _writeAiMessage(env, {
-          session_id: sessionId, sender_guid: 'hondi-ai', receiver_guid: ownerGuid,
-          content_original: `[위임 범위 내 자동 처리] "${subject}"에 자동으로 회신했습니다.\n\n회신 내용: ${replyBody}` +
-            (delegation.delegationPromoted ? `\n\n(K-Plan이 이 유형의 요청을 앞으로 물어보지 않고 처리해도 되는 패턴으로 판단해, 새 위임 규칙을 등록했습니다: "${delegation.suggestedRuleText}")` : ''),
-          content_type: 'kmail_delegated_reply',
-        }).catch(e => console.error('[K-Mail email] 위임처리 기록 실패:', e.message));
-      } catch (e) {
-        console.error('[K-Mail email] 위임 자동회신 실패(escalate로 강등):', e.message);
-        delegation = { decision: 'escalate' };
-      }
-    }
-    if (!isBlocked && !matchedDelete && delegation.decision === 'escalate') {
-      const holdNote = delegation.holdMessage
-        ? `\n\n(K-Plan 판단으로 급한 사안이라 상대에게 "확인 후 회신드리겠습니다" 성격의 대기 응답을 먼저 보냈습니다: "${delegation.holdMessage}")`
-        : '';
-      await _writeAiMessage(env, {
-        session_id: sessionId, sender_guid: 'hondi-ai', receiver_guid: ownerGuid,
-        content_original: `[확인 필요] "${subject}" — 위임 범위 밖이거나 새로운 유형의 요청이라 직접 확인이 필요합니다.${holdNote}`,
-        content_type: 'kmail_escalation',
-      }).catch(e => console.error('[K-Mail email] 에스컬레이션 기록 실패:', e.message));
-    }
+    // 2026-11-28(주피터 지시): 자동 회신·대기 회신은 보내지 않는다. 회신은 임시보관함의 초안까지만 만들고 받은메일함에 알린다
+    // (kmail_escalation = 사람이 봐야 하는 알림). 발송은 사용자가 초안을 열어 직접 한다. 예전 kmail_delegated_reply 기록은 그대로 보인다.
+    if (!isBlocked && !matchedDelete) await draftInsteadOfSend({ delegation, subject, bodyText, fromAddr }, {
+      aiText: (prompt) => _kmailHaikuText(env, { prompt, max_tokens: 500, timeoutMs: 20000 }),
+      saveDraft: (draft) => _kmailSaveDraftRecord(env, ownerGuid, draft),
+      notify: (text) => _writeAiMessage(env, { session_id: sessionId, sender_guid: 'hondi-ai', receiver_guid: ownerGuid, content_original: text, content_type: 'kmail_escalation' }),
+    }).catch(e => console.error('[K-Mail email] 초안·알림 처리 실패:', e.message));
 
     // 첨부 추출 — 차단/자동삭제 대상이어도 첨부는 그대로 저장한다(소프트
     // 삭제 원칙과 동일 — 규칙 판정이 틀렸을 때 파일까지 같이 날아가면
@@ -40294,11 +40245,9 @@ async function _kmailChatCreateRule(env, guid, ruleText, opts = {}) {
 
 // 2026-09-03 신설 — docs/KPLAN_KMAIL_AGENT_TO_AGENT_ARCHITECTURE_v1_0_20260903.md
 // §4-B/§4-C의 구현. 인바운드 메일 하나가 왔을 때, 이미 등록된
-// delegate_execute 위임 규칙 범위 안에 들어오면(§3 "2단계: 위임 범위
-// 내 실행") 사람 확인 없이 K-Mail이 직접 회신까지 보낸다. 범위 밖이면
-// "escalate"로 사람에게 올린다(§3 "3단계"). 위임 규칙이 아예 없으면
-// (절대다수) 'none'을 반환해 기존 흐름을 그대로 탄다 — 이 기능을
-// 켜지 않은 사용자에게는 아무 비용도, 동작 변화도 없다.
+// delegate_execute 위임 규칙 범위 안에 들어오면 'approve', 범위 밖이면 'escalate',
+// 규칙이 아예 없으면(절대다수) 'none'. 2026-11-28부터 'approve' 도 발송하지 않는다 —
+// 회신 초안을 만드는 범위라는 뜻이다(src/worker/kmail-reply-draft.js).
 async function _kmailDecideDelegation(env, ownerGuid, campaign, { subject, bodyText }) {
   const token = await _l1AdminToken(env);
   const headers = { 'Authorization': `Bearer ${token}` };
@@ -40318,14 +40267,13 @@ async function _kmailDecideDelegation(env, ownerGuid, campaign, { subject, bodyT
   const global = rules.filter(r => !r.kplan_plan_id);
   rules = scoped.length > 0 ? scoped : global;
   if (rules.length === 0) return { decision: 'none' };
-  if (!env.DEEPSEEK_API_KEY) return { decision: 'escalate', reason: 'DEEPSEEK_API_KEY 미설정으로 위임 판정 불가' };
+  if (!env.ANTHROPIC_API_KEY) return { decision: 'escalate', reason: 'ANTHROPIC_API_KEY 미설정으로 위임 판정 불가' };
 
   const ruleList = rules.map((r, i) => `${i + 1}. ${r.rule_text}`).join('\n');
-  const verdictRaw = await deepseekChatText({
-    env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'),
-    messages: [{ role: 'user', content:
-      `다음은 사용자가 K-Mail에게 미리 위임해둔 처리 범위입니다. 이 메일이 그 범위 안에 명확히 들어오면 APPROVE, 조금이라도 애매하거나 범위 밖이면(금액·계약·확정적 약속이 걸리거나 전례 없는 사안 등) ESCALATE로 판정하세요.\n\n반드시 이 형식의 JSON만 답하세요(설명 없이):\n{"verdict":"APPROVE 또는 ESCALATE","reply_guidance":"APPROVE일 때 회신에 담을 내용 한두 문장(ESCALATE면 빈 문자열)"}\n\n위임 범위:\n${ruleList}\n\n메일 제목: ${subject}\n메일 본문(일부): ${bodyText.slice(0, 1000)}` }],
-    max_tokens: 300, temperature: 0, timeoutMs: 15000, fallbackText: '',
+  const verdictRaw = await _kmailHaikuText(env, {
+    prompt:
+      `다음은 사용자가 K-Mail에게 미리 위임해둔 처리 범위입니다. 이 메일이 그 범위 안에 명확히 들어오면 APPROVE, 조금이라도 애매하거나 범위 밖이면(금액·계약·확정적 약속이 걸리거나 전례 없는 사안 등) ESCALATE로 판정하세요.\n\n반드시 이 형식의 JSON만 답하세요(설명 없이):\n{"verdict":"APPROVE 또는 ESCALATE","reply_guidance":"APPROVE일 때 회신에 담을 내용 한두 문장(ESCALATE면 빈 문자열)"}\n\n위임 범위:\n${ruleList}\n\n메일 제목: ${subject}\n메일 본문(일부): ${bodyText.slice(0, 1000)}`,
+    max_tokens: 300, timeoutMs: 15000,
   });
   try {
     const jsonMatch = (verdictRaw || '').match(/\{[\s\S]*\}/);
