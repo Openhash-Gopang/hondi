@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-28 10:29 KST · 기준 커밋 aca153c4
+- 갱신: 2026-11-28 10:34 KST · 기준 커밋 d70b77fd
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-28 Merge pull request #1325 from Openhash-Gopang/fix/kservices-kmail-draft-20261128
+- 2026-11-28 K-Mail 안내: 회신은 초안까지만, 발송은 사용자
 - 2026-11-28 Merge pull request #1324 from Openhash-Gopang/fix/kmail-draft-not-send-20261128
 - 2026-11-28 K-Mail: 받은 메일의 자동 회신·대기 회신·위임 규칙 자동 등록 중지, 초안·제안으로 대체
 - 2026-11-28 Merge pull request #1323 from Openhash-Gopang/docs/openhash-pdv-facts-20261128
@@ -42,8 +44,6 @@
 - 2026-11-22 대화창(iframe) 대화 글자를 상단 새 창·닫기와 같은 13px 기준으로 통일
 - 2026-11-22 Merge pull request #1303 from Openhash-Gopang/fix/panel-truncated-bubble-cleanup
 - 2026-11-22 플랜 입금액 부가세 별도(공급가액+10%), 영수증·세금계산서 발행 요청 접수와 관리자 처리 목록, 관리자 화면 문법 오류 수정
-- 2026-11-22 무료 한도 초과 시 '약 -N일 후' 문구 대신 '모두 사용했어요'를 보여 준다
-- 2026-11-21 AI 패널: 답변이 한도로 끊겼을 때 끊긴 말풍선의 ** 별표와 닫히지 않은 [OPTIONS 조각을 정리해 보인다
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
