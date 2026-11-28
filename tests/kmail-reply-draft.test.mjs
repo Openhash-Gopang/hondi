@@ -83,3 +83,12 @@ test('K-Mail SP: delegate_execute 는 초안까지만이라고 안내한다', ()
   assert.match(sp, /자동 발송은 할 수 없다고 먼저 분명히 답하세요/);
   assert.doesNotMatch(sp, /메일은 사람 확인 없이 K-Mail이 직접 회신까지 보냅니다/);
 });
+
+test('회신 초안에는 원래 받은 메일의 번호를 남기고, 번호를 모르면 주소만 남긴다', async () => {
+  const saved = [];
+  const d = { aiText: async () => '확인하겠습니다.', saveDraft: async (x) => { saved.push(x); return 'draft1'; }, notify: async () => {} };
+  const input = { delegation: { decision: 'approve' }, subject: '보정요청', bodyText: '본문', fromAddr: 'a@example.org' };
+  await draftInsteadOfSend({ ...input, sourceMailId: 'msg1' }, d);
+  await draftInsteadOfSend(input, d);
+  assert.deepEqual(saved.map((x) => x.recipients), [[{ email: 'a@example.org', source_mail_id: 'msg1' }], [{ email: 'a@example.org' }]]);
+});
