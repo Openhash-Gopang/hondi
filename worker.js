@@ -39501,7 +39501,7 @@ async function _handleKmailInboundEmail(message, env, ctx) {
 
     // 2026-11-28(주피터 지시): 자동 회신·대기 회신은 보내지 않는다. 회신은 임시보관함의 초안까지만 만들고 받은메일함에 알린다
     // (kmail_escalation = 사람이 봐야 하는 알림). 발송은 사용자가 초안을 열어 직접 한다. 예전 kmail_delegated_reply 기록은 그대로 보인다.
-    if (!isBlocked && !matchedDelete) await draftInsteadOfSend({ delegation, subject, bodyText, fromAddr }, {
+    if (!isBlocked && !matchedDelete) await draftInsteadOfSend({ delegation, subject, bodyText, fromAddr, sourceMailId: writtenMsg?.id }, {
       aiText: (prompt) => _kmailHaikuText(env, { prompt, max_tokens: 500, timeoutMs: 20000 }),
       saveDraft: (draft) => _kmailSaveDraftRecord(env, ownerGuid, draft),
       notify: (text) => _writeAiMessage(env, { session_id: sessionId, sender_guid: 'hondi-ai', receiver_guid: ownerGuid, content_original: text, content_type: 'kmail_escalation' }),

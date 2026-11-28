@@ -44,7 +44,7 @@ export function noticeText({ kind, subject, to, saved, delegation }) {
  * deps: { aiText(prompt) → string, saveDraft({recipients, subject, body}) → id, notify(text) → void }
  * 반환: { kind, draftId, notified }
  */
-export async function draftInsteadOfSend({ delegation, subject, bodyText, fromAddr }, deps) {
+export async function draftInsteadOfSend({ delegation, subject, bodyText, fromAddr, sourceMailId }, deps) {
   const decision = delegation?.decision;
   if (decision !== 'approve' && decision !== 'escalate') return { kind: '', draftId: '', notified: false };
   const kind = draftKind(delegation);
@@ -55,7 +55,9 @@ export async function draftInsteadOfSend({ delegation, subject, bodyText, fromAd
       let body = '';
       if (kind === 'hold') body = String(delegation.holdMessage).trim();
       else body = String((await deps.aiText(replyDraftPrompt({ guidance: delegation.replyGuidance, subject, bodyText }))) || '').trim() || String(delegation.replyGuidance || '').trim();
-      if (body) draftId = (await deps.saveDraft({ recipients: [{ email: to }], subject: replySubject(subject), body })) || '';
+      // source_mail_id: 원래 받은 메일의 번호. 화면이 이 값으로 회신 초안의 소속 과제를 원래 메일의 과제에 맞춘다(2026-11-29).
+      const recipient = sourceMailId ? { email: to, source_mail_id: String(sourceMailId) } : { email: to };
+      if (body) draftId = (await deps.saveDraft({ recipients: [recipient], subject: replySubject(subject), body })) || '';
     } catch (e) {
       console.error('[K-Mail] 회신 초안 저장 실패:', e.message);
     }
