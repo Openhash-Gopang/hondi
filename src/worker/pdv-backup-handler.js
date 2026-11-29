@@ -8,7 +8,7 @@
 //   auth(body) → {ok:true,guid}|{ok:false,status,code,message}   (sigMsg 는 호출부가 op 별로 만든다)
 
 export const NAME_RE = /^pdv\/[A-Za-z0-9._-]{1,100}$/;
-export const GUID_RE = /^[A-Za-z0-9._-]{3,100}$/;
+export const GUID_RE = /^[A-Za-z0-9:._-]{3,100}$/;   // 계정 guid 는 2601:db80:xxxx:… 꼴이라 ':' 이 들어간다(2026-11-29: 빠져 있어 모든 요청이 BAD_GUID 였다)
 export const MAX_OBJECT_B64 = 8_000_000; // base64 문자 수 (원본 약 6MB)
 export const MAX_OBJECTS = 300;          // 사용자당 객체 수 (헤더·인덱스·스냅샷 포함)
 
@@ -91,6 +91,12 @@ export function makePocketBasePdvBackupStore({ base, getToken, fetchImpl = fetch
         if (page >= (d.totalPages || 1)) break;
       }
       return names;
+    },
+    async listMeta(guid, prefix = '') {
+      const f = `guid='${q(guid)}'` + (prefix ? ` && name~'${q(prefix)}'` : '');
+      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name,ts&perPage=200`), { headers: await hdr() });
+      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+      return ((await r.json()).items || []).filter((it) => !prefix || it.name.startsWith(prefix)).map((it) => ({ name: it.name, ts: Number(it.ts) || 0 }));
     },
     async remove(guid, name) {
       const row = await find(guid, name, 'id');
