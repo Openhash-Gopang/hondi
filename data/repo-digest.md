@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-29 01:12 KST · 기준 커밋 36c9157a
+- 갱신: 2026-11-30 06:13 KST · 기준 커밋 a5059ad2
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1328 from Openhash-Gopang/feat/task-sync-20261129-2155
+- 2026-11-30 과제 동기화 API(/task/sync/*)와 PDV 백업 guid 형식 수정
 - 2026-11-29 Merge pull request #1327 from Openhash-Gopang/docs/claude-key-check-20261129
 - 2026-11-29 docs: 운영 서버 Claude API 키의 등록 사실과 확인 방법
 - 2026-11-29 Merge pull request #1326 from Openhash-Gopang/fix/kmail-draft-source-mail-20261129
@@ -42,8 +44,6 @@
 - 2026-11-23 로그인 전 입력창에 금지 아이콘 대신 입력 커서(버튼은 포인터)를 보여 준다
 - 2026-11-23 fix(navi-home): 나비 로고는 PC에서 항상 desktop.html 을 연다
 - 2026-11-23 로그인 후 공용 PC 확인: 내 PC면 비활동 자동 로그아웃을 끄고 자동 로그인 유지
-- 2026-11-22 Merge pull request #1305 from Openhash-Gopang/feat/capture-dismissible-hints
-- 2026-11-22 폰 촬영 화면: 안내 문구 1회성 ✕ 닫기, 다른 사이트 입력용 문구 정리
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
