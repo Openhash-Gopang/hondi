@@ -84,3 +84,16 @@ test('관리자 기록에 가입한 이름이 함께 남는다(메일 주소는 
   assert.deepEqual(ev.who.map(w => w.name), ['홍 길동', '홍 길동']); assert.deepEqual(ev.who.map(w => w.guid).sort(), ['g1', 'g2']);
   assert.ok(ev.who.every(w => w.mail === null || /@naviweb\.kr$/.test(w.mail)));
 });
+
+test('같은 입금이 문자와 앱 알림으로 두 번 와도 한 번만 반영한다(시각·금액·이름)', async () => {
+  const { m, kv } = mk(); const env = { ADMIN_ACTION_SECRET: 's', AI_SETUP_SEALS_KV: kv, GDC_FREE_TEST: '1' }; seed(m);
+  const r1 = await call(env, '[Web발신]\n2026/01/02 08:05\n입금 28,000원\n잔액 1,000,000원\n홍길동', 'sms-1');
+  assert.equal((await r1.json()).plan, true);
+  const until = JSON.parse(m.get('hondi:test_quota:g1')).paid_until;
+  const r2 = await call(env, '01/02 08:05 홍길동 28,000원 입금', 'push-1');
+  const j2 = await r2.json();
+  assert.equal(r2.status, 200); assert.equal(j2.duplicate_deposit, true); assert.equal(j2.deposited_at, '2026-01-02 08:05');
+  assert.equal(JSON.parse(m.get('hondi:test_quota:g1')).paid_until, until);
+  const ev = JSON.parse(m.get('hondi:plan_events'));
+  assert.equal(ev[0].kind, 'duplicate_deposit'); assert.equal(ev[1].kind, 'applied'); assert.equal(ev[1].deposited_at, '2026-01-02 08:05');
+});

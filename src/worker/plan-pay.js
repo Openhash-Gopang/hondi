@@ -5,20 +5,20 @@
 //   2) 사용자가 가입한 이름으로 입금하면, 관리자 폰의 은행 알림 → /biz/charge-confirm-notification 이 서버로 전달한다.
 //   3) 서버는 알림 문구에 이름이 있고 금액 차이가 10원 미만인 입금 요청이 하나(가장 가까운 것)뿐이면 플랜을 지정(기간 30일, 같은 등급 연장은 만료일 뒤로 이어 붙임)한다.
 //      → 플랜 요금은 GDC로 충전하지 않는다(B안). 금액이 다르면 자동 처리하지 않고 관리자에게 보이게 남긴다.
-//   · 베타 테스트 기간(2026년 12월 말까지): 어느 등급을 고르든 $200 플랜을 90% 할인한 $20, 지정되는 등급은 p200.
-import { FIELD_TEST_END_MS } from './charge-plans.js';
-
+//   · 2026-11-30(주피터 지시): 베타 할인을 없앴다. 기본 $10 · 서류 $100 · 프로 $200 정가를 받고, 고른 등급을 그대로 지정한다.
+//     이미 만들어 둔 입금 요청(48시간)은 저장된 금액·등급(grant) 그대로 처리한다.
 export const PLAN_LIST_USD = { p10: 10, p100: 100, p200: 200 };
-export const PLAN_BETA_USD = 20;
 export const PLAN_DAYS = 30;
+// 2026-11-30(주피터 지시): 플랜 이용료(부가세 제외)는 AI 사용 원가의 2배다 — 결제한 공급가액의 절반을 그 플랜의 월 포함 사용량(원가)으로 준다.
+export const PLAN_COST_MULTIPLE = 2;
+export const planIncludedKrw = (supplyKrw) => Math.floor(Number(supplyKrw) / PLAN_COST_MULTIPLE);
 export const PLAN_AMOUNT_TOLERANCE_KRW = 10;   // 2026-11-21(주피터 지시): 안내 금액과 입금액의 차이가 10원 미만이면 같은 금액으로 본다
 export const PLAN_REQ_TTL_MS = 48 * 3600 * 1000;
 export const DEFAULT_KRW_PER_USD = 1400;           // 환율을 못 가져올 때의 대체값(env PLAN_KRW_PER_USD로 바꿀 수 있다)
 
-export const isBeta = (now = Date.now()) => Number(now) < FIELD_TEST_END_MS;
 export const validTier = (t) => Object.prototype.hasOwnProperty.call(PLAN_LIST_USD, t);
-export const planPriceUsd = (tier, now = Date.now()) => (isBeta(now) ? PLAN_BETA_USD : PLAN_LIST_USD[tier]);
-export const grantedTier = (tier, now = Date.now()) => (isBeta(now) ? 'p200' : tier);
+export const planPriceUsd = (tier) => PLAN_LIST_USD[tier];
+export const grantedTier = (tier) => tier;
 // 부가세 별도(2026-11-22, 주피터 지시): 공급가액 = 달러 가격 × 환율(올림), 입금액 = 공급가액 + 부가세 10%(반올림).
 export const VAT_RATE = 0.1;
 export const planSupplyKrw = (usd, krwPerUsd) => Math.ceil(Number(usd) * Number(krwPerUsd));
@@ -35,8 +35,8 @@ export function makePlanRequest({ guid, names, tier, krwPerUsd, now = Date.now()
   if (!validTier(tier)) return null;
   const cands = nameCandidates(...(Array.isArray(names) ? names : [names]));
   if (!guid || !cands.length) return null;
-  const usd = planPriceUsd(tier, now);
-  return { guid, names: cands, tier, grant: grantedTier(tier, now), usd, supply_krw: planSupplyKrw(usd, krwPerUsd), vat_krw: planVatKrw(usd, krwPerUsd), krw: planKrw(usd, krwPerUsd), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
+  const usd = planPriceUsd(tier);
+  return { guid, names: cands, tier, grant: grantedTier(tier), usd, supply_krw: planSupplyKrw(usd, krwPerUsd), vat_krw: planVatKrw(usd, krwPerUsd), krw: planKrw(usd, krwPerUsd), inc_krw: planIncludedKrw(planSupplyKrw(usd, krwPerUsd)), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
 }
 
 // 입금 알림 금액 ↔ 입금 요청 비교. 차이가 10원 미만이면 통과한다(분할·초과 입금은 자동 처리하지 않는다).

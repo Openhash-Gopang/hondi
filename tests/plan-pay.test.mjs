@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planPriceUsd, grantedTier, planKrw, planSupplyKrw, planVatKrw, normName, nameCandidates, matchPlanRequest, distinctKrw, makePlanRequest, judgeDeposit, nextPaidUntil, isBeta, validTier, PLAN_REQ_TTL_MS } from '../src/worker/plan-pay.js';
+import { planPriceUsd, grantedTier, planKrw, planSupplyKrw, planVatKrw, normName, nameCandidates, matchPlanRequest, distinctKrw, makePlanRequest, judgeDeposit, nextPaidUntil, validTier, PLAN_REQ_TTL_MS } from '../src/worker/plan-pay.js';
 
-const BETA = Date.parse('2026-11-06T12:00:00+09:00'), AFTER = Date.parse('2027-01-02T12:00:00+09:00'), D = 86400000;
+const BETA = Date.parse('2026-11-06T12:00:00+09:00'), D = 86400000;
 
-test('베타 기간에는 어느 등급이든 $20, 지정 등급은 p200 / 이후에는 정가·고른 등급', () => {
-  assert.equal(isBeta(BETA), true); assert.equal(isBeta(AFTER), false);
-  for (const t of ['p10', 'p100', 'p200']) { assert.equal(planPriceUsd(t, BETA), 20); assert.equal(grantedTier(t, BETA), 'p200'); }
-  assert.equal(planPriceUsd('p10', AFTER), 10); assert.equal(planPriceUsd('p100', AFTER), 100); assert.equal(planPriceUsd('p200', AFTER), 200);
-  assert.equal(grantedTier('p100', AFTER), 'p100');
+test('베타 할인 없이 정가를 받고, 고른 등급을 그대로 지정한다', () => {
+  for (const [t, usd] of [['p10', 10], ['p100', 100], ['p200', 200]]) {
+    assert.equal(planPriceUsd(t), usd); assert.equal(grantedTier(t), t);
+    const r = makePlanRequest({ guid: 'g', names: ['홍길동'], tier: t, krwPerUsd: 1400, now: BETA });   // 옛 베타 기간 시각에도 할인 없음
+    assert.equal(r.usd, usd); assert.equal(r.grant, t); assert.equal(r.krw, usd * 1540); assert.equal(r.inc_krw, usd * 700, '공급가액의 절반(원가의 2배 가격)');
+  }
   assert.equal(validTier('p10'), true); assert.equal(validTier('x'), false); assert.equal(validTier('toString'), false);
 });
 test('입금액은 환율을 곱해 원 미만 올림, 입금자명은 공백·기호를 없애 비교한다', () => {
@@ -18,13 +19,13 @@ test('입금액은 환율을 곱해 원 미만 올림, 입금자명은 공백·�
 });
 test('입금 요청 만들기·판정: 금액 차이가 10원 미만이면 통과, 만료·없음·불일치는 사유를 돌려준다', () => {
   const r = makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'p100', krwPerUsd: 1400, now: BETA });
-  assert.equal(r.krw, 30800); assert.equal(r.grant, 'p200'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
-  assert.deepEqual(judgeDeposit(r, 30800, BETA + 1000), { ok: true, reason: 'OK' });
-  assert.equal(judgeDeposit(r, 30799, BETA + 1000).ok, true, '1원 차이는 무시');
-  assert.equal(judgeDeposit(r, 30809, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 30791, BETA + 1000).ok, true, '9원 차이까지 통과');
-  assert.equal(judgeDeposit(r, 30790, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 30810, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
-  assert.equal(judgeDeposit(r, 61600, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
-  assert.equal(judgeDeposit(r, 30800, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
+  assert.equal(r.krw, 154000); assert.equal(r.grant, 'p100'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
+  assert.deepEqual(judgeDeposit(r, 154000, BETA + 1000), { ok: true, reason: 'OK' });
+  assert.equal(judgeDeposit(r, 153999, BETA + 1000).ok, true, '1원 차이는 무시');
+  assert.equal(judgeDeposit(r, 154009, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 153991, BETA + 1000).ok, true, '9원 차이까지 통과');
+  assert.equal(judgeDeposit(r, 153990, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 154010, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
+  assert.equal(judgeDeposit(r, 308000, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
+  assert.equal(judgeDeposit(r, 154000, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
   assert.equal(judgeDeposit(null, 30800).reason, 'NO_PLAN_REQUEST');
   assert.equal(makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'bad', krwPerUsd: 1400 }), null);
   assert.equal(makePlanRequest({ guid: '', names: ['홍길동'], tier: 'p10', krwPerUsd: 1400 }), null);

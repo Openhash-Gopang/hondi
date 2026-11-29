@@ -8,7 +8,8 @@
 //   · [유료 플랜·종량제] 유료 플랜(p10/p100/p200)은 한 달(30일) 기간마다 플랜별 포함 사용량(AI 사용 비용, 원)까지 GDC 차감 없이 쓴다.
 //     포함 사용량을 다 쓰면 사용자가 "추가 사용량"을 켜 둔 경우에 한해, 직접 정한 월 한도까지 GDC 잔액에서 사용분만큼 차감해 이어 쓴다
 //     (Claude의 추가 사용량 구매와 같은 방식). 꺼져 있거나 월 한도에 닿으면 다음 기간까지 멈춘다.
-//     포함 사용량은 env PLAN_INCLUDED_KRW(JSON, 예 {"p10":5000,"p100":50000,"p200":100000})로 바꾼다.
+//     [2026-11-30] 입금으로 적용한 플랜은 결제한 공급가액(부가세 제외)의 절반이 포함 사용량이다(state.inc_krw, 원가의 2배 가격).
+//     관리자 지정·옛 기록의 등급 기본값은 env PLAN_INCLUDED_KRW(JSON, 예 {"p10":5000,"p100":50000,"p200":100000})로 바꾼다.
 //   · 차단돼도 정식 아이디로 전환(데이터 이동)과 한도 조회는 계속 허용한다.
 //   · 한도·시간은 환경 변수 FREE_TRIAL_KRW(기본 1000)·FREE_TRIAL_HOURS(기본 720)로 바꿀 수 있다.
 //     (옛 변수 TEST_QUOTA_KRW·TEST_GRACE_HOURS는 더 이상 읽지 않는다 — 클라우드플레어에 남아 있어도 무시된다.)
@@ -55,7 +56,7 @@ export function evaluate(state, now, cfg) {
   const startedAt = (state && Number(state.started_at)) || now;
   const endsAt = startedAt + cfg.freeMs;
   if (paidActive(state, now)) {                               // 유료 플랜(종량제 포함)
-    const pp = paidPeriod(state, now, cfg), inc = Number(cfg.included[state.tier]) || 0;
+    const pp = paidPeriod(state, now, cfg), inc = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : (Number(cfg.included[state.tier]) || 0);   // inc_krw: 입금 때 정한 포함 사용량(공급가액의 절반). 없으면(관리자 지정·옛 기록) 등급 기본값
     const lim = Math.max(0, Number(state.extra_limit_krw) || 0), on = !!state.extra_on;
     let status = 'active', phase = 'paid';
     if (pp.inc_used >= inc) {
@@ -129,12 +130,14 @@ export async function setPlan(kv, guid, plan, now) {
 }
 
 // 유료 플랜 지정(입금 확인 뒤 관리자가 호출). tier가 null이면 해제. 같은 등급을 갱신하면 기간 시작은 유지, 등급이 바뀌거나 처음이면 지금부터.
-export async function setPaid(kv, guid, tier, paidUntil, now) {
+export async function setPaid(kv, guid, tier, paidUntil, now, includedKrw) {
   if (!kv || !guid) return null;
   const st = (await readRaw(kv, guid)) || { spent_krw: 0, exceeded_at: null };
   if (!Number(st.started_at)) st.started_at = now;
-  if (!tier) { delete st.tier; delete st.paid_until; }
+  if (!tier) { delete st.tier; delete st.paid_until; delete st.inc_krw; }
   else {
+    if (st.tier !== tier) delete st.inc_krw;
+    if (Number(includedKrw) > 0) st.inc_krw = Math.floor(Number(includedKrw));
     if (st.tier !== tier || !Number(st.period_start)) { st.period_start = now; st.inc_used = 0; st.extra_used = 0; }
     st.tier = tier; st.paid_until = paidUntil;
   }

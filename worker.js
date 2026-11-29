@@ -23,8 +23,8 @@ import { validateSignalInput as _sigValidate, canDeleteSignal as _sigCanDelete, 
 import { classifyQuery as _ffClassify, publicCard as _ffPublicCard, rateLimitOk as _ffRateOk, normalizePhone as _ffNormPhone } from './src/worker/friend-find.js';
 import { referralCode as _refCode, isReferralCode as _isRefCode, inviteText as _refInviteText, inviteLink as _refInviteLink, withinClaimWindow as _refInWindow, REFERRAL_REWARD_KRW, REFERRAL_MAX_REWARDS } from './src/worker/referral.js';
 import { computeChargeGdc as _computeChargeGdc } from './src/worker/charge-plans.js';
-import { makePlanRequest as _planMakeRequest, matchPlanRequest as _planMatchRequest, distinctKrw as _planDistinctKrw, nameCandidates as _planNameCandidates, nextPaidUntil as _planNextPaidUntil, validTier as _planValidTier, DEFAULT_KRW_PER_USD as _PLAN_DEFAULT_RATE } from './src/worker/plan-pay.js';
-import { depositorNameCandidates as _depNameCands, nameFilter as _depNameFilter, pickGuidsByName as _depPickGuids } from './src/worker/deposit-name.js';
+import { makePlanRequest as _planMakeRequest, matchPlanRequest as _planMatchRequest, distinctKrw as _planDistinctKrw, nameCandidates as _planNameCandidates, nextPaidUntil as _planNextPaidUntil, validTier as _planValidTier, planPriceUsd as _planPriceUsd, PLAN_COST_MULTIPLE as _PLAN_COST_MULTIPLE, DEFAULT_KRW_PER_USD as _PLAN_DEFAULT_RATE } from './src/worker/plan-pay.js';
+import { depositorNameCandidates as _depNameCands, nameFilter as _depNameFilter, pickGuidsByName as _depPickGuids, depositTime as _depTime, depositBalance as _depBalance, sameDeposit as _sameDeposit } from './src/worker/deposit-name.js';
 import { quotaConfig as _testQuotaConfig, getStatus as _testQuotaGetStatus, startFree as _testQuotaStartFree, resetFree as _testQuotaResetFree, setPlan as _testQuotaSetPlan, setPaid as _testQuotaSetPaid, setExtra as _testQuotaSetExtra, addExtraSpend as _testQuotaAddExtra, exhaustedMessage as _planExhaustedMessage, addSpend as _testQuotaAddSpend, blockedMessage as _testQuotaBlockedMessage, addBonus as _testQuotaAddBonus, peek as _testQuotaPeek } from './src/worker/test-quota.js';
 import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailSettings } from './src/worker/test-migrate.js';
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
@@ -2142,30 +2142,13 @@ function _usageToKRW(usage, tierKey) {
 // 통합 과금 배수 — gopang 기본 챗, K-Law, 향후 K-Tax·K-Public 등 모든
 // 서브시스템이 공유하는 단일 마진 정책 (2026-07-03).
 //
-// 청구액 = AI 사용 원가(나비 대화 모델 API 실비) × BILLING_MULTIPLIER.
-// "대화 길이"(컨텍스트 토큰)와 "연산량"(추론 토큰 등)은 이미 모델 API 자체
-// usage에 반영되어 있으므로 이것으로 충분하다 — 별도로 벽시계 경과시간을
-// 더해서 청구하면, 네트워크 지연·Worker 콜드스타트처럼 사용자 책임이 아닌
-// 우리 쪽 인프라 요인까지 사용자에게 전가하게 된다. "초당 X원" 식의 요금은
-// 이 방식과 수학적으로 동일하다(청구액 ÷ 경과초 = 그 호출의 초당 요율)—
-// 다만 모델·티어별로 실제 비용이 다르므로, 매 호출 실비를 그대로 쓰는 편이
-// 고정 초당 요율을 추정하는 것보다 정확하다.
-//
-// (2026-07-23 정정 — 2배 마진은 API 원가 추정치가 예상보다 낮게 잡힐 경우
-//  적자로 직결되는 리스크가 있어("사업 시작하자마자 망하는" 시나리오),
-//  안전마진을 훨씬 두껍게 잡는 10배로 상향한다. 10배로 잡아도 실사용
-//  시뮬레이션(SP-GDC-CHARGE 세션, 2026-07-23) 기준 평균 시민의 하루
-//  비용은 한국 1인당 GNI(2025년 기준 약 5,241만원/년, 일 환산 약
-//  14,360원)의 0.1~0.2% 수준에 불과해, 원가 추정이 다소 틀리더라도
-//  요금이 부담스러워질 여지가 거의 없다는 게 그 세션에서 확인됐다.
-//  기본 배수 10 = 청구액의 10%는 API 비용 충당, 90%는 안전마진·개발자 보상.
-//  배수 조정은 재배포 없이 가능하도록 env var를 최우선으로 읽는다:
-//    wrangler secret put BILLING_MULTIPLIER   (예: "8")
-const BILLING_MULTIPLIER_DEFAULT = 10;
-function _billingMultiplier(env) {
-  const v = parseFloat(env?.BILLING_MULTIPLIER);
-  return Number.isFinite(v) && v > 0 ? v : BILLING_MULTIPLIER_DEFAULT;
-}
+// 청구액(GDC 차감액) = AI 사용 원가(모델 토큰 단가 기준) × GDC_COST_MULTIPLIER.
+// 2026-11-30(주피터 지시): GDC 충전 방식은 원가의 2.5배(플랜은 원가의 2배). 이전 기본 10배와
+// K-Law·K-Plan·K-JIT 의 5·10배 전용 배수, 환경 변수 BILLING_MULTIPLIER 는 쓰지 않는다.
+// 원가는 _usageToKRW 의 토큰 단가 × 고정 환율(USD_TO_KRW) 추정이다 — 마진이 얇아졌으므로
+// 모델 단가가 바뀌면 HONDI_TIER_MODELS 를 바로 고쳐야 한다.
+const GDC_COST_MULTIPLIER = 2.5;
+function _billingMultiplier() { return GDC_COST_MULTIPLIER; }
 // usage: DeepSeek형 usage 필드(Haiku 응답은 _haikuUsage로 변환). priceTier: 'hondi-flash' | 'hondi-pro' 가격표 키.
 // multiplierOverride: 있으면 _billingMultiplier(env)(전역 공유 배수) 대신 이 값을
 // 쓴다 — 2026-09-02 신설, K-Law 베타 기간 전용 배수(flash 10배·pro 5배, 전역
@@ -2175,7 +2158,7 @@ function computeBilledKRW(env, usage, priceTier, multiplierOverride) {
   const apiCostKRW = _usageToKRW(usage, priceTier);
   const multiplier = (Number.isFinite(multiplierOverride) && multiplierOverride > 0)
     ? multiplierOverride
-    : _billingMultiplier(env);
+    : _billingMultiplier();
   return { apiCostKRW, billedKRW: apiCostKRW * multiplier, multiplier };
 }
 
@@ -2567,12 +2550,8 @@ async function _settleAiUsage(env, guid, bill, meta = {}, ctx = null, settlement
   // meta.taskKey가 있는 호출부(예: kgov GOV_TASK 처리)에 한해 활성 규칙을
   // 조회해 billedKRW에 추가 배율을 곱한다. taskKey를 안 넘기는 기존
   // 호출부는 조회 자체를 안 해 지금까지와 100% 동일하게 동작한다(하위호환).
-  let effectiveBilledKRW = bill.billedKRW;
+  const effectiveBilledKRW = bill.billedKRW;   // 2026-11-30: 원가의 2.5배 고정 — 자동 제안 규칙(price_multiplier)은 차감에 곱하지 않는다
   if (meta.taskKey) {
-    const rule = await _getActiveBillingRule(env, meta.taskKey);
-    if (rule && rule.price_multiplier && rule.price_multiplier !== 1) {
-      effectiveBilledKRW = Math.round(bill.billedKRW * rule.price_multiplier * 10000) / 10000;
-    }
     // ⚠ 2026-08-14 라이브 스모크테스트로 발견한 실제 결함 수정: 응답을
     // 지연시키지 않으려고 await 없이 fire-and-forget으로 던졌더니,
     // Cloudflare Workers가 응답을 반환하는 즉시 실행 컨텍스트를 종료시켜
@@ -18758,7 +18737,7 @@ async function _planPendingList(kv) {
 //  · 같은 이름·같은 금액 요청이 둘 이상이면(동명이인) 자동 처리하지 않고 관리자 기록(ambiguous)으로 남긴다.
 //  · 이름은 맞는데 금액이 다르면 mismatch로 남긴다. 어느 경우든 일반 GDC 충전 흐름은 막지 않는다(null/matched:false).
 //  · KV 키: hondi:plan_req:<guid>(요청, 48시간), hondi:plan_done:<알림키>(멱등), hondi:plan_events(최근 50건).
-async function _planDepositTry(env, text, amount, notificationKey) {
+async function _planDepositTry(env, text, amount, notificationKey, depositedAt = null) {
   const kv = env.AI_SETUP_SEALS_KV; if (!kv || !(Number(amount) > 0)) return null;
   const doneKey = 'hondi:plan_done:' + notificationKey;
   // 같은 알림이 다시 오면(안드로이드가 알림을 갱신하며 다시 알리는 경우) 이미 처리한 입금으로 보고 끝낸다 — 일반 충전 흐름이 같은 입금을 GDC 충전으로 한 번 더 처리하지 않도록.
@@ -18780,17 +18759,19 @@ async function _planDepositTry(env, text, amount, notificationKey) {
   const cfg = _testQuotaConfig(env), now = Date.now();
   const cur = await _testQuotaGetStatus(kv, req.guid, now, cfg);
   const until = _planNextPaidUntil(cur && cur.tier ? { tier: cur.tier, paid_until: Date.parse(cur.paid_until) } : null, req.grant, now);
-  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now);
+  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now, req.inc_krw);
   _freeTrialMem.delete(req.guid);
   if (notificationKey) await kv.put(doneKey, '1', { expirationTtl: 30 * 86400 });
   await kv.delete(req._key);
-  await _planEvent(env, { kind: 'applied', guid: req.guid, tier: req.grant, requested_tier: req.tier, amount_krw: Number(amount), paid_until: new Date(until).toISOString(), who: [await _planWho(env, req)] });
+  await _planEvent(env, { kind: 'applied', guid: req.guid, tier: req.grant, requested_tier: req.tier, amount_krw: Number(amount), deposited_at: depositedAt || null, paid_until: new Date(until).toISOString(), who: [await _planWho(env, req)] });
   console.info(JSON.stringify({ tag: 'PLAN_DEPOSIT_APPLIED', guid: req.guid, tier: req.grant, amount: Number(amount), ts: new Date().toISOString() }));
   return { matched: true, tier: req.grant, paid_until: new Date(until).toISOString() };
 }
 
 // POST /biz/plan-request { phone_verify_token, tier } — 플랜 입금 요청을 만든다(정확한 입금액과 입금자명(가입한 이름) 안내). 같은 사용자의 이전 요청은 덮어쓴다.
+// GET /biz/plan-request — 지금 적용 중인 플랜 가격(공개 값, 인증·저장 없음). 배포 확인에도 쓴다.
 async function handlePlanRequest(request, env, corsHeaders) {
+  if (request.method === 'GET') return new Response(JSON.stringify({ ok: true, usd: { p10: _planPriceUsd('p10'), p100: _planPriceUsd('p100'), p200: _planPriceUsd('p200') }, plan_cost_multiple: _PLAN_COST_MULTIPLE, gdc_cost_multiple: GDC_COST_MULTIPLIER }), { status: 200, headers: corsHeaders });
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   const body = await request.json().catch(() => ({})) || {};
   const r = await _resolveGuidFromPhoneVerifyToken(env, body.phone_verify_token);
@@ -18806,7 +18787,7 @@ async function handlePlanRequest(request, env, corsHeaders) {
     if (_others) { const k2 = _planDistinctKrw(req, _others, Date.now()); if (k2 !== req.krw) req.krw = k2; }
   } catch (e) { /* 목록 조회 실패는 금액 구분만 건너뛴다(동명이인은 관리자 확인으로 남는다) */ }
   await env.AI_SETUP_SEALS_KV.put('hondi:plan_req:' + req.guid, JSON.stringify(req), { expirationTtl: 48 * 3600 });   // 사용자당 하나 — 새로 만들면 이전 요청을 덮어쓴다
-  return new Response(JSON.stringify({ ok: true, tier: req.tier, grant: req.grant, usd: req.usd, supply_krw: req.supply_krw, vat_krw: req.vat_krw, krw: req.krw, rate: req.rate, depositor_name: String(r.names[0] || '').trim(), expires_at: new Date(req.expires).toISOString() }), { status: 200, headers: corsHeaders });
+  return new Response(JSON.stringify({ ok: true, tier: req.tier, grant: req.grant, usd: req.usd, supply_krw: req.supply_krw, vat_krw: req.vat_krw, krw: req.krw, included_krw: req.inc_krw, rate: req.rate, depositor_name: String(r.names[0] || '').trim(), expires_at: new Date(req.expires).toISOString() }), { status: 200, headers: corsHeaders });
 }
 
 // POST /biz/receipt-request — 현금영수증·전자세금계산서 발행 요청 접수(2026-11-22, 주피터 지시). 발행은 운영자가 홈택스에서 처리한다.
@@ -18894,7 +18875,7 @@ async function _chargeByDepositorName(env, { raw_text, depositor_name, amount, n
   const guid = all[0];
   const result = await _mintAndRecordCharge(env, {
     existingRequestId: null, guid, ctx, krwAmount: amount, depositorName: hits[0].name,
-    memo: `알림캡처(${source || 'unknown'}${app_package ? ':' + app_package : ''}) [이름매칭]`,
+    memo: `알림캡처(${source || 'unknown'}${app_package ? ':' + app_package : ''}) [이름매칭]${_depTime(raw_text) ? ' 입금시각:' + _depTime(raw_text) : ''}`,
     channel: 'auto_notification_capture', confirmedBy: 'system:notification_capture_name',
     externalTxId: notification_key, matchCodeForNewRecord: '(입금자 이름)',
   });
@@ -18918,7 +18899,41 @@ async function _chargeByDepositorName(env, { raw_text, depositor_name, amount, n
 // 정확히 1건이 아니면(0건 또는 충돌 2건 이상) 자동 처리를 포기하고
 // 관리자 수동 확인으로 넘긴다 — 자동 오발행보다 훨씬 안전하다.
 
+// 입금 중복 확인(2026-11-30): 처리한 입금을 '시각|금액' 묶음으로 3일간 기억해, 다른 알림으로 다시 온 같은 입금은 반영하지 않는다.
+// 시각을 읽지 못한 알림은 판단하지 않는다(기존의 알림 키 멱등만 적용). KV 특성상 몇 초 안에 동시에 오는 두 알림까지는 막지 못한다.
 async function handleChargeConfirmNotification(request, env, corsHeaders, ctx) {
+  const copy = request.clone();
+  const b = await copy.json().catch(() => null);
+  const kv = env.AI_SETUP_SEALS_KV;
+  let fpKey = null, cur = null;
+  if (kv && b && b.secret === _adminActionSecret(env) && b.raw_text && b.notification_key) {
+    const amt = (Number(b.krw_amount) > 0) ? Number(b.krw_amount) : _extractKrwAmountFromText(b.raw_text);
+    const at = _depTime(b.raw_text, b.deposited_at);
+    if (amt && at) {
+      fpKey = `hondi:dep_fp:${at}|${amt}`;
+      cur = { key: b.notification_key, names: _depNameCands(b.raw_text, b.depositor_name), balance: _depBalance(b.raw_text), amount_krw: amt, deposited_at: at };
+      let seen = [];
+      try { seen = JSON.parse(await kv.get(fpKey) || '[]'); } catch (e) { /* 비어 있음 */ }
+      if (seen.some((p) => _sameDeposit(p, cur))) {
+        await _planEvent(env, { kind: 'duplicate_deposit', amount_krw: amt, deposited_at: at, names: cur.names });
+        return new Response(JSON.stringify({ ok: true, matched: true, already_matched: true, duplicate_deposit: true, deposited_at: at }), { status: 200, headers: corsHeaders });
+      }
+    }
+  }
+  const res = await _handleChargeNotificationCore(request, env, corsHeaders, ctx, cur);
+  if (fpKey && res.ok) {   // 실제로 반영한 입금만 기억한다(실패·미매칭은 다시 시도할 수 있어야 한다)
+    try {
+      const out = await res.clone().json();
+      if (out && out.ok !== false && (out.matched || out.plan)) {
+        let seen = []; try { seen = JSON.parse(await kv.get(fpKey) || '[]'); } catch (e) { /* 비어 있음 */ }
+        await kv.put(fpKey, JSON.stringify([...seen, cur].slice(-10)), { expirationTtl: 3 * 86400 });
+      }
+    } catch (e) { /* 기록 실패는 처리 결과에 영향을 주지 않는다 */ }
+  }
+  return res;
+}
+
+async function _handleChargeNotificationCore(request, env, corsHeaders, ctx, dep) {
   const body = await request.json().catch(() => null);
   if (!body) return _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders);
   const { secret, raw_text, notification_key, source, app_package, krw_amount, depositor_name } = body;
@@ -18941,7 +18956,7 @@ async function handleChargeConfirmNotification(request, env, corsHeaders, ctx) {
     const _plAmt = (Number(krw_amount) > 0) ? Number(krw_amount) : _extractKrwAmountFromText(raw_text);
     if (_plAmt) {
       try {
-        const _pl = await _planDepositTry(env, [raw_text, depositor_name].filter(Boolean).join(' '), _plAmt, notification_key);
+        const _pl = await _planDepositTry(env, [raw_text, depositor_name].filter(Boolean).join(' '), _plAmt, notification_key, dep && dep.deposited_at);
         if (_pl && _pl.matched) return new Response(JSON.stringify({ ok: true, matched: true, plan: true, ..._pl }), { status: 200, headers: corsHeaders });
         if (_pl && _pl.reason) _planLogged = true;
       } catch (e) { console.warn('[PlanDeposit] 처리 중 오류(기존 충전 흐름으로 진행):', e.message); }
@@ -21631,7 +21646,7 @@ async function handleExtraUsage(request, env, corsHeaders) {
 }
 
 // POST /admin/plan-set { guid, tier: 'p10'|'p100'|'p200'|'none', days? } — 입금 확인 뒤 유료 플랜 지정·해제(관리자 Bearer 필요).
-//  · 베타 테스트 기간(2026-12-말까지)에는 입금한 모든 회원에게 'p200'을 지정한다($200 플랜을 90% 할인한 $20 일괄).
+//  · 입금한 금액에 해당하는 등급을 지정한다(기본 $10 · 서류 $100 · 프로 $200 정가, 2026-11-30 베타 할인 삭제).
 //  · days 기본 30. 같은 등급을 다시 지정하면 기간 시작은 유지되고 만료일만 늘어난다(이번 기간 사용량은 유지).
 async function handleAdminPlanSet(request, env, corsHeaders) {
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
@@ -22338,7 +22353,7 @@ function _klawFlatFeeForClaimAmount(claimAmountKrw) {
 // 플래그로 감싸는 방식으로 구현(아래 참고).
 const KLAW_BETA_USAGE_BILLING_UNTIL = '2026-12-31T23:59:59+09:00';
 const KLAW_VERDICT_MIN_BALANCE_KRW = 10000; // 판결 생성 시작 최소 GDC 잔액(원) — 2026-11-10
-const KLAW_BETA_MULTIPLIER = { 'klaw-flash': 10, 'klaw-pro': 5 };
+const KLAW_BETA_MULTIPLIER = { 'klaw-flash': GDC_COST_MULTIPLIER, 'klaw-pro': GDC_COST_MULTIPLIER };
 function _klawBetaUsageBillingActive() {
   return Date.now() <= new Date(KLAW_BETA_USAGE_BILLING_UNTIL).getTime();
 }
@@ -22841,7 +22856,7 @@ const KPLAN_GLOBAL_DAILY_KRW_LIMIT     = 30000; // 계정 전체 1일 예산 상
 // 개별 서비스 정액/구독 과금은 2027년부터 시작 — 그 전까지는 이 배수의
 // 토큰 종량제 하나로만 K-Plan 전체를 청구한다(예외 없음, 케이스별 정액
 // 없음).
-const KPLAN_BETA_MULTIPLIER = { 'kplan-flash': 10, 'kplan-pro': 5 };
+const KPLAN_BETA_MULTIPLIER = { 'kplan-flash': GDC_COST_MULTIPLIER, 'kplan-pro': GDC_COST_MULTIPLIER };
 
 // ── 2026-09-03 신설 — K-Plan 웹검색 연결 ──────────────────────────
 // K-Search RULE-07·K-Mail(_kmailWebSearch)이 이미 쓰는 [WEB_SEARCH:
@@ -22905,7 +22920,7 @@ const KJIT_KCITY_TIER_MODELS = {
   'kcity-flash': { backendModel: 'deepseek-v4-flash' },
 };
 const KJIT_KCITY_GLOBAL_DAILY_KRW_LIMIT = 10000; // 계정 전체 1일 예산 상한(원) — 초안 단계라 K-Plan(30000원)보다 보수적으로 시작
-const KJIT_KCITY_BETA_MULTIPLIER = 10; // K-Plan flash와 동일 배수(예상 API 비용의 10배) — 별도 근거 생기기 전까지 동일 적용
+const KJIT_KCITY_BETA_MULTIPLIER = GDC_COST_MULTIPLIER; // K-Plan flash와 동일 배수(예상 API 비용의 10배) — 별도 근거 생기기 전까지 동일 적용
 
 async function _handleKjitKcityRelay(bodyText, env, corsHeaders, meta, ctx, { serviceId, systemPrompt, tierKey }) {
   let body;
