@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 06:13 KST · 기준 커밋 a5059ad2
+- 갱신: 2026-11-30 06:49 KST · 기준 커밋 84055939
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1329 from Openhash-Gopang/feat/account-split-20261130-0640
+- 2026-11-30 과제 동기화 v2: 작성 중인 서류·편지 보관, 계정 분리 전 사본 폐기
 - 2026-11-30 Merge pull request #1328 from Openhash-Gopang/feat/task-sync-20261129-2155
 - 2026-11-30 과제 동기화 API(/task/sync/*)와 PDV 백업 guid 형식 수정
 - 2026-11-29 Merge pull request #1327 from Openhash-Gopang/docs/claude-key-check-20261129
@@ -42,8 +44,6 @@
 - 2026-11-23 fix(webapp): 대화창 제목을 현재 SP 이름으로 표시하고, 호스트 ack 가 없으면 빠르게 안내
 - 2026-11-23 fix(auth): 탭 메모리 대신 쿠키 기준으로 로그인 상태 판단 (자동 로그인 풀림 수정)
 - 2026-11-23 로그인 전 입력창에 금지 아이콘 대신 입력 커서(버튼은 포인터)를 보여 준다
-- 2026-11-23 fix(navi-home): 나비 로고는 PC에서 항상 desktop.html 을 연다
-- 2026-11-23 로그인 후 공용 PC 확인: 내 PC면 비활동 자동 로그아웃을 끄고 자동 로그인 유지
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
