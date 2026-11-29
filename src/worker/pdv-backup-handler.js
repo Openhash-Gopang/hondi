@@ -94,9 +94,15 @@ export function makePocketBasePdvBackupStore({ base, getToken, fetchImpl = fetch
     },
     async listMeta(guid, prefix = '') {
       const f = `guid='${q(guid)}'` + (prefix ? ` && name~'${q(prefix)}'` : '');
-      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name,ts&perPage=200`), { headers: await hdr() });
-      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
-      return ((await r.json()).items || []).filter((it) => !prefix || it.name.startsWith(prefix)).map((it) => ({ name: it.name, ts: Number(it.ts) || 0 }));
+      const out = [];
+      for (let page = 1; page <= 10; page++) {
+        const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name,ts&perPage=200&page=${page}`), { headers: await hdr() });
+        if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+        const d = await r.json();
+        for (const it of d.items || []) if (!prefix || it.name.startsWith(prefix)) out.push({ name: it.name, ts: Number(it.ts) || 0 });
+        if (page >= (d.totalPages || 1)) break;
+      }
+      return out;
     },
     async remove(guid, name) {
       const row = await find(guid, name, 'id');
@@ -105,7 +111,7 @@ export function makePocketBasePdvBackupStore({ base, getToken, fetchImpl = fetch
       if (!r.ok && r.status !== 404) throw new Error(`L1 삭제 실패 (HTTP ${r.status})`);
     },
     async count(guid) {
-      const f = `guid='${q(guid)}'`;
+      const f = `guid='${q(guid)}' && name!~'pdv/tsync' && name!~'pdv/tdraft2-' && name!~'pdv/tblob2-'`;   // 과제 동기화 객체는 한도가 따로다
       const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=id&perPage=1`), { headers: await hdr() });
       if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
       return (await r.json()).totalItems || 0;

@@ -22,7 +22,9 @@ function memStore() {
 }
 const auth = async (b) => b.phone_verify_token === 'me' ? { ok: true, guid: GUID } : b.phone_verify_token === 'other' ? { ok: true, guid: OTHER } : { ok: false, status: 401, code: 'TOKEN_INVALID', message: 'x' };
 let clock = 1000;
-const server = (store, secret = SECRET) => makeTaskSyncServer({ auth, store, secret, now: () => ++clock });
+const raw = (store, secret = SECRET) => makeTaskSyncServer({ auth, store, secret, now: () => ++clock });
+// 화면은 모든 요청에 v:2 를 싣는다
+const server = (store, secret) => Object.fromEntries(Object.entries(raw(store, secret)).map(([k, fn]) => [k, (b) => fn({ v: 2, ...b })]));
 const state = (text) => ({ v: 1, plans: { g1: { id: 'g1', text, updated: 5 } }, tombs: {}, events: [], links: {} });
 const dev = (n) => 'device' + String(n).padStart(8, '0');
 
@@ -66,8 +68,8 @@ test('토큰 없이·잘못된 토큰은 거부, 본문의 guid 는 무시, 다�
   assert.equal((await s.push({ phone_verify_token: 'other', device: dev(9), state: state('x'), account: mine })).json.code, 'ACCOUNT_MISMATCH');
   // 암호문을 다른 계정·다른 이름으로 옮겨 놓아도 풀리지 않는다
   const data = [...store.m.values()][0].data;
-  await assert.rejects(open(SECRET, OTHER, `pdv/tsync-${dev(1)}.bin`, data));
-  await assert.rejects(open(SECRET, GUID, `pdv/tsync-${dev(2)}.bin`, data));
+  await assert.rejects(open(SECRET, OTHER, `pdv/tsync2-${dev(1)}.bin`, data));
+  await assert.rejects(open(SECRET, GUID, `pdv/tsync2-${dev(2)}.bin`, data));
 });
 
 test('키가 없거나 짧으면 저장하지 않는다, 키가 바뀌면 못 읽음으로 알린다', async () => {
@@ -96,4 +98,57 @@ test('기기 수 한도를 넘으면 가장 오래된 것을 지운다 · 삭제
   assert.equal((await s.erase({ phone_verify_token: 'me' })).json.removed, MAX_DEVICES);
   assert.deepEqual(await store.list(GUID), ['pdv/header.json']);
   assert.ok((await accountTag(SECRET, GUID)).length === 24);
+});
+
+const H = 'a'.repeat(32), R = (c) => c.repeat(32), S = 'f'.repeat(32);
+const man = (extra) => ({ v: 1, id: 'u0-d1', item: { kind: 'doc', title: '비밀 서류' }, files: [], ...extra });
+
+test('옛 화면의 요청은 받지 않고, 계정 분리 전 사본은 지운다', async () => {
+  const store = memStore();
+  await store.put(GUID, `pdv/tsync-${dev(7)}.bin`, { data: 'eA==', size: 4, ts: 1 });
+  await store.put(GUID, 'pdv/header.json', { data: 'eA==', size: 4, ts: 1 });
+  assert.equal((await raw(store).push({ phone_verify_token: 'me', device: dev(1), state: state('A') })).json.code, 'CLIENT_OUTDATED');
+  assert.deepEqual((await server(store).pull({ phone_verify_token: 'me' })).json.devices, []);
+  assert.deepEqual(await store.list(GUID), ['pdv/header.json']);
+});
+
+test('초안: 파일 조각이 없으면 받지 않고, 올리면 암호문만 남으며, 다른 계정은 읽지 못한다', async () => {
+  const store = memStore(), s = server(store), m = man({ files: [{ sha: S, chunks: 2 }] });
+  const first = await s.dput({ phone_verify_token: 'me', h: H, rev: R('1'), manifest: m });
+  assert.equal(first.json.code, 'MISSING_BLOB');
+  assert.deepEqual(first.json.missing, [{ sha: S, i: 0 }, { sha: S, i: 1 }]);
+  for (const i of [0, 1]) assert.equal((await s.bput({ phone_verify_token: 'me', h: H, sha: S, i, data: 'c2VjcmV0' })).status, 200);
+  assert.equal((await s.dput({ phone_verify_token: 'me', h: H, rev: R('1'), manifest: m })).status, 200);
+  assert.ok([...store.m.values()].every((v) => !Buffer.from(v.data, 'base64').toString('utf8').includes('비밀') && v.data !== 'c2VjcmV0'));
+  assert.equal((await s.dget({ phone_verify_token: 'me', h: H, rev: R('1') })).json.manifest.item.title, '비밀 서류');
+  assert.equal((await s.bget({ phone_verify_token: 'me', h: H, sha: S, i: 1 })).json.data, 'c2VjcmV0');
+  assert.equal((await s.dget({ phone_verify_token: 'other', h: H, rev: R('1') })).status, 404);
+  assert.deepEqual((await s.dlist({ phone_verify_token: 'other' })).json.drafts, []);
+});
+
+test('초안: 부모 없이 올린 두 판은 둘 다 남고, 부모를 적으면 부모만 지운다. 안 쓰는 조각은 시간이 지난 뒤 지운다', async () => {
+  const store = memStore(), s = server(store);
+  await s.bput({ phone_verify_token: 'me', h: H, sha: S, i: 0, data: 'eA==' });
+  await s.dput({ phone_verify_token: 'me', h: H, rev: R('1'), manifest: man({ files: [{ sha: S, chunks: 1 }] }) });
+  await s.dput({ phone_verify_token: 'me', h: H, rev: R('2'), manifest: man() });
+  const revs = async () => (await s.dlist({ phone_verify_token: 'me' })).json.drafts.map((d) => d.rev).sort();
+  assert.deepEqual(await revs(), [R('1'), R('2')]);
+  clock += 11 * 60_000;
+  await s.dput({ phone_verify_token: 'me', h: H, rev: R('3'), manifest: man({ deleted: true }), parents: [R('1'), R('2')] });
+  assert.deepEqual(await revs(), [R('3')]);
+  assert.deepEqual(await store.list(GUID, 'pdv/tblob2-'), []);
+});
+
+test('초안 형식 검사, 서버 사본 삭제는 서류·파일까지', async () => {
+  const store = memStore(), s = server(store);
+  assert.equal((await s.dput({ phone_verify_token: 'me', h: '../x', rev: R('1'), manifest: man() })).json.code, 'BAD_NAME');
+  assert.equal((await s.dput({ phone_verify_token: 'me', h: H, rev: R('1'), manifest: man({ files: [{ sha: S, chunks: 99 }] }) })).json.code, 'BAD_STATE');
+  assert.equal((await s.bput({ phone_verify_token: 'me', h: H, sha: S, i: 9, data: 'eA==' })).json.code, 'BAD_NAME');
+  assert.equal((await s.bput({ phone_verify_token: 'me', h: H, sha: S, i: 0, data: 'A'.repeat(2_100_001) })).json.code, 'BAD_DATA');
+  await store.put(GUID, 'pdv/header.json', { data: 'eA==', size: 4, ts: 1 });
+  await s.bput({ phone_verify_token: 'me', h: H, sha: S, i: 0, data: 'eA==' });
+  await s.dput({ phone_verify_token: 'me', h: H, rev: R('1'), manifest: man() });
+  await s.push({ phone_verify_token: 'me', device: dev(1), state: state('A') });
+  assert.equal((await s.erase({ phone_verify_token: 'me' })).json.removed, 3);
+  assert.deepEqual(await store.list(GUID), ['pdv/header.json']);
 });
