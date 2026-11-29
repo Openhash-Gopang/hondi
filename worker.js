@@ -47,6 +47,7 @@ import { makeOrgSiteHandler } from './src/worker/org-site-handler.js';
 import { makePocketBaseOrgSiteStore } from './src/worker/org-site-store.js';
 import { makeDocFormHandler } from './src/worker/doc-form-handler.js';
 import { makePdvBackupServer, makePocketBasePdvBackupStore } from './src/worker/pdv-backup-handler.js';
+import { makeTaskSyncServer } from './src/worker/task-sync-handler.js';
 import { makeAdminProposalsHandler } from './src/worker/admin-proposals-handler.js';
 import { makeAdminFeedbackHandler } from './src/worker/admin-feedback-handler.js';
 import { makePocketBaseDocFormStore } from './src/worker/doc-form-store.js';
@@ -1771,6 +1772,20 @@ async function handlePdvBackup(request, env, corsHeaders, op) {
   const srv = makePdvBackupServer({
     auth: (b) => _kAuth.resolveGuid(env, b, { sigMsg: `pdv-backup-${op}:${b.guid}:${b.ts}` }),
     store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
+  });
+  let r;
+  try { r = await srv[op](body); }
+  catch (e) { r = { status: 502, json: { ok: false, code: 'L1_ERROR', message: String(e.message || e).slice(0, 200) } }; }
+  return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
+}
+
+// POST /task/sync/{pull|push|erase} — 과제 동기화(L1 pdv_backups 의 pdv/tsync-*). 전화번호 로그인 필수, 저장 전에 Worker 가 암호화한다.
+async function handleTaskSync(request, env, corsHeaders, op) {
+  const body = await request.json().catch(() => null);
+  const srv = makeTaskSyncServer({
+    auth: (b) => _kAuth.resolveGuid(env, b),
+    store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
+    secret: env.TASK_SYNC_KEY,
   });
   let r;
   try { r = await srv[op](body); }
@@ -14926,6 +14941,8 @@ export default {
     if (pathname === '/pdv/relay/pull'            && request.method === 'GET')  return handlePdvRelayPull(request, env, corsHeaders);
     // PDV 클라우드 백업(방식 C, 기본 저장소 L1 PocketBase) — 암호문만 보관 (2026-11-08)
     if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
+    // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
+    if (/^\/task\/sync\/(pull|push|erase)$/.test(pathname) && request.method === 'POST') return handleTaskSync(request, env, corsHeaders, pathname.split('/').pop());
     if (pathname === '/capture/open' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'open');
     if (pathname === '/capture/get' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'get');
     if (pathname === '/capture/push' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'push');
