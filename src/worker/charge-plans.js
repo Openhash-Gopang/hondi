@@ -9,9 +9,8 @@
 
 export const FIELD_TEST_END_MS = Date.parse('2027-01-01T00:00:00+09:00');   // 2026-12-31 24:00 KST 직전까지
 
-export const FIELD_TEST_PLANS = [
-  { krw: 100000, gdc: 120000, label: '연' },
-];
+// 2026-11-30(주피터 지시: 할인 삭제, GDC 는 원가의 2.5배): 연 100,000원 → 120,000 GDC 정액을 없앴다. 모든 금액이 1원 = 1 GDC다.
+export const FIELD_TEST_PLANS = [];
 
 // 해당 입금액이 필드 테스트 정액이면 지급 GDC, 아니면 null.
 export function fieldTestPlanGdc(confirmedKrw, now = Date.now()) {

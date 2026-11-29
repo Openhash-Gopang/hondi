@@ -68,3 +68,33 @@ export function pickGuidsByName(profiles, n) {
   }
   return out;
 }
+
+// ── 입금 날짜·시각(2026-11-30, 주피터 지시: 관리자 폰이 입금자·입금액·날짜와 시각을 서버에 보낸다) ──
+// 은행 알림 문구("2026/11/21 21:34", "11/21 21:34", "11월 21일 21:34")에서 읽어 'YYYY-MM-DD HH:MM'(은행이 적은 한국 시각)으로 돌려준다. 못 읽으면 ''.
+// 앱이 deposited_at 을 따로 보내면 그 문자열을 먼저 읽는다. 연도가 없으면 받은 시각의 한국 연도(하루 넘게 미래가 되면 전년도)를 쓴다.
+export function depositTime(text, hint = '', now = Date.now()) {
+  for (const src of [hint, text]) {
+    const m = String(src == null ? '' : src).match(/(?:(\d{4})\s*[-./년]\s*)?(?<!\d)(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?[\sT]+(\d{1,2}):(\d{2})/);
+    if (!m) continue;
+    const mo = +m[2], d = +m[3], h = +m[4], mi = +m[5];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) continue;
+    let y = m[1] ? +m[1] : new Date(now + 9 * 3600000).getUTCFullYear();
+    if (!m[1] && Date.UTC(y, mo - 1, d, h, mi) - 9 * 3600000 > now + 86400000) y -= 1;
+    const p = (n) => String(n).padStart(2, '0');
+    return `${y}-${p(mo)}-${p(d)} ${p(h)}:${p(mi)}`;
+  }
+  return '';
+}
+
+// 알림에 적힌 거래 후 잔액(있을 때만). 같은 분에 같은 금액을 두 번 보낸 실제 입금을 구분하는 데 쓴다.
+export function depositBalance(text) {
+  const m = String(text == null ? '' : text).match(/(?:잔액|잔고)\s*[:：]?\s*([\d,]+)/);
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+}
+
+// 같은 입금이 다른 알림(문자 + 은행 앱 알림)으로 다시 왔는가: 시각(분)·금액이 같고(호출부가 같은 묶음만 넘긴다), 이름 후보가 겹치며, 양쪽에 잔액이 있으면 잔액도 같아야 한다.
+export function sameDeposit(prev, cur) {
+  if (!prev || !cur || prev.key === cur.key) return false;   // 같은 알림 키의 재전송은 기존 멱등 처리가 맡는다
+  if (!(prev.names || []).some((n) => (cur.names || []).includes(n))) return false;
+  return prev.balance == null || cur.balance == null || prev.balance === cur.balance;
+}
