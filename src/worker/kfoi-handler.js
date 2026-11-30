@@ -300,6 +300,8 @@ export function makeKfoiHandlers(deps) {
   async function authPost(env, body, action, corsHeaders) {
     const auth = await kAuth.resolveGuid(env, body, { sigMsg: `kfoi-${action}:${body.guid}:${body.ts}` });
     if (!auth.ok) return { fail: err(auth.status, auth.code, auth.message, corsHeaders) };
+    const blocked = await env.AI_METER?.bind(auth.guid, corsHeaders);   // AI_METER 는 AI 를 쓰는 대화 경로에만 붙는다
+    if (blocked) return { fail: blocked };
     return { guid: auth.guid };
   }
   async function authGet(env, url, action, corsHeaders) {

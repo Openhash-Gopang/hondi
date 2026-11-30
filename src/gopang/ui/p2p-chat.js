@@ -1054,13 +1054,12 @@ async function _saveP2PSession(messages, peer, startedAt) {
   const _loc = _st._userLocation;
   const _myName = _USER.nickname || _USER.handle || '나';
   const _peerName = peer.nickname || peer.handle || '상대';
-  const _first = (messages.find(m => m.role === 'peer') || messages[0] || {}).content || '';
   const sixW = {
     who:   { me: _myName, peer: _peerName, peerHandle: peer.handle || '' },
     when:  { start: startedAt || now, end: now },
     where: (_loc && (_loc.address || (_loc.lat ? `${Number(_loc.lat).toFixed(4)},${Number(_loc.lng).toFixed(4)}` : null)))
            || _USER.region || '위치 정보 없음(위치 허용 시 기록)',
-    what:  `${_peerName}님과 ${messages.length}번 주고받음` + (_first ? ` — "${String(_first).slice(0, 40)}"` : ''),
+    what:  `${_peerName}님과 ${messages.length}번 주고받음`,   // 대화 내용은 넣지 않는다(이 요약은 서버로 보낸다)
     how:   '나비웹 1:1 대화(P2P 암호화 채널)',
     why:   peer.__incoming ? `${_peerName}님의 대화 요청을 수락해 시작` : `${_peerName}님에게 대화를 요청해 시작`,
   };
@@ -1127,10 +1126,11 @@ async function _saveP2PSession(messages, peer, startedAt) {
     }
   }
 
-  // ⑤ OpenHash 앵커링
+  // ⑤ OpenHash 앵커링 — AI 플랜·저장 플랜 가입자만(메신저는 무료이며 무료 대화에는 적용하지 않는다)
   let entryHash = null;
   let layer     = null;
-  try {
+  const { conversationHashAllowed } = await import('../p2p/openhash-plan.js');
+  if (await conversationHashAllowed(_USER.ipv6)) try {
     const { anchor } = await import('../../openhash/hashChain.js');
     const result = await anchor(contentHash, [userSig], sessionId);
     entryHash    = result.entryHash;

@@ -6,7 +6,7 @@
 //                          (/auth/issue 는 키가 아직 고정되지 않은 계정에는 아무 키로나 토큰을 내주기 때문).
 // 증명 필드는 확인 여부·모드와 관계없이 항상 본문에서 지운다(AI 공급사로 넘어가면 안 된다).
 //
-// env.LOGIN_GATE_MODE            off | log(기본: 막지 않고 기록) | enforce(확인 안 되면 401)
+// env.LOGIN_GATE_MODE            off | log(막지 않고 기록) | enforce(기본: 확인 안 되면 401) — 2026-11-30 기본을 차단으로 변경. off·log 는 되돌리기용
 // env.LOGIN_GATE_UNVERIFIED_GUID ignore(기본: 대화 경로에서 확인 안 된 guid 는 버림 — 남의 계정에 과금되지 않음. 그 호출은 과금·한도 없이 처리된다)
 //                                trust(되돌리기용: 본문 guid 를 그대로 과금에 씀)
 
@@ -17,7 +17,7 @@ export const WALLET_SVC = 'ai';
 const GUID_OPTIONAL_PATH = p => p === '/chat/completions' || p.startsWith('/deepseek');
 
 export function isLoginGatePath(p) {
-  return GUID_OPTIONAL_PATH(p) || p === '/llm/relay' || p === '/business/relay' || p === '/ai/chat' || p.startsWith('/gemini/');
+  return GUID_OPTIONAL_PATH(p) || p === '/llm/relay' || p === '/business/relay' || p === '/ai/chat' || p.startsWith('/gemini/') || p === '/gov/task/registry/match';
 }
 
 const CACHE_MS = 60_000;     // 대화 한 번마다 L1 을 다시 조회하지 않도록 성공한 확인만 잠깐 기억한다
@@ -69,8 +69,8 @@ export async function verifyLoginProof(body, claimed, deps, now = Date.now()) {
 
 // → { ok:true, bodyText, mode, verified, method?, code?, claimed, mismatch, guidDropped } | { ok:false, status, code, message }
 export async function checkLoginGate({ bodyText, pathname, env, deps, now = Date.now() }) {
-  const rawMode = String(env?.LOGIN_GATE_MODE || 'log').toLowerCase();
-  const mode = ['off', 'log', 'enforce'].includes(rawMode) ? rawMode : 'log';
+  const rawMode = String(env?.LOGIN_GATE_MODE || 'enforce').toLowerCase();
+  const mode = ['off', 'log', 'enforce'].includes(rawMode) ? rawMode : 'enforce';
   const none = { ok: true, bodyText, mode, verified: false, claimed: null, mismatch: false, guidDropped: false };
   let body;
   try { body = JSON.parse(bodyText); } catch { body = null; }

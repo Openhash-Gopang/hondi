@@ -188,20 +188,20 @@ async function _loadFreeQuotaStatus() {
   try {
     const res = await fetch(`${CFG.endpoint.replace(/\/+$/, '')}/free-quota-status?guid=${encodeURIComponent(guid)}`);
     const d = await res.json();
-    if (!d.ok) { box.style.display = 'none'; return; }
+    if (!d.ok || !(d.limit_krw > 0)) { box.style.display = 'none'; return; }   // 이용 중인 AI 플랜이 없으면 표시하지 않는다
 
     box.style.display = 'block';
     const pct = Math.min(Math.round((d.spent_krw / d.limit_krw) * 100), 100);
     box.innerHTML = `
       <div style="font-size:calc(0.7812rem*var(--hondi-fs,1));color:#374151;margin-bottom:6px">
-        나비 무료 제공분 <b>${d.spent_krw.toLocaleString()}원</b> / ${d.limit_krw.toLocaleString()}원 사용
+        AI 플랜 포함 사용량 <b>${d.spent_krw.toLocaleString()}원</b> / ${d.limit_krw.toLocaleString()}원 사용
       </div>
       <div style="height:6px;border-radius:3px;background:#eee;overflow:hidden;margin-bottom:8px">
         <div style="height:100%;width:${pct}%;background:${pct >= 90 ? '#dc2626' : '#1A73E8'}"></div>
       </div>
       ${d.estimated_monthly_krw > 0
         ? `<div style="font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280">지금 쓰시는 속도라면 한 달에 대략 <b>${d.estimated_monthly_krw.toLocaleString()}원</b> 정도예요.
-           본인 키를 등록하시면 이 한도 없이 계속 쓰실 수 있어요.</div>`
+           본인 키를 등록하시면 이 사용량과 별개로 쓰실 수 있어요.</div>`
         : `<div style="font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280">아직 대화를 시작하기 전이에요.</div>`}
     `;
   } catch (e) {

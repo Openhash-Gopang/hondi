@@ -24,21 +24,21 @@ test('증명이 확인되면 남의 guid 를 자칭해도 확인된 계정으로
 });
 test('지갑 토큰: svc=ai 이고 공개키가 고정된 계정만', async () => {
   assert.equal((await run({ guid: 'B', gopang_token: 'WT-B' })).method, 'wallet');
-  assert.equal((await run({ guid: 'U', gopang_token: 'WT-UNPINNED' })).code, 'KEY_NOT_PINNED');
-  assert.equal((await run({ guid: 'B', gopang_token: 'WT-OTHER' })).verified, false);
+  assert.equal((await run({ guid: 'U', gopang_token: 'WT-UNPINNED' }, { LOGIN_GATE_MODE: 'log' })).code, 'KEY_NOT_PINNED');
+  assert.equal((await run({ guid: 'B', gopang_token: 'WT-OTHER' }, { LOGIN_GATE_MODE: 'log' })).verified, false);
 });
 test('두 증명이 함께 오면 본문 guid 와 맞는 것을 고른다', async () => {
   const r = await run({ guid: 'B', phone_verify_token: 'PT-A', gopang_token: 'WT-B' });
   assert.equal(r.body.guid, 'B');
 });
 test('log 모드: 확인 안 돼도 막지 않으며, trust 로 두면 guid 를 그대로 둔다', async () => {
-  const r = await run({ guid: 'X', phone_verify_token: 'bad' }, { LOGIN_GATE_UNVERIFIED_GUID: 'trust' });
+  const r = await run({ guid: 'X', phone_verify_token: 'bad' }, { LOGIN_GATE_MODE: 'log', LOGIN_GATE_UNVERIFIED_GUID: 'trust' });
   assert.equal(r.ok, true);
   assert.equal(r.body.guid, 'X');
   assert.equal('phone_verify_token' in r.body, false);
 });
-test('기본: 확인 안 된 guid 는 대화 경로에서만 버린다(남의 계정에 과금되지 않음)', async () => {
-  const env = {};
+test('log 모드: 확인 안 된 guid 는 대화 경로에서만 버린다(남의 계정에 과금되지 않음)', async () => {
+  const env = { LOGIN_GATE_MODE: 'log' };
   assert.equal('guid' in (await run({ guid: 'X' }, env)).body, false);
   assert.equal('guid' in (await run({ guid: 'X' }, env, '/chat/completions')).body, false);
   assert.equal((await run({ guid: 'X' }, env, '/business/relay')).body.guid, 'X');
@@ -51,8 +51,14 @@ test('enforce 는 401, off 는 확인 없이 증명 필드만 지운다', async 
 });
 test('확인 중 오류가 나도 log 모드는 통과', async () => {
   _clearLoginGateCache();
-  const r = await checkLoginGate({ bodyText: '{"guid":"X","phone_verify_token":"t"}', pathname: '/deepseek', env: {}, deps: { ...deps, resolvePhone: async () => { throw new Error('L1'); } } });
+  const r = await checkLoginGate({ bodyText: '{"guid":"X","phone_verify_token":"t"}', pathname: '/deepseek', env: { LOGIN_GATE_MODE: 'log' }, deps: { ...deps, resolvePhone: async () => { throw new Error('L1'); } } });
   assert.deepEqual([r.ok, r.verified, r.code], [true, false, 'VERIFY_ERROR']);
+});
+test('기본(설정 없음)은 차단: 로그인 증명이 없는 AI 호출은 401', async () => {
+  for (const p of ['/deepseek', '/chat/completions', '/ai/chat', '/gemini/x', '/llm/relay', '/business/relay', '/gov/task/registry/match']) {
+    const r = await run({ guid: 'X' }, {}, p);
+    assert.deepEqual([r.ok, r.status, r.code], [false, 401, 'LOGIN_REQUIRED'], p);
+  }
 });
 test('대상 경로', () => {
   for (const p of ['/deepseek', '/chat/completions', '/ai/chat', '/gemini/x', '/llm/relay', '/business/relay']) assert.ok(isLoginGatePath(p), p);

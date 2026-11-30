@@ -21,41 +21,30 @@ test('quotaConfig: 기본값 1000원·720시간(30일), 환경 변수로 바꿀 
   assert.equal(CFG.limitKrw, 100);                                                           // 이 파일의 로직 시험용 고정값
 });
 
-test('evaluate: 100원 미만·72시간 미만이면 active, 둘 중 먼저 오는 쪽에서 blocked', () => {
+
+
+
+test('무료 플랜·체험 삭제(2026-11-30): 플랜이 없으면 사용액·시간과 관계없이 종량제(payg) — 무료도 차단 상태도 아니다', () => {
   const t0 = 1_700_000_000_000;
-  assert.equal(evaluate({ spent_krw: 99.99, started_at: t0 }, t0 + 71 * H, CFG).status, 'active');
-  const bySpend = evaluate({ spent_krw: 100, started_at: t0, exceeded_at: t0 + H }, t0 + 2 * H, CFG);
-  assert.equal(bySpend.status, 'blocked'); assert.equal(bySpend.ended_reason, 'spent');
-  const byTime = evaluate({ spent_krw: 10, started_at: t0 }, t0 + 72 * H, CFG);
-  assert.equal(byTime.status, 'blocked'); assert.equal(byTime.ended_reason, 'time');
-  assert.equal(byTime.free_ends_at, new Date(t0 + 72 * H).toISOString()); assert.equal(byTime.started_at, new Date(t0).toISOString());
-  // 둘 다 지났으면 먼저 온 쪽: 20시간째에 100원을 넘겼다면 spent, 90시간째에 넘겼다면 time
-  assert.equal(evaluate({ spent_krw: 150, started_at: t0, exceeded_at: t0 + 20 * H }, t0 + 80 * H, CFG).ended_reason, 'spent');
-  assert.equal(evaluate({ spent_krw: 150, started_at: t0, exceeded_at: t0 + 90 * H }, t0 + 100 * H, CFG).ended_reason, 'time');
-  assert.equal(evaluate({ spent_krw: 0 }, 5, CFG).status, 'active');                  // 시작 시각이 없으면 지금부터
+  for (const st of [null, { spent_krw: 0, started_at: t0 }, { spent_krw: 99999, started_at: t0 - 9000 * H, bonus_krw: 500, plan: 'free' }]) {
+    const ev = evaluate(st, t0, CFG);
+    assert.deepEqual([ev.status, ev.phase, ev.plan], ['active', 'payg', null]);
+    assert.equal('limit_krw' in ev, false);
+  }
 });
 
-test('startFree: 처음 한 번만 시작 시각을 기록하고 다시 인증해도 72시간이 새로 시작되지 않는다', async () => {
+test('저장 플랜(p1): AI 는 GDC 차감(payg), 대화 Openhash 는 적용. AI 플랜도 적용, 플랜이 없거나 지나면 미적용', async () => {
   const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  await startFree(kv, 's1', t0); await startFree(kv, 's1', t0 + 10 * H);
-  assert.equal(JSON.parse(kv.m.get('hondi:test_quota:s1')).started_at, t0);
-  assert.equal((await getStatus(kv, 's1', t0 + 71 * H, CFG)).status, 'active');
-  assert.equal((await getStatus(kv, 's1', t0 + 72 * H, CFG)).status, 'blocked');
-  await addSpend(kv, 's1', 5, t0 + 1, CFG);                                           // 사용분을 쌓아도 시작 시각은 그대로
-  assert.equal(JSON.parse(kv.m.get('hondi:test_quota:s1')).started_at, t0);
-  await startFree(null, 's1', t0);                                                    // KV 없음은 조용히 넘어간다
-});
-
-test('addSpend: 100원이 되는 순간 blocked, exceeded_at은 한 번만 기록', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  assert.equal((await addSpend(kv, 'g1', 40, t0, CFG)).status, 'active');
-  assert.equal((await addSpend(kv, 'g1', 59.5, t0 + 1000, CFG)).status, 'active');
-  const over = await addSpend(kv, 'g1', 1, t0 + 5000, CFG);
-  assert.equal(over.status, 'blocked'); assert.equal(over.ended_reason, 'spent');
-  const first = JSON.parse(kv.m.get('hondi:test_quota:g1')).exceeded_at;
-  assert.equal(first, t0 + 5000);
-  await addSpend(kv, 'g1', 50, t0 + 9000, CFG);
-  assert.equal(JSON.parse(kv.m.get('hondi:test_quota:g1')).exceeded_at, first);
+  await setPaid(kv, 'm1', 'p1', t0 + 30 * 24 * H, t0, 0);
+  const ev = await getStatus(kv, 'm1', t0 + H, CFG);
+  assert.deepEqual([ev.status, ev.phase, ev.tier, ev.openhash], ['active', 'payg', 'p1', true]);
+  const late = await getStatus(kv, 'm1', t0 + 31 * 24 * H, CFG);
+  assert.deepEqual([late.phase, late.openhash], ['payg', false]);
+  await setPaid(kv, 'm2', 'p50', t0 + 30 * 24 * H, t0, 100);
+  assert.equal((await getStatus(kv, 'm2', t0 + H, CFG)).openhash, true);
+  await addSpend(kv, 'm2', 1000, t0 + H, CFG);   // 포함 사용량을 다 써도 가입 기간에는 적용
+  const used = await getStatus(kv, 'm2', t0 + 2 * H, CFG);
+  assert.deepEqual([used.status, used.openhash], ['exhausted', true]);
 });
 
 test('addSpend: 0원·음수·KV 없음은 아무 일도 하지 않는다(차단 쪽으로 실패하지 않는다)', async () => {
@@ -67,13 +56,6 @@ test('addSpend: 0원·음수·KV 없음은 아무 일도 하지 않는다(차단
   assert.equal((await getStatus(null, 'g2', 1, CFG)).status, 'active');
 });
 
-test('getStatus: 시작 기록이 없던 계정은 처음 조회한 시점부터 24시간, 이미 100원을 넘었다면 바로 blocked', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  assert.equal((await getStatus(kv, 'g3', t0, CFG)).status, 'active');
-  assert.equal(JSON.parse(kv.m.get('hondi:test_quota:g3')).started_at, t0);
-  kv.m.set('hondi:test_quota:g4', JSON.stringify({ spent_krw: 400, exceeded_at: null }));   // 옛 형식(시작 기록 없음)
-  assert.equal((await getStatus(kv, 'g4', t0, CFG)).status, 'blocked');
-});
 
 test('addSpend: 같은 정산 키는 한 번만 센다(같은 KV 항목에 최근 키 30개 보관), 키가 없으면 매번 센다', async () => {
   const kv = fakeKv(); const t0 = 1_700_000_000_000; let writes = 0; const put = kv.put; kv.put = async (k, v) => { writes++; return put(k, v); };
@@ -91,17 +73,6 @@ test('blockedMessage: 끝난 이유(비용/시간)에 맞는 문구와 유료 �
   assert.match(blockedMessage({ limit_krw: 100, free_hours: 24, ended_reason: 'time' }), /24시간/);
 });
 
-test('무료 플랜 삭제(2026-11-14): 무료 기간이 끝나면 blocked(GDC 결제 단계), \'free\'를 지정해도 되돌아가지 않는다', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  await startFree(kv, 'p2', t0);
-  assert.equal((await getStatus(kv, 'p2', t0 + 73 * H, CFG)).status, 'blocked');
-  await setPlan(kv, 'p2', 'free', t0 + 73 * H);                                      // 옛 화면이 보내도 무료 플랜은 더 이상 없다
-  const ev = await getStatus(kv, 'p2', t0 + 73 * H, CFG);
-  assert.equal(ev.status, 'blocked'); assert.notEqual(ev.phase, 'free'); assert.equal(ev.plan || null, null);
-  await kv.put('hondi:test_quota:p3', JSON.stringify({ spent_krw: 0, started_at: t0, plan: 'free', fp_spent: 0 }));   // 옛 기록에 남은 plan:'free'도 무시한다
-  assert.equal((await getStatus(kv, 'p3', t0 + 73 * H, CFG)).status, 'blocked');
-  await setPlan(null, 'p2', 'free', 1);                                              // KV 없음은 조용히 넘어간다
-});
 
 test('유료 플랜: 포함 사용량 → 추가 사용량(켠 경우, 월 한도까지) → 소진, 기간이 지나면 다시 채워진다', async () => {
   const kv = fakeKv(); const t0 = 1_700_000_000_000; const D = 24 * H;
@@ -314,47 +285,6 @@ test('mergeKmailSettings: 정식 계정의 설정 행이 없으면 아무것도 
 });
 
 // ── 계정별 추가 무료 한도(2026-11-19) ──
-test('addBonus: 한도만 늘고(GDC 무관) 무료 기간은 그대로, 막혔던 계정이 다시 active 가 된다', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  await addSpend(kv, 'b1', 100, t0, CFG);                                   // 100원 소진 → blocked
-  assert.equal((await peek(kv, 'b1', t0 + H, CFG)).status, 'blocked');
-  const r = await addBonus(kv, 'b1', 100, 'bonus-a', t0 + H, CFG);
-  assert.equal(r.applied, true);
-  const ev = await peek(kv, 'b1', t0 + H, CFG);
-  assert.equal(ev.status, 'active'); assert.equal(ev.limit_krw, 200); assert.equal(ev.bonus_krw, 100); assert.equal(ev.remaining_krw, 100);
-  assert.equal(ev.started_at, new Date(t0).toISOString());                  // 무료 이용 시작 시각은 건드리지 않는다
-  await addSpend(kv, 'b1', 100, t0 + 2 * H, CFG);                           // 늘어난 한도까지 쓰면 다시 막힌다
-  assert.equal((await peek(kv, 'b1', t0 + 3 * H, CFG)).status, 'blocked');
-});
 
-test('addBonus: 같은 tag 는 계정당 한 번만 반영(중복 호출 안전), 다른 tag 는 추가 반영', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  assert.equal((await addBonus(kv, 'b2', 100, 'bonus-a', t0, CFG)).applied, true);
-  const again = await addBonus(kv, 'b2', 100, 'bonus-a', t0, CFG);
-  assert.equal(again.applied, false); assert.equal(again.reason, 'ALREADY');
-  assert.equal((await peek(kv, 'b2', t0, CFG)).limit_krw, 200);              // 100 + 100(한 번만)
-  assert.equal((await addBonus(kv, 'b2', 50, 'bonus-b', t0, CFG)).applied, true);
-  assert.equal((await peek(kv, 'b2', t0, CFG)).limit_krw, 250);
-});
 
-test('addBonus: 잘못된 입력·KV 없음은 아무것도 하지 않고, 기록 없는 계정도 지급 뒤 처음 쓸 때부터 센다', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  assert.equal((await addBonus(kv, 'b3', 0, 'bonus-a', t0, CFG)).applied, false);
-  assert.equal((await addBonus(kv, 'b3', 100, '', t0, CFG)).applied, false);
-  assert.equal((await addBonus(null, 'b3', 100, 'bonus-a', t0, CFG)).applied, false);
-  assert.equal(kv.m.size, 0);
-  assert.equal(await peek(kv, 'nobody', t0, CFG), null);                      // 읽기 전용 — 기록을 만들지 않는다
-  assert.equal(kv.m.size, 0);
-  await addBonus(kv, 'b4', 100, 'bonus-a', t0, CFG);                          // 기록 없던 계정
-  const ev = await getStatus(kv, 'b4', t0 + H, CFG);                          // 첫 조회 때 시작 시각이 정해진다(기존 동작 그대로)
-  assert.equal(ev.status, 'active'); assert.equal(ev.limit_krw, 200);
-  assert.equal(limitOf({}, CFG), 100); assert.equal(limitOf({ bonus_krw: -5 }, CFG), 100);
-});
 
-test('addBonus: 무료 기간(시간)이 끝난 계정은 한도가 늘어도 여전히 blocked(time)', async () => {
-  const kv = fakeKv(); const t0 = 1_700_000_000_000;
-  await startFree(kv, 'b5', t0);
-  await addBonus(kv, 'b5', 100, 'bonus-a', t0 + 80 * H, CFG);               // CFG 는 72시간
-  const ev = await peek(kv, 'b5', t0 + 80 * H, CFG);
-  assert.equal(ev.status, 'blocked'); assert.equal(ev.ended_reason, 'time');
-});

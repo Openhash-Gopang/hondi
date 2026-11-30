@@ -51,6 +51,9 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
     } catch { dbError = true; }
     if (hit.length) return json({ ok: true, status: 'approved', procedures: hit.map((r) => publicView(r, now())) }, 200, cors);
     if (!research) return err(503, 'RESEARCH_UNAVAILABLE', '절차 조사를 사용할 수 없습니다', cors);
+    // 승인된 절차를 DB에서 찾은 경우는 AI 원가가 없다. 새로 조사할 때만 잔액을 확인하고 과금한다.
+    const blocked = await env.AI_METER?.bind(auth.guid, cors);
+    if (blocked) return blocked;
     const made = await establishProcedure({ task: input.task, said: input.said, today: new Date(now()).toISOString().slice(0, 10), ...research(env) });
     return json({ ...made, ok: true, established: made.ok === true, db_error: dbError }, 200, cors);
   }
