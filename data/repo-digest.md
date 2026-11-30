@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-01 08:32 KST · 기준 커밋 d4d7d362
+- 갱신: 2026-12-01 08:48 KST · 기준 커밋 b504c3b4
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-01 Merge pull request #1351 from Openhash-Gopang/fix/store-mode-402-text-20261201
+- 2026-12-01 앱 모드: 한도 초과(402) 응답의 안내 문장을 상태 문장으로 바꿈
 - 2026-12-01 Merge pull request #1350 from Openhash-Gopang/feat/play-consumption-only-20261201
 - 2026-12-01 안드로이드 앱 소비 전용 모드 — 앱 안에서는 결제 화면·안내를 보이지 않음
 - 2026-12-01 Merge pull request #1349 from Openhash-Gopang/fix/android-target36-20261201
@@ -42,8 +44,6 @@
 - 2026-11-30 요금: 새 요금표와 사용량 집계, 무료 메신저, 서버 호출 서비스는 로그인 후 이용
 - 2026-11-30 Merge pull request #1332 from Openhash-Gopang/chore/signal-collection-rules-0945
 - 2026-11-30 대화 신호 컬렉션 규칙 갱신 (서버 전용)
-- 2026-11-30 Merge pull request #1331 from Openhash-Gopang/fix/signal-server-only-0945
-- 2026-11-30 대화 신호 수신을 서버 경유로 통일
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
