@@ -255,9 +255,91 @@
     return { added, skipped };
   }
 
+  // ── 공용 PC 에서 보낸 원문 받기(2026-11-30) ─────────────────────
+  // 공용 PC 는 원문을 남기지 않고 내 폰의 열쇠로 암호화해 보낸다. 폰의 앱 화면이 받아 이 저장소에 원문째 저장한다.
+  // 저장이 끝난 항목만 서버에서 지워진다(GopangWallet.receiveRelayedContent).
+  function relayRecord(text, relayId) {
+    let d = null;
+    try { d = JSON.parse(text); } catch (e) { d = null; }
+    d = d && typeof d === 'object' ? d : {};
+    const turns = Array.isArray(d.messages) ? d.messages.filter(m => m && m.role !== 'system').length : 0;
+    const what = d.type === 'p2p_conversation'
+      ? `${d.peerNickname || d.peerHandle || '상대'}님과의 대화 ${turns}건`
+      : `나비와의 대화 ${turns}건`;
+    return {
+      ts: d.endedAt || new Date().toISOString(), type: 'relayed_session', service: '공용 PC',
+      session_id: d.sessionId || '', relay_id: relayId, summary: what,
+      who: '나', where: '공용 PC', what, how: '암호화해 이 폰으로 전달', why: '공용 PC에 원문을 남기지 않기 위해',
+      original: text,
+    };
+  }
+
+  async function saveRelayed(text, relayId) {
+    if (typeof text !== 'string' || !text) throw new Error('빈 원문');
+    if ((await getAllRecords()).some(r => r.relay_id === relayId)) return false; // 지우기 알림이 실패해 다시 받은 경우
+    await putRecord(relayRecord(text, relayId));
+    return true;
+  }
+
+  function showRelayNotice(count) {
+    const doc = global.document;
+    const box = doc.createElement('div');
+    box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:2147483000;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:10px;background:#0f766e;color:#fff;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25)';
+    const msg = doc.createElement('span');
+    msg.style.flex = '1';
+    msg.textContent = `공용 PC에서 보낸 원문 ${count}건을 저장했습니다. 내 데이터 금고의 기록 금고에서 볼 수 있습니다.`;
+    const x = doc.createElement('button');
+    x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', '닫기');
+    x.style.cssText = 'border:0;background:transparent;color:#fff;font-size:20px;line-height:1;cursor:pointer';
+    x.addEventListener('click', () => box.remove());
+    box.append(msg, x);
+    doc.body.appendChild(box);
+  }
+
+  let _relayBusy = false;
+  async function receiveRelayed() {
+    const wallet = global.gopangWallet;
+    if (_relayBusy || !wallet || !wallet.guid || !global.GopangWallet?.receiveRelayedContent) return 0;
+    _relayBusy = true;
+    try {
+      let added = 0;
+      await global.GopangWallet.receiveRelayedContent(wallet, wallet.guid, async (text, id) => {
+        if (await saveRelayed(text, id)) added++;
+      });
+      if (added) {
+        showRelayNotice(added);
+        const frame = global.document.getElementById('pdv-frame');
+        if (frame?.contentWindow?.__setRecords) frame.contentWindow.__setRecords(await list());
+      }
+      return added;
+    } catch (e) {
+      console.warn('[pdv-store] 릴레이 받기 실패(다음에 다시 시도):', e.message);
+      return 0;
+    } finally { _relayBusy = false; }
+  }
+
+  // 받는 곳은 한 군데다: GOPANG_RELAY_RECEIVE 를 켠 화면(webapp.html)이 폰에서 최상위 창으로 열렸을 때.
+  // 다른 사이트 안의 숨은 iframe 은 저장 공간이 따로라서, 거기서 받으면 앱에서 볼 수 없다.
+  function startRelayReceiver() {
+    if (!global.GOPANG_RELAY_RECEIVE || global.top !== global) return;
+    if (!/Android|iPhone|iPad|iPod|Mobile/i.test(global.navigator?.userAgent || '')) return;
+    try { if (global.sessionStorage.getItem('gopang_pc_session_mode') === 'shared') return; } catch (e) { /* 접근 불가 */ }
+    let tries = 0;
+    const wait = () => {  // 지갑은 비동기로 준비된다
+      if (global.gopangWallet?.guid) receiveRelayed();
+      else if (++tries < 60) global.setTimeout(wait, 1000);
+    };
+    wait();
+    global.document.addEventListener('visibilitychange', () => { if (global.document.visibilityState === 'visible') receiveRelayed(); });
+  }
+  startRelayReceiver();
+
   global.GopangPDV = {
     importRecords,
     exportAll,
+    saveRelayed,
+    receiveRelayed,
     list,
     listByCategory,
     summarizeForRelay,

@@ -68,9 +68,10 @@ const attacks = (guid) => [
   ['/orchestration/project-state/query', { guid }],
   ['/pdv/relay/push', { guid, sealed: { x: 1 } }],
   ['/pdv/relay/pull', { guid }],
+  ['/pdv/relay/ack', { guid, ids: [crypto.createHash('sha256').update('"s"').digest('hex')] }],
 ];
 
-test('여덟 요청 모두: 증명이 없거나, 남의 증명이거나, 만료·위조면 거절하고 아무것도 읽거나 바꾸지 않는다', async () => {
+test('아홉 요청 모두: 증명이 없거나, 남의 증명이거나, 만료·위조면 거절하고 아무것도 읽거나 바꾸지 않는다', async () => {
   const cases = [
     ['증명 없음', {}, 401], ['남의 전화 토큰', B, 403], ['남의 지갑 토큰', { gopang_token: walletTok('g-bob') }, 403],
     ['만료', { phone_verify_token: pvt('tid-alice', -1000) }, 401], ['위조', { phone_verify_token: pvt('tid-alice').slice(0, -2) + '00' }, 401],
@@ -164,12 +165,42 @@ test('본인: 프로젝트 상태 저장·갱신·조회(증명은 저장하지 
   assert.deepEqual([q.status, q.data.items.map((i) => i.goal).sort()], [200, ['고친 목표', '원래 목표']]);
 });
 
-test('본인: 공용 PC 에서 넣고 폰에서 한 번 가져간다', async () => {
+test('본인: 가져가도 지워지지 않고, 저장했다고 알린 항목만 지운다', async () => {
   reset();
-  assert.equal((await call('/pdv/relay/push', { guid: 'g-alice', sealed: { c: 'x' }, ...A })).status, 200);
-  const p = await call('/pdv/relay/pull', { guid: 'g-alice', gopang_token: walletTok('g-alice') });
-  assert.deepEqual([p.status, p.data.items], [200, [{ c: 'x' }]]);
-  assert.deepEqual((await call('/pdv/relay/pull', { guid: 'g-alice', ...A })).data.items, []);
+  const tok = { gopang_token: walletTok('g-alice') };
+  const pull = async () => (await call('/pdv/relay/pull', { guid: 'g-alice', ...tok })).data.items;
+  for (const c of ['x', 'y']) assert.equal((await call('/pdv/relay/push', { guid: 'g-alice', sealed: { c }, ...A })).status, 200);
+  const first = await pull();
+  assert.deepEqual(first.map((i) => i.sealed), [{ c: 'x' }, { c: 'y' }]);
+  assert.deepEqual(await pull(), first, '두 번 가져가도 그대로');
+  // 가져간 뒤에 새로 들어온 항목은 지우기에 휩쓸리지 않는다
+  await call('/pdv/relay/push', { guid: 'g-alice', sealed: { c: 'z' }, ...A });
+  const r = await call('/pdv/relay/ack', { guid: 'g-alice', ids: [first[0].id], ...tok });
+  assert.deepEqual([r.status, r.data.removed, r.data.remaining], [200, 1, 2]);
+  assert.deepEqual((await pull()).map((i) => i.sealed.c), ['y', 'z']);
+  const rest = (await pull()).map((i) => i.id);
+  assert.equal((await call('/pdv/relay/ack', { guid: 'g-alice', ids: rest, ...tok })).data.remaining, 0);
+  assert.ok(!kv.has('pdvrelay:g-alice'));
+});
+
+test('지우기 알림: ids 가 없으면 거절하고, 남의 대기열은 건드리지 못한다', async () => {
+  reset();
+  await call('/pdv/relay/push', { guid: 'g-alice', sealed: { c: 'x' }, ...A });
+  const id = (await call('/pdv/relay/pull', { guid: 'g-alice', ...A })).data.items[0].id;
+  assert.equal((await call('/pdv/relay/ack', { guid: 'g-alice', ...A })).status, 400);
+  assert.equal((await call('/pdv/relay/ack', { guid: 'g-bob', ids: [id], ...B })).status, 200);
+  assert.equal(JSON.parse(kv.get('pdvrelay:g-alice')).length, 1);
+});
+
+test('남은 항목의 보관 기한은 늘어나지 않는다', async () => {
+  reset(); const puts = []; const orig = env.QR_SESSIONS_KV.put;
+  kv.set('pdvrelay:g-alice', JSON.stringify([{ sealed: 'a', ts: Date.now() - 500000 }, { sealed: 'b', ts: Date.now() - 400000 }]));
+  env.QR_SESSIONS_KV.put = async (k, v, o) => { puts.push(o); kv.set(k, v); };
+  try {
+    const items = (await call('/pdv/relay/pull', { guid: 'g-alice', ...A })).data.items;
+    await call('/pdv/relay/ack', { guid: 'g-alice', ids: [items[0].id], ...A });
+  } finally { env.QR_SESSIONS_KV.put = orig; }
+  assert.ok(puts[0].expirationTtl >= 60 && puts[0].expirationTtl <= 201, String(puts[0].expirationTtl));
 });
 
 test('화면 코드: 세 호출부가 POST 로 증명을 보낸다', async () => {
