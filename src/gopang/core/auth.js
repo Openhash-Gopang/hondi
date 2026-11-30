@@ -3405,7 +3405,7 @@ async function _recordRegisterPdv({ ipv6, handle, nickname, e164, selectedCountr
         window.gopangWallet.setIdentity({ guid: ipv6, handle: null });
       }
       if (typeof window.gopangWallet.sign === 'function') {
-        userSig = await window.gopangWallet.sign(contentHash);
+        userSig = (await (await import('../../openhash/hashChain.js')).signRecord(contentHash, sessionId)) || userSig;
       }
     }
   } catch (e) {

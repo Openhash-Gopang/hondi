@@ -540,15 +540,8 @@
       const contentHash = bufToHex(buf);
 
       // wallet 서명 (this 컨텍스트 없으므로 window.gopangWallet 사용)
-      let sig = contentHash;  // fallback
-      try {
-        if (window.gopangWallet?._privKey) {
-          const sigBuf = await crypto.subtle.sign('Ed25519', window.gopangWallet._privKey, new TextEncoder().encode(contentHash));
-          sig = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
-        }
-      } catch(e) { /* fallback 유지 */ }
-
-      const result = await anchor(contentHash, [sig], pdvSessionId || txHash);
+      // 기기 열쇠 서명은 anchor()가 붙인다. 지갑이 없으면 해시 참조만 남는다.
+      const result = await anchor(contentHash, [contentHash], pdvSessionId || txHash);
 
       // anchor_chain store에 저장 (OpenHash 통합 레코드)
       const record = {

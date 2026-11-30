@@ -121,26 +121,72 @@ export async function loadChainFromIDB() {
  *   blockHeight: number
  * }>}
  */
+// 기록 서명(navi-oh1): 기기 열쇠로 "무슨 내용(contentHash)의 어느 기록(msgId)"에
+// 서명한다. 형식: ed25519.<공개키>.<서명>
+const RECORD_SIG_RE = /^ed25519\.[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{86}$/
+
+export function recordSigPayload(contentHash, msgId) {
+  return `navi-oh1|${contentHash}|${msgId || ''}`
+}
+
+/** 지갑이 없거나 서명에 실패하면 null — 서명 아닌 값으로 대체하지 않는다. */
+export async function signRecord(contentHash, msgId) {
+  const w = globalThis.window?.gopangWallet
+  if (!w?.signPayload || !w.publicKeyB64u) return null
+  try {
+    const sig = await w.signPayload(recordSigPayload(contentHash, msgId))
+    const out = `ed25519.${w.publicKeyB64u}.${sig}`
+    return RECORD_SIG_RE.test(out) ? out : null
+  } catch (e) {
+    console.warn('[HashChain] 기록 서명 실패:', e.message)
+    return null
+  }
+}
+
+// 기록 서명 형식이 아닌 값(객체·guid 등)은 원문 대신 해시만 남긴다.
+// 객체를 그대로 join()하면 "[object Object]"가 되어 entryHash가 보호하지 못했다.
+async function _normalizeSignature(s) {
+  if (typeof s === 'string' && RECORD_SIG_RE.test(s)) return s
+  const raw = typeof s === 'string' ? s : JSON.stringify(s) ?? String(s)
+  return `ref-sha256.${await sha256(raw)}`
+}
+
+// 동시에 호출되어도 체인이 갈라지거나 prevHash가 어긋나지 않게 차례로 처리한다.
+let _appendQueue = Promise.resolve()
+
 export async function anchor(contentHash, signatures, msgId, lcat, score) {
   if (typeof contentHash !== 'string' || contentHash.length !== 64)
     throw new Error('[HashChain] contentHash는 SHA-256 hex(64자)여야 합니다.')
   if (!Array.isArray(signatures) || signatures.length === 0)
     throw new Error('[HashChain] signatures는 비어있지 않은 배열이어야 합니다.')
 
-  const timestamp   = new Date().toISOString()
-  const blockHeight = _getBlockHeight()
+  const sigs = await Promise.all(signatures.map(_normalizeSignature))
+  const ownKey = globalThis.window?.gopangWallet?.publicKeyB64u
+  if (ownKey && !sigs.some(s => s.startsWith(`ed25519.${ownKey}.`))) {
+    const own = await signRecord(contentHash, msgId)
+    if (own) sigs.unshift(own)
+  }
 
-  const sigConcat  = signatures.join('|')
+  let release
+  const turn = _appendQueue
+  _appendQueue = new Promise(r => { release = r })
+  await turn
+  let entry, layer, entryHash, timestamp, blockHeight
+  try {
+  timestamp   = new Date().toISOString()
+  blockHeight = _getBlockHeight()
+
+  const sigConcat  = sigs.join('|')
   const chainInput = `${_prevHash}|${contentHash}|${sigConcat}|${blockHeight}|${timestamp}`
-  const entryHash  = await sha256(chainInput)
+  entryHash  = await sha256(chainInput)
 
   // 계층 선택 (PLSM v2.0 — lcat/score 전달 시 표1 비대칭 분포, 미전달 시 폴백)
-  const layer = await selectLayer(`${msgId}|${timestamp}`, lcat, score)
+  layer = await selectLayer(`${msgId}|${timestamp}`, lcat, score)
 
-  const entry = {
+  entry = {
     entryHash,
     contentHash,
-    signatures,
+    signatures: sigs,
     msgId,
     prevHash:    _prevHash,
     blockHeight,
@@ -155,6 +201,9 @@ export async function anchor(contentHash, signatures, msgId, lcat, score) {
   _prevHash = entryHash
   _chainStore.set(entryHash, entry)
   _idbPut(entry)   // fire-and-forget — 체인 흐름 차단 안 함
+  } finally {
+    release()
+  }
 
   // 배치 큐에 추가 → Merkle 배치 처리
   _batchQueue.push(entry)

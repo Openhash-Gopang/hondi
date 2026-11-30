@@ -2457,7 +2457,9 @@ function ed25519Verify(msgBytes, sigBytes, pubkeyBytes) {
   let keyRecord = null;
   try {
     const allKeys = $app.dao().findRecordsByFilter("gdc_keys", "public_key != ''", "", 1000, 0);
-    keyRecord = allKeys.find(r => r.getString("public_key") === buyer_public_key) || null;
+    // 서명 열쇠는 반드시 돈이 나가는 계정(owner_guid)에 등록된 것이어야 한다.
+    keyRecord = allKeys.find(r => r.getString("public_key") === buyer_public_key
+      && r.getString("guid") === owner_guid) || null;
   } catch(e) { console.log("[TX] 2단계 예외:", e.message); }
   if (!keyRecord) return c.json(403, { ok: false, error: "UNREGISTERED_KEY" });
 
@@ -2534,7 +2536,14 @@ function ed25519Verify(msgBytes, sigBytes, pubkeyBytes) {
     } catch(e) { /* 중복 없음 */ }
   }
 
-  const totalOutput = outputs.reduce((sum, o) => sum + (o.amount || 0), 0);
+  // 금액은 0 이상의 유한한 수만 허용(수수료 0 가능), 합계는 0보다 커야 한다.
+  // 음수 금액은 받는 쪽 잔액을 빼앗거나 보내는 쪽 잔액을 늘릴 수 있다.
+  if (!Array.isArray(outputs) || outputs.length === 0 || !outputs.every(o =>
+        o && typeof o.amount === "number" && isFinite(o.amount) && o.amount >= 0)) {
+    return c.json(400, { ok: false, error: "INVALID_AMOUNT" });
+  }
+  const totalOutput = outputs.reduce((sum, o) => sum + o.amount, 0);
+  if (!(totalOutput > 0)) return c.json(400, { ok: false, error: "INVALID_AMOUNT" });
 
   // 4단계: 잔액 확인 — 2026-07-07 수정. 이전엔 balance_claimed(클라이언트
   // 자체 신고값)만 outputs 합계와 비교했다 — 지갑이 뭘 보내든 그대로

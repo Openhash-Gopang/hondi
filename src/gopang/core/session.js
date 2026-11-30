@@ -96,7 +96,7 @@ async function _saveSessionOnce() {
     let userSig = USER_GUID || 'anon';
     try {
       if (window.gopangWallet?.sign) {
-        userSig = await window.gopangWallet.sign(sessionHash);
+        userSig = (await (await import('../../openhash/hashChain.js')).signRecord(sessionHash, sessionId)) || userSig;
       }
     } catch (e) {
       console.warn('[Session] Ed25519 서명 실패, guid로 대체:', e.message);
