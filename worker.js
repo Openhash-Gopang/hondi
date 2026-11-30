@@ -1677,6 +1677,9 @@ async function handleDeviceLinkPoll(request, env, corsHeaders) {
 // 암호화해 바로 push하면 끝이다. 서버는 암호화된 덩어리만 중계하고
 // 내용을 볼 수 없다(device-link와 동일 원칙).
 //
+// 삭제 시점(2026-11-30): pull 은 대기열을 지우지 않는다. 폰이 저장한 항목의 id 를 /pdv/relay/ack 로 알리면 그때 지운다.
+// (예전에는 pull 하면서 지웠고, 받은 쪽에 저장하는 곳이 없어 원문이 사라졌다.)
+//
 // B안(주피터 지시) — 폰이 오프라인이면 유실을 감수한다: 큐를 무기한
 // 쌓아두지 않고 짧은 TTL(10분)만 준다. "PDV 원문은 서버에 오래 남지
 // 않는다"는 원칙과, 무한정 쌓이는 걸 막는 것 둘 다를 위해서다.
@@ -1808,26 +1811,49 @@ async function handleTaskSync(request, env, corsHeaders, op) {
   return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
 }
 
-// POST /pdv/relay/pull { guid, phone_verify_token | gopang_token }
-// 폰이 호출 — 대기 중인 항목을 전부 가져가고 큐를 비운다(1회 소비).
-async function handlePdvRelayPull(request, env, corsHeaders) {
-  const body = await request.json().catch(() => null);
-  if (!body) return _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders);
-  const guid = body.guid;
-  if (!guid) return _err(400, 'MISSING_FIELD', 'guid 필수', corsHeaders);
-  const denied = await _requireOwner(env, body, guid, corsHeaders);
-  if (denied) return denied;
-  if (!env.QR_SESSIONS_KV) return _err(500, 'KV_NOT_BOUND', '세션 저장소가 설정되지 않았습니다', corsHeaders);
-
-  const key = `pdvrelay:${guid}`;
+// POST /pdv/relay/pull { guid, phone_verify_token | gopang_token }        → { items: [{ id, sealed }] }  (지우지 않는다)
+// POST /pdv/relay/ack  { guid, ids, phone_verify_token | gopang_token }  → 폰이 저장한 항목만 지운다
+const _relayItemId = (q) => _sha256Hex(JSON.stringify(q.sealed));
+async function _relayQueue(env, key) {
   const raw = await env.QR_SESSIONS_KV.get(key);
-  if (!raw) return new Response(JSON.stringify({ ok: true, items: [] }), { status: 200, headers: corsHeaders });
+  if (!raw) return [];
+  try { const q = JSON.parse(raw); return Array.isArray(q) ? q : []; } catch (e) { return []; }
+}
+async function _relayOwnerRequest(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return { fail: _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders) };
+  if (!body.guid) return { fail: _err(400, 'MISSING_FIELD', 'guid 필수', corsHeaders) };
+  const denied = await _requireOwner(env, body, body.guid, corsHeaders);
+  if (denied) return { fail: denied };
+  if (!env.QR_SESSIONS_KV) return { fail: _err(500, 'KV_NOT_BOUND', '세션 저장소가 설정되지 않았습니다', corsHeaders) };
+  return { body, key: `pdvrelay:${body.guid}` };
+}
 
-  await env.QR_SESSIONS_KV.delete(key); // 1회 소비 — 재사용 방지
-  let queue = [];
-  try { queue = JSON.parse(raw); if (!Array.isArray(queue)) queue = []; } catch (e) { queue = []; }
+async function handlePdvRelayPull(request, env, corsHeaders) {
+  const req = await _relayOwnerRequest(request, env, corsHeaders);
+  if (req.fail) return req.fail;
+  const queue = await _relayQueue(env, req.key);
+  const items = await Promise.all(queue.map(async (q) => ({ id: await _relayItemId(q), sealed: q.sealed })));
+  return new Response(JSON.stringify({ ok: true, items }), { status: 200, headers: corsHeaders });
+}
 
-  return new Response(JSON.stringify({ ok: true, items: queue.map(q => q.sealed) }),
+async function handlePdvRelayAck(request, env, corsHeaders) {
+  const req = await _relayOwnerRequest(request, env, corsHeaders);
+  if (req.fail) return req.fail;
+  const ids = Array.isArray(req.body.ids) ? new Set(req.body.ids.slice(0, PDV_RELAY_MAX_ITEMS).map(String)) : null;
+  if (!ids || !ids.size) return _err(400, 'MISSING_FIELD', 'ids 필수', corsHeaders);
+
+  const queue = await _relayQueue(env, req.key);
+  const keep = [];
+  for (const q of queue) if (!ids.has(await _relayItemId(q))) keep.push(q);
+  if (!keep.length) await env.QR_SESSIONS_KV.delete(req.key);
+  else if (keep.length !== queue.length) {
+    // 남은 항목의 보관 기한은 늘리지 않는다(KV 의 최소 TTL 은 60초)
+    const newest = Math.max(...keep.map((q) => q.ts || 0));
+    const left = Math.ceil((newest + PDV_RELAY_TTL_SECONDS * 1000 - Date.now()) / 1000);
+    await env.QR_SESSIONS_KV.put(req.key, JSON.stringify(keep), { expirationTtl: Math.min(PDV_RELAY_TTL_SECONDS, Math.max(60, left)) });
+  }
+  return new Response(JSON.stringify({ ok: true, removed: queue.length - keep.length, remaining: keep.length }),
     { status: 200, headers: corsHeaders });
 }
 
@@ -15082,6 +15108,7 @@ export default {
     if (pathname === '/auth/lost-phone/recover'   && request.method === 'POST') return handleLostPhoneRecover(request, env, corsHeaders);
     if (pathname === '/pdv/relay/push'            && request.method === 'POST') return handlePdvRelayPush(request, env, corsHeaders);
     if (pathname === '/pdv/relay/pull'            && request.method === 'POST') return handlePdvRelayPull(request, env, corsHeaders);
+    if (pathname === '/pdv/relay/ack'            && request.method === 'POST') return handlePdvRelayAck(request, env, corsHeaders);
     // PDV 클라우드 백업(방식 C, 기본 저장소 L1 PocketBase) — 암호문만 보관 (2026-11-08)
     if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)

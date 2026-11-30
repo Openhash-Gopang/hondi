@@ -119,7 +119,7 @@ u.searchParams.delete('fcm');history.replaceState(history.state,'',u.pathname+u.
 <link rel="modulepreload" href="/src/gopang/p2p/signal-auth.js">
 <link rel="modulepreload" href="/src/gopang/ui/p2p-chat.js">
 <link rel="modulepreload" href="/src/gopang/p2p/webrtc.js">
-<script src="/gopang-wallet.js?v=20261126a"></script>
+<script src="/gopang-wallet.js?v=20261130r"></script>
 <script>
 async function gopangLogout(skipConfirm) {
   if (!skipConfirm && !await (window.mpConfirm||confirm)('로그아웃 하시겠습니까?\n(아이디·설정이 초기화됩니다)')) return;
@@ -260,7 +260,8 @@ function _updateLogoutBtn() {
 <!-- pdv-store.js는 GWP_REGISTRY(위 스크립트) 로드 이후여야 classify()가 서비스 분류를
      제대로 찾는다. record.js의 _recordPDV()가 발행하는 'gopang:pdv-recorded' 이벤트를
      이 인스턴스가 직접 받아 IndexedDB(gopang_pdv_store)에 기록한다. -->
-<script src="/pdv-store.js?v=20261015"></script>
+<script>window.GOPANG_RELAY_RECEIVE = true;</script>
+<script src="/pdv-store.js?v=20261130r"></script>
 <style>
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}

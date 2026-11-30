@@ -3,7 +3,7 @@
 <head>
 <link rel="icon" href="data:,">
 <script src="/assets/material-dialog.js"></script>
-<script src="/pdv-store.js"></script>
+<script src="/pdv-store.js?v=20261130r"></script>
 <script src="/gopang-wallet.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -771,6 +771,16 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
     return k(d)===k(n)?'오늘 '+hm:k(d)===k(y)?'어제 '+hm:P2(d.getMonth()+1)+'.'+P2(d.getDate())+' '+hm}
   function full(iso){var d=new Date(iso);return isNaN(d)?'확인불가':d.getFullYear()+'-'+P2(d.getMonth()+1)+'-'+P2(d.getDate())+' '+P2(d.getHours())+':'+P2(d.getMinutes())+' KST'}
   function high(r){var t=(parent&&parent.GopangAuth&&parent.GopangAuth.tier)||'L0';return r.risk_level==='high'&&!(t==='L2'||t==='L3')}
+  // 원문이 있는 기록(공용 PC 에서 받은 것)은 대화 내용을 그대로 보여 준다
+  function original(r){
+    if(!r.original) return '';
+    var d=null; try{d=JSON.parse(r.original)}catch(e){}
+    var ms=d&&Array.isArray(d.messages)?d.messages.filter(function(m){return m&&m.role!=='system'}):null;
+    var who={user:'나',me:'나',assistant:'나비',peer:(d&&(d.peerNickname||d.peerHandle))||'상대'};
+    var text=function(c){ if(typeof c==='string') return c; if(Array.isArray(c)) return c.map(function(p){return p&&typeof p.text==='string'?p.text:'(첨부)'}).join(' '); return JSON.stringify(c==null?'':c); };
+    var body=ms?ms.map(function(m){return '<p class="full"><b>'+esc(who[m.role]||m.role||'')+'</b> '+esc(text(m.content))+'</p>'}).join(''):'<p class="full">'+esc(r.original)+'</p>';
+    return '<div><h3>원문</h3><div style="max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word">'+body+'</div></div>';
+  }
   window.renderList=function(){
     $('rec-count').textContent=R.length.toLocaleString('ko-KR')+'건';
     if(!R.length){list.innerHTML='<div class="dy-empty">아직 기록이 없습니다. 나비와 나눈 대화와 서비스 이용 내역이 자동으로 쌓입니다.</div>';return;}
@@ -783,7 +793,7 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
         '<span class="stc">'+CHEV+'</span></button>';
       var rows=[['누가',w.who||'나'],['언제',w.when||full(ts)],['어디서',w.where||svc],['무엇을',w.what||r.summary||'확인불가'],['어떻게',w.how||'확인불가'],['왜',w.why||'확인불가']];
       var body=lk?'<div><h3>열람 제한</h3><p class="full">위험도가 높은 기록입니다. 인증 등급이 올라간 뒤(L2 이상) 열람할 수 있습니다.</p></div>':
-        '<div><h3>6하원칙</h3><dl class="w6">'+rows.map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd></div>'}).join('')+'</dl></div>'+
+        '<div><h3>6하원칙</h3><dl class="w6">'+rows.map(function(x){return '<div><dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd></div>'}).join('')+'</dl></div>'+original(r)+
         '<div><h3>기록 정보</h3><div class="proof"><div><span>기록 시각</span><span>'+esc(full(ts))+'</span></div><div><span>원본 위치</span><span>이 기기</span></div></div></div>';
       return row+'<div class="rp" id="rp-r'+i+'" role="region" aria-label="'+esc(what)+' — 6하원칙과 기록 정보"><div class="rp-in"><div class="rp-body">'+body+'</div></div></div>';
     }).join('');

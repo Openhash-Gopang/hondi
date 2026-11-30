@@ -2002,32 +2002,37 @@
     return pushData;
   };
 
-  // 폰 쪽 — 대기 중인 릴레이 항목을 가져와 이 지갑의 개인키로 복호화한다.
-  // wallet은 이 폰의 진짜 GopangWallet 인스턴스(X25519 키 등록 완료 —
-  // ensureX25519Key() 먼저 호출된 상태)여야 한다. 복호화는 지갑이 이미
-  // 갖고 있는 wallet.openSealed()를 그대로 쓴다(X25519 개인키는 Ed25519
-  // 서명키와 별개 필드라 재구현하지 않고 기존 메서드를 재사용).
-  GopangWallet.pullRelayedContent = async function(wallet, guid) {
-    if (!wallet || typeof wallet.openSealed !== 'function') {
-      throw new Error('pullRelayedContent: 유효한 지갑 인스턴스가 필요합니다.');
+  // 폰 쪽 — 대기 중인 릴레이 항목을 이 지갑의 개인키로 열어, save 가 저장에 성공한 항목만 서버에서 지운다.
+  // 저장에 실패하거나 열지 못한 항목은 서버 대기열에 남는다(TTL 안에 다시 받을 수 있다).
+  // save(text, id) 는 저장이 끝난 뒤에 resolve 해야 한다. 반환값: 저장한 건수.
+  // wallet은 이 폰의 진짜 GopangWallet 인스턴스(X25519 키 등록 완료)여야 한다.
+  GopangWallet.receiveRelayedContent = async function(wallet, guid, save) {
+    if (!wallet || typeof wallet.openSealed !== 'function' || typeof save !== 'function') {
+      throw new Error('receiveRelayedContent: 지갑 인스턴스와 저장 함수가 필요합니다.');
     }
     const proof = await relayProof(guid, wallet);
-    if (!proof.phone_verify_token && !proof.gopang_token) return [];   // 증명이 없으면 서버가 받지 않는다
-    const res = await fetch(`${WORKER_URL}/pdv/relay/pull`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guid, ...proof }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!data.ok) throw new Error(data.detail || data.error || '조회에 실패했습니다.');
-    const items = [];
-    for (const sealed of (data.items || [])) {
+    if (!proof.phone_verify_token && !proof.gopang_token) return 0;   // 증명이 없으면 서버가 받지 않는다
+    const post = async (path, body) => {
+      const res = await fetch(`${WORKER_URL}${path}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guid, ...proof, ...body }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!data.ok) throw new Error(data.detail || data.error || '릴레이 요청에 실패했습니다.');
+      return data;
+    };
+    const data = await post('/pdv/relay/pull', {});
+    const saved = [];
+    for (const item of (data.items || [])) {
       try {
-        items.push(await wallet.openSealed(sealed));
+        await save(await wallet.openSealed(item.sealed), item.id);
+        saved.push(item.id);
       } catch (e) {
-        console.warn('[GopangWallet] 릴레이 항목 복호화 실패(건너뜀):', e.message);
+        console.warn('[GopangWallet] 릴레이 항목을 저장하지 못함(서버에 남김):', e.message);
       }
     }
-    return items;
+    if (saved.length) await post('/pdv/relay/ack', { ids: saved });
+    return saved.length;
   };
 
   /* ────────────────────────────────────────────────
@@ -2186,25 +2191,7 @@
         } catch(e) {
           console.warn('[GopangWallet] 서버 동기화 실패 (무시):', e.message);
         }
-
-        // 5단계(2026-07-23) — 공용 PC 세션에서 이 계정 앞으로 릴레이된
-        // 원문이 있으면 가져와 복호화한다. 화면에 어떻게 보여줄지는 이
-        // 파일(모듈 아님, ui/bubble.js 등을 import 못 함)의 책임이 아니라
-        // 이벤트를 구독하는 쪽(추후 UI 작업)에 맡긴다 — 여기서는 인프라만
-        // 완성해둔다. 실패해도(오프라인 등) 앱 시작을 막지 않는다.
-        if (typeof wallet.openSealed === 'function' && GopangWallet.pullRelayedContent) {
-          try {
-            const items = await GopangWallet.pullRelayedContent(wallet, stored.ipv6);
-            if (items.length) {
-              console.info(`[GopangWallet] 공용 PC 릴레이 항목 ${items.length}건 수신`);
-              try {
-                global.dispatchEvent?.(new CustomEvent('gopang:relayed-content-received', { detail: { items } }));
-              } catch (e) { /* CustomEvent 미지원 환경 — 조용히 무시 */ }
-            }
-          } catch (e) {
-            console.warn('[GopangWallet] 릴레이 조회 실패 (무시):', e.message);
-          }
-        }
+        // 공용 PC 에서 릴레이된 원문은 저장소가 있는 pdv-store.js 가 받는다(2026-11-30).
       }
 
       global.gopangWallet = wallet;
