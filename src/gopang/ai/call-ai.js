@@ -4701,6 +4701,7 @@ async function _delegateToFlash(task, context) {
       // 소모하지 않고 즉시 이용자에게 정직한 안내로 종료한다.
       let msg = '무료 한도를 모두 사용했고 GDC 잔액도 부족합니다. GDC를 충전한 뒤 다시 이용해 주세요.';
       try { const errData = await res.json(); if (errData?.message) msg = errData.message; } catch {}
+      if (globalThis.NaviStore?.inApp) msg = globalThis.NaviStore.QUOTA_TEXT;
       return { ok: false, escalate: false, insufficientBalance: true, text: msg };
     }
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -5535,7 +5536,7 @@ export async function runStageZero(userText, imageFile = null, _preTab = null) {
   // 전에 이미 찍어뒀으므로 여기서 다시 찍지 않는다(중복 방지). 이미지
   // 첨부가 함께 온 경우(예: 영수증 사진 + "사용량 보여줘")는 이미지 분석이
   // 본 의도일 가능성이 높으므로 이 단락은 건너뛰고 기존 흐름을 탄다.
-  if (!imageFile && _matchUsageDashboardIntent(userText)) {
+  if (!imageFile && !globalThis.NaviStore?.inApp && _matchUsageDashboardIntent(userText)) {
     history.push({ role: 'user', content: userText });
     const _msg =
       '📊 GDC 사용량·충전 내역을 한눈에 볼 수 있는 대시보드입니다.<br>' +
@@ -6317,7 +6318,9 @@ async function _callAIInner(userText, imageFile = null, _preTab = null, modelTie
     const _isBalanceMsg = err.message.includes('GDC_INSUFFICIENT_BALANCE');
     const _isQuotaMsg = !_isBalanceMsg && (err.message.includes('402') || err.message.includes('Insufficient Balance') ||
       err.message.includes('FREE_QUOTA_EXCEEDED'));
-    if (_isBalanceMsg) {
+    if (globalThis.NaviStore?.inApp && (_isBalanceMsg || _isQuotaMsg)) {
+      userMsg = globalThis.NaviStore.QUOTA_TEXT;
+    } else if (_isBalanceMsg) {
       userMsg =
         '💳 무료로 제공되는 1,000원어치 AI 사용량을 모두 사용했고, GDC 잔액도 부족해요.<br>' +
         'GDC를 충전한 뒤 다시 이용해 주세요.<br>' +

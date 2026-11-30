@@ -35350,6 +35350,9 @@ function _b64uEncode(str) {
 }
 
 // ── Push 알림 전송 헬퍼 (guid 기준) ─────────────────────
+// 2026-12-01 — 안드로이드 앱(FCM 기기)에는 결제·충전 관련 알림을 보내지 않는다. 웹 푸시 기기는 그대로 받는다.
+const _STORE_HIDDEN_PUSH_TAGS = new Set(['gdc-low-balance', 'gdc-charge-confirmed', 'referral-reward']);
+
 async function _sendPushToGuid(env, guid, { title, body, tag, url }) {
   // 2026-11-19 — VAPID 키가 없으면 웹 푸시 기기만 못 보낸다. 안드로이드 앱(FCM) 기기는 VAPID 가 필요 없으므로 여기서 전부 막지 않는다.
   const _hasVapid = !!(env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY);
@@ -35367,8 +35370,10 @@ async function _sendPushToGuid(env, guid, { title, body, tag, url }) {
     console.warn('[Push] push_subscription 없음 — 구독 안 된 계정, 발송 건너뜀. guid:', guid);
     return 'no_subscription';
   }
-  const devices = _hasVapid ? _allDevices : _allDevices.filter(d => _isFcmSub(d.subscription));
-  if (!devices.length) return 'config';
+  const _reachable = _hasVapid ? _allDevices : _allDevices.filter(d => _isFcmSub(d.subscription));
+  if (!_reachable.length) return 'config';
+  const devices = _STORE_HIDDEN_PUSH_TAGS.has(tag) ? _reachable.filter(d => !_isFcmSub(d.subscription)) : _reachable;
+  if (!devices.length) return 'no_subscription';
 
   const payload = JSON.stringify({
     title, body, tag,

@@ -24,6 +24,12 @@ export async function _handleGwpSignRequest(msg, sourceWin, sourceOrigin) {
   const sessionId  = msg.session_id || crypto.randomUUID();
   const sellerName = msg.seller_name || tx?.seller_name || '판매자';
 
+  if (globalThis.NaviStore?.inApp) {
+    sourceWin?.postMessage({ type: 'GWP_SIGN_RESPONSE', success: false, error: 'NOT_AVAILABLE_IN_APP', session_id: sessionId }, sourceOrigin);
+    appendBubble('ai', globalThis.NaviStore.STATUS_TEXT, false);
+    return;
+  }
+
   if (!tx || !tx.outputs || !tx.input) {
     console.warn('[GWP_SIGN] tx 객체 불완전:', msg);
     sourceWin?.postMessage({

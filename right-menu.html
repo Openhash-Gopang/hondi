@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<script src="/store-mode.js?v=20261201"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>전문 분야 AI 에이전트 — 나비</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -222,7 +223,7 @@ const CATEGORIES = [
       { id:'klogistics', name:'K-물류',   desc:'배송·물류 조회',           url:'https://logistics.naviweb.kr/webapp.html' },
       { id:'ktraffic',   name:'K-교통',   desc:'대중교통·도로 정보',        url:'https://traffic.naviweb.kr/webapp.html' },
       { id:'kqna',       name:'K-Q&A',    desc:'생활 질문·답변',           url:'https://qna.naviweb.kr/webapp.html' },
-      { id:'kgdc',       name:'GDC 지갑', desc:'나비 디지털 커런시 충전·결제', url:'https://gdc.naviweb.kr/webapp.html' },
+      ...(window.NaviStore?.inApp ? [] : [{ id:'kgdc',       name:'GDC 지갑', desc:'나비 디지털 커런시 충전·결제', url:'https://gdc.naviweb.kr/webapp.html' }]),
       { id:'ksecurity',  name:'K-보안',   desc:'계정·보안 점검',           url:'https://security.naviweb.kr/webapp.html' },
     ]
   },
