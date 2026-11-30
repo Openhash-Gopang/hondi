@@ -50,6 +50,42 @@ async function _sha256Hex(str) {
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// ── /pdv/report 로그인 증명 (2026-11-30) ───────────────────────────────
+// 서버는 기록의 주인(who.ipv6)과 증명의 계정이 같은지 확인한다. 공유 로그인 쿠키와, 지갑이 있는
+// 화면에서는 지갑 서명 토큰을 함께 보낸다. 증명을 만들지 못해도 보고는 그대로 보낸다.
+const _pdvTok = { tok: '', exp: 0, guid: '' };
+async function _pdvProof(proxyBase, guid) {
+  const proof = {};
+  const cookie = (name) => {
+    try { const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; }
+  };
+  const pvt = cookie('hondi_pvt'), exp = Number(cookie('hondi_pvt_exp') || 0);
+  if (pvt && (!exp || Date.now() < exp - 30000)) proof.phone_verify_token = pvt;
+  try {
+    if (_pdvTok.tok && _pdvTok.guid === guid && _pdvTok.exp > Date.now() + 60000) {
+      proof.gopang_token = _pdvTok.tok;
+      return proof;
+    }
+    const w = (typeof window !== 'undefined') ? window.gopangWallet : null;
+    if (!w || w._isSessionProxy || !w.publicKeyB64u || typeof w.signPayload !== 'function' || !guid) return proof;
+    const issue = (async () => {
+      const ts = Date.now();
+      const signature = await w.signPayload(`auth-issue:${guid}:${w.publicKeyB64u}:p2p-signal:${ts}`);
+      const r = await fetch(`${proxyBase}/auth/issue`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guid, pubkey: w.publicKeyB64u, signature, ts, level: 'L0', svc: 'p2p-signal' }),
+      });
+      const d = await r.json();
+      if (!d || !d.token) return '';
+      _pdvTok.tok = d.token; _pdvTok.guid = guid; _pdvTok.exp = Date.now() + 55 * 60 * 1000;
+      return d.token;
+    })().catch(() => '');
+    const wt = await Promise.race([issue, new Promise((res) => setTimeout(() => res(''), 2500))]);
+    if (wt) proof.gopang_token = wt;
+  } catch { /* 증명 없이 보낸다 */ }
+  return proof;
+}
+
 // ── keepalive-safe fetch (2026-07-26 신설) ──────────────────────────────
 // 배경: reportGwpSessionEnd()/recordOwnerPDV()는 beforeunload/pagehide/
 // visibilitychange 등 "탭이 곧 사라지는" 시점에 호출되는 경우가 실사용에서
@@ -144,6 +180,7 @@ export async function reportGwpSessionEnd({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...(await _pdvProof(proxyBase, resolvedGuid)),
         report: {
           svc: agencyId, type: 'conversation_transcript', session_id: sid,
           who: { ipv6: resolvedGuid, role: 'user' },
@@ -362,6 +399,7 @@ export async function recordUserPdvForExpert({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...(await _pdvProof(proxyBase, guid)),
         report: {
           svc: ownerAgency, type: 'expert_consultation', persona_key: personaKey,
           who: { ipv6: guid, role: 'user' },
