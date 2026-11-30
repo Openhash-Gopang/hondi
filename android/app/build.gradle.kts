@@ -13,12 +13,12 @@ fun fbv(k: String) = (fb.getProperty(k) ?: "").trim()
 
 android {
     namespace = "kr.naviweb.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "kr.naviweb.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("NAVIWEB_VERSION_CODE") ?: "1").toInt()
         versionName = "0.1.0"
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${fbv("FIREBASE_PROJECT_ID")}\"")
