@@ -35,20 +35,10 @@ export function setRecognition(v) { recognition = v; }
 // ── P2P 상태 ─────────────────────────────────────────────
 export const PROXY      = 'https://hondi-proxy.tensor-city.workers.dev';
 
-// ── 탈중앙화 이관 ③: P2P 시그널링 L1 직접 엔드포인트 (2026-06-23) ──────
-// 이전: 단말 → PROXY /signal/* → Worker → L1 webrtc_signals
-// 이후: 단말 → L1_SIGNAL_BASE /signal/* (Worker 경유 없음)
-// Worker는 이미 "L1 우선, Supabase 폴백" 구조로 L1을 직접 호출 중.
-// 단말이 같은 L1 URL을 직접 호출하면 Worker 경유가 불필요.
-// L1 PocketBase webrtc_signals 컬렉션 Rule: 인증 없음 (guid 기반 필터링으로 충분)
-// ★ 2026-07-22 버그 수정 — 아래 이 파일의 L1_* 상수 5개가 전부 구 브랜드
-// 도메인 l1-hanlim.hondi.net을 가리키고 있었다(주피터 확인: 폐기된
-// 레거시 도메인, 더 이상 사용 안 함). 그 도메인의 PocketBase가 hondi.net
-// 오리진을 CORS로 허용 안 해서 realtime/프로필 조회가 전부 차단되고,
-// 반복 재시도가 서버에 503까지 유발했다(register 화면 "네트워크 오류").
-// worker.js·webrtc-realtime.js 등 나머지 전체는 이미 l1-hanlim.hondi.net을
-// 쓰고 있었으므로 여기만 뒤처져 있던 것 — l1-hanlim.hondi.net으로 통일.
+// ── P2P 시그널링: 보내기·받기 모두 서버(/signal/*)를 거친다 (2026-11-30) ──
+// 아래 상수는 지금 코드에서 쓰지 않는다. 캐시에 남은 옛 p2p-chat.js 가 불러오므로 지우면 앱이 멈춘다(다음 정리 때 삭제).
 export const L1_SIGNAL_BASE = 'https://l1-hanlim.hondi.net/api/collections/webrtc_signals/records';
+
 // RTC_CONFIG — 기본값 (STUN 전용)
 // fetchRtcConfig() 호출 시 TURN credential 포함 버전으로 교체됨
 export const RTC_CONFIG_STUN_ONLY = { iceServers: [

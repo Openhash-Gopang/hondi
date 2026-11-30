@@ -15052,6 +15052,7 @@ export default {
     // 2026-10-28: 세 경로 모두 로그인 증명을 요구한다(대화 신호 위조 방지) — 보내는 쪽 guid 는 증명의 계정으로 강제.
     if (pathname === '/signal/send')   return handleSignalSend(request, env, corsHeaders, ctx);
     if (pathname === '/signal/poll')   return handleSignalPoll(request, env, corsHeaders);
+    if (pathname === '/signal/health') return handleSignalHealth(request, env, corsHeaders);
     if (pathname === '/signal/delete') return handleSignalDelete(request, env, corsHeaders);
     if (pathname === '/signal/diag')   return handleSignalDiag(request, env, corsHeaders);   // 2026-11-19 — "진단" 입력: 내 계정의 알림 수신 상태 점검
 
@@ -30203,7 +30204,7 @@ async function handleAiSetupGet(request, env, corsHeaders, guid) {
 // ═══════════════════════════════════════════════════════════
 // 시그널 핸들러 — L1 PocketBase 우선 + Supabase 폴백
 // L1: https://l1-hanlim.hondi.net/api/collections/webrtc_signals/records
-//     API Rules = 빈칸(모두 허용) — 토큰 불필요
+//     서버가 관리자 토큰으로 읽고 쓴다.
 // Supabase: 기존 webrtc_signals 테이블 (L1 실패 시 자동 폴백)
 // ═══════════════════════════════════════════════════════════
 
@@ -30211,7 +30212,7 @@ const L1_SIGNAL_URL = `${L1_DEFAULT}/api/collections/webrtc_signals/records`;
 
 // ── L1 시그널 저장·조회·삭제 헬퍼 ────────────────────────────
 // 2026-10-28: webrtc_signals 쓰기는 서버(관리자 토큰)만 한다 — 단말이 L1 에 직접 쓰면 from_guid 를 아무 값이나 적을 수 있다.
-// (읽기는 단말이 L1 SSE/조회로 직접 하므로 열려 있다. 쓰기 규칙을 닫는 마이그레이션은 이 코드를 배포한 뒤에 따로 적용한다.)
+// 2026-11-30: 읽기도 서버만 한다. 단말은 /signal/poll 로 자기 앞 신호만 받는다.
 async function _l1SignalHeaders(env) {
   const h = { 'Content-Type': 'application/json' };
   try { h['Authorization'] = 'Bearer ' + await _l1AdminToken(env); } catch (e) { /* 관리자 토큰이 없으면 예전 방식(규칙이 열려 있을 때만 동작) */ }
@@ -30231,12 +30232,47 @@ async function _l1SignalPoll(env, guid) {
   // 캐시 완전 무력화: cache:'no-store' + 매번 달라지는 cache-buster 쿼리(Cloudflare 가 같은 URL 의 GET 을 캐싱하는 문제).
   const filter = encodeURIComponent(`to_guid='${String(guid).replace(/[\\']/g, '')}'`);
   const res    = await fetch(
-    `${L1_SIGNAL_URL}?filter=${filter}&sort=-created&perPage=40&_ts=${Date.now()}`,
+    `${L1_SIGNAL_URL}?filter=${filter}&sort=-created&perPage=100&_ts=${Date.now()}`,
     { headers: await _l1SignalHeaders(env), cache: 'no-store' }
   );
   if (!res.ok) throw new Error(`L1 signal poll ${res.status}`);
   const data = await res.json().catch(() => ({ items: [] }));
-  return (data.items || []).filter(r => !r.expires_at || new Date(r.expires_at) > new Date());
+  // 최신 100건을 가져와 오래된 것부터 돌려준다(받는 쪽은 보낸 순서대로 처리한다).
+  return (data.items || []).filter(r => !r.expires_at || new Date(r.expires_at) > new Date()).reverse();
+}
+
+// 조회는 자주 오므로, 확인을 마친 로그인 증명은 이 인스턴스에서 60초 동안 다시 확인하지 않는다(조회 경로에만 쓴다).
+const _signalPollAuthCache = new Map();
+async function _signalPollCaller(env, body) {
+  const proof = body && (body.phone_verify_token || body.gopang_token);
+  if (typeof proof !== 'string' || !proof) return _signalCaller(env, body);
+  const key = (body.phone_verify_token ? 'p:' : 'g:') + proof;
+  const hit = _signalPollAuthCache.get(key);
+  if (hit && hit.until > Date.now() && hit.env === env) return { ok: true, guid: hit.guid };
+  const who = await _signalCaller(env, body);
+  if (who.ok) {
+    if (_signalPollAuthCache.size >= 500) _signalPollAuthCache.delete(_signalPollAuthCache.keys().next().value);
+    _signalPollAuthCache.set(key, { guid: who.guid, until: Date.now() + 60000, env });
+  }
+  return who;
+}
+
+// GET /signal/health — 서버가 관리자 권한으로 신호 저장소를 읽을 수 있는지만 알려 준다(내용은 돌려주지 않는다). 결과는 60초 동안 재사용한다.
+let _signalHealthCache = null;
+async function handleSignalHealth(request, env, corsHeaders) {
+  if (request.method !== 'GET') return _err(405, 'METHOD_NOT_ALLOWED', '', corsHeaders);
+  let c = _signalHealthCache;
+  if (!c || c.until < Date.now() || c.env !== env) {
+    let adminToken = false, storeRead = false;
+    try {
+      const token = await _l1AdminToken(env);
+      adminToken = true;
+      const r = await fetch(`${L1_SIGNAL_URL}?perPage=1&fields=id&_ts=${Date.now()}`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+      storeRead = r.ok;
+    } catch (e) { console.warn('[Signal] 상태 확인 실패:', e && e.message); }
+    c = _signalHealthCache = { env, adminToken, storeRead, until: Date.now() + 60000 };
+  }
+  return new Response(JSON.stringify({ ok: c.adminToken && c.storeRead, admin_token: c.adminToken, store_read: c.storeRead, receive: 'server' }), { status: 200, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } });
 }
 
 async function _l1SignalGet(env, id) {
@@ -30477,7 +30513,7 @@ async function handleSignalDiag(request, env, corsHeaders) {
 async function handleSignalPoll(request, env, corsHeaders) {
   if (request.method !== 'POST') return _err(405, 'METHOD_NOT_ALLOWED', 'POST + 로그인 증명 필요', corsHeaders);
   const body = await request.json().catch(() => null);
-  const who = await _signalCaller(env, body);
+  const who = await _signalPollCaller(env, body);
   if (!who.ok) return _err(who.status, who.code, who.message, corsHeaders);
   try {
     const signals = await _l1SignalPoll(env, who.guid);

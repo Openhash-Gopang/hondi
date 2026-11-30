@@ -6,7 +6,7 @@
  */
 import { notifyInvite } from './friend-find-client.js';
 import {
-  PROXY, L1_SIGNAL_BASE, L1_PDV_URL, L1_ANCHOR_URL, L1_URL, L1_P2P_INVITES_URL, RTC_CONFIG, fetchRtcConfig, _USER,
+  PROXY, L1_PDV_URL, L1_ANCHOR_URL, L1_URL, L1_P2P_INVITES_URL, RTC_CONFIG, fetchRtcConfig, _USER,
   setUser, setRtcConn, setRtcChannel, setSignalPoll, setPeerState,
   _rtcConn, _rtcChannel, _signalPoll,
 } from '../core/state.js';
@@ -42,10 +42,8 @@ import { _clearPeer } from '../p2p/webrtc.js';
 import { setPeerLabel } from './sp-label.js';
 import { signalPost } from '../p2p/signal-auth.js';
 
-// ── 탈중앙화 이관 ③: 시그널링 전송/수신/삭제를 L1 직접으로 ──────────────
-// Worker가 이미 L1 webrtc_signals 컬렉션을 직접 쓰는 구조이므로,
-// 단말도 같은 경로로 직접 접근. Worker 경유 불필요.
-const _L1_SIGNAL = L1_SIGNAL_BASE;
+// ── 시그널링 전송·수신·삭제 ──────────────────────────────
+// 2026-11-30: 보내기뿐 아니라 받기도 서버(/signal/*)를 거친다. 서버가 로그인 증명을 확인해 그 계정 앞의 신호만 돌려준다.
 
 // 2026-10-28: 신호 쓰기는 서버(/signal/send)를 거친다 — 서버가 로그인 증명을 확인해 from_guid 를 그 계정으로 강제하므로
 // 남의 guid 로 offer/answer/ice 를 위조할 수 없다. (읽기·구독은 예전처럼 L1 직접)
@@ -55,88 +53,21 @@ async function _signalSendDirect(from_guid, to_guid, type, payload) {
   return r.data || {};
 }
 
-async function _signalPollDirect(guid) {
-  const now    = new Date().toISOString();
-  const filter = encodeURIComponent(`to_guid='${guid}' && expires_at>'${now}'`);
-  const res    = await fetch(`${_L1_SIGNAL}?filter=${filter}&sort=created&perPage=50`);
-  if (!res.ok) throw new Error(`L1 signal poll ${res.status}`);
-  const data = await res.json();
-  return (data.items || []).map(r => ({
-    from_guid: r.from_guid,
-    to_guid:   r.to_guid,
-    type:      r.type,
-    payload:   r.payload,
-    id:        r.id,
-  }));
+// 대기 감시(3초)와 통화 중 조회(1.5초)가 겹치면 요청 하나를 함께 쓴다.
+let _inboxPending = null;
+function _signalFetchMine(guid) {
+  if (_inboxPending) return _inboxPending;
+  _inboxPending = (async () => {
+    const r = await signalPost('/signal/poll', guid, {});
+    if (!r.ok || !r.data || !r.data.ok) { const e = new Error(`signal poll ${r.status}${r.code ? ' ' + r.code : ''}`); e.status = r.status; throw e; }
+    return (r.data.signals || []).map(s => ({ from_guid: s.from_guid, to_guid: s.to_guid, type: s.type, payload: s.payload, id: s.id }));
+  })().finally(() => { _inboxPending = null; });
+  return _inboxPending;
 }
 
 async function _signalDeleteDirect(id) {
   if (!id) return;
   await signalPost('/signal/delete', _USER?.ipv6, { id }).catch(() => {});
-}
-
-// ── L1 PocketBase 자체 Realtime(SSE) 구독 — Supabase WS 대체 ──────────
-// 2026-06-28: ERR_INCOMPLETE_CHUNKED_ENCODING 때문에 Supabase Realtime
-// WebSocket으로 임시 우회했던 기록이 있었으나, 실제로 서버(nginx
-// proxy_buffering off + PocketBase 자체)에서 curl로 직접 확인한 결과
-// SSE가 정상 동작했다(PB_CONNECT까지 정상 수신). 즉 막혔던 원인은 이미
-// 해결돼 있었고 클라이언트만 옛 방식(Supabase)에 남아있던 상태였다.
-// 이걸로 교체하면 "쓰기는 L1, 구독은 제3자"인 반쪽 이관 상태가 끝나고,
-// 오픈해시 탈중앙화 방향(Supabase 점진적 축소)과도 맞는다.
-//
-// PocketBase Realtime 프로토콜: SSE로 접속하면 먼저 PB_CONNECT 이벤트로
-// clientId를 받고, 그 clientId로 POST /api/realtime { clientId, subscriptions }
-// 해야 실제 구독이 시작된다. 이후 구독한 컬렉션명과 같은 이름의 이벤트로
-// { action: 'create'|'update'|'delete', record } 가 들어온다.
-// ※ PocketBase 구독은 Supabase의 postgres_changes filter처럼 서버에서
-//   to_guid로 걸러주지 않는다 — 컬렉션 전체 변경을 받고 클라이언트에서
-//   to_guid로 걸러야 한다(REST 폴링도 원래 그렇게 하고 있었으니 동일 신뢰모델).
-// ★ 2026-07-22 버그 수정 — 구 브랜드 도메인 l1-hanlim.gopang.net(폐기됨,
-// 주피터 확인)에서 hondi.net으로 통일. state.js와 동일한 이슈 참고.
-const _L1_BASE = 'https://l1-hanlim.hondi.net';
-
-function _watchL1Realtime(myGuid, onRow) {
-  let es = null, retryTimer = null, closed = false;
-
-  function _connect() {
-    es = new EventSource(`${_L1_BASE}/api/realtime`);
-
-    es.addEventListener('PB_CONNECT', async (e) => {
-      try {
-        const { clientId } = JSON.parse(e.data);
-        await fetch(`${_L1_BASE}/api/realtime`, {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body:    JSON.stringify({ clientId, subscriptions: ['webrtc_signals'] }),
-        });
-        console.info('[P2P L1Realtime] 구독 완료 (대기 중)');
-      } catch (e) {
-        console.warn('[P2P L1Realtime] 구독 요청 실패:', e.message);
-      }
-    });
-
-    es.addEventListener('webrtc_signals', (e) => {
-      let msg; try { msg = JSON.parse(e.data); } catch { return; }
-      const row = msg?.record;
-      if (!row || row.to_guid !== myGuid) return;
-      onRow(row);
-    });
-
-    es.onerror = () => {
-      if (closed) return;
-      es.close();
-      // 짧은 대기 후 재연결 — 폴백 폴링이 그동안 메워준다
-      retryTimer = setTimeout(_connect, 3000);
-    };
-  }
-
-  _connect();
-
-  return function _stopL1Realtime() {
-    closed = true;
-    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-    if (es) { es.close(); es = null; }
-  };
 }
 
 let _peerInfo     = null;  // { guid, handle, nickname }
@@ -317,7 +248,7 @@ export async function startP2PCall(targetUser) {
   // _activatePeerInMainChat()이 메인 대화창으로 전환한다.
   _notify(`📞 ${targetUser.nickname || targetUser.handle}님께 연결 요청을 보냈습니다. 최대 2분까지 기다립니다...`);
 
-  // answer/ICE 수신 — L1 PocketBase Realtime (폴링 폴백 포함)
+  // answer/ICE 수신 — 서버 조회
   _watchAnswerRealtime(conn, targetUser, callId);
 }
 
@@ -329,15 +260,8 @@ function _watchAnswerRealtime(conn, targetUser, callId) {
   const peerGuid = targetUser.guid;
   const myGuid = _USER.ipv6;
 
-  let done = false, stopRealtime = null;
-  // realtime과 폴백 폴링이 거의 동시에 같은 신호를 집어올 수 있어서(특히
-  // realtime이 막 켜진 순간), wsOk 같은 거친 on/off 플래그로는 둘 다 같은
-  // answer/ICE를 따로 처리하는 경쟁이 생긴다(같은 answer를 두 번
-  // setRemoteDescription하려다 두 번째가 "wrong state: stable"로 실패,
-  // 같은 ICE가 순서 뒤바뀌어 처리되는 등 — 2026-06-28 실제로 관찰됨).
-  // Supabase 시절엔 wsOk가 사실상 영원히 false였어서 이 경쟁이 드러난 적이
-  // 없었을 뿐, 원래부터 있던 설계 결함이었다. 신호 id 단위로 한 번만
-  // 처리되게 하여 어느 경로가 먼저 잡든 안전하게 만든다.
+  let done = false;
+  // 조회가 겹치면 같은 신호를 두 번 받을 수 있어(같은 answer 를 두 번 적용하면 실패) 신호 id 단위로 한 번만 처리한다.
   const _seenSignalIds = new Set();
 
   // 더 새로운 통화 시도가 시작되면 이 watcher는 즉시 폐기
@@ -348,7 +272,6 @@ function _watchAnswerRealtime(conn, targetUser, callId) {
     done = true;
     if (noAnswerTimer) { clearTimeout(noAnswerTimer); noAnswerTimer = null; }
     if (smsTimer) { clearTimeout(smsTimer); smsTimer = null; }
-    if (stopRealtime) { stopRealtime(); stopRealtime = null; }
     _stopPoll();
   }
 
@@ -369,7 +292,7 @@ function _watchAnswerRealtime(conn, targetUser, callId) {
   async function _handleSignalRow(row) {
     if (done) return;
     if (_stale()) { console.info('[P2P] 오래된 통화 시도 — watcher 종료'); _close(); return; }
-    if (_seenSignalIds.has(row.id)) return;  // 이미 처리한 신호 — realtime/폴링 중복 방지
+    if (_seenSignalIds.has(row.id)) return;  // 이미 처리한 신호 — 겹친 조회 중복 방지
     _seenSignalIds.add(row.id);
 
     const _rowPayload = typeof row.payload === 'string'
@@ -421,13 +344,8 @@ function _watchAnswerRealtime(conn, targetUser, callId) {
     _signalDeleteDirect(row.id);
   }
 
-  // L1 PocketBase Realtime(SSE)으로 answer/ICE 수신
-  stopRealtime = _watchL1Realtime(myGuid, _handleSignalRow);
-
-  // 폴백: realtime이 못 잡은 신호를 1.5초 폴링으로 보완(같은 핸들러 재사용 —
-  // _seenSignalIds가 있어서 realtime이 이미 처리한 신호는 자동으로 건너뜀).
-  // autoDelete:false — _handleSignalRow가 이미 자기 책임으로 지우므로,
-  // _startPoll이 또 지우려다 404(이미 없음)가 나는 걸 막는다.
+  // answer/ICE 는 1.5초마다 받는다.
+  // autoDelete:false — _handleSignalRow 가 처리한 신호를 직접 지운다. 이미 처리한 신호는 _seenSignalIds 로 건너뛴다.
   _startPoll(myGuid, _handleSignalRow, { autoDelete: false });
 }
 
@@ -903,7 +821,7 @@ function _startPoll(myGuid, handler, { autoDelete = true } = {}) {
   _stopPoll();
   _pollInterval = setInterval(async () => {
     try {
-      const signals = await _signalPollDirect(myGuid);
+      const signals = await _signalFetchMine(myGuid);
       for (const sig of signals) {
         await handler(sig);
         // 처리 후 삭제 — L1 직접 DELETE. autoDelete=false면 handler가
@@ -1330,8 +1248,7 @@ function _handleIncomingCancel(callId) {
 }
 
 // ── 앱 시작 시 incoming offer 감시 ──────────────────────
-// 2026-06-28: L1 PocketBase Realtime(SSE)으로 복귀 — 아래 _watchL1Realtime
-// 정의부 주석 참고(ERR_INCOMPLETE_CHUNKED_ENCODING은 nginx 설정으로 이미 해결됨).
+// 2026-11-30: 신호는 서버(/signal/poll)에서 받는다.
 // 2026-11-19(주피터 지시) — 대화 요청은 오직 설치된 PWA 만 받아 연결한다. PWA 가 설치된 기기에서 브라우저 탭에도 나비웹이 열려 있으면 그 탭은 요청을 무시한다.
 //  · 같은 기기의 탭과 PWA 가 같은 요청을 함께 처리하면 수락 팝업이 보이지 않는 탭에 떠 있거나 서로 다른 연결을 만들어 연결이 꼬인다.
 //  · PWA 설치 여부는 PWA 창이 열릴 때마다 남기는 navi_pwa_last_standalone(gopang-pwa.js)으로 안다 — 브라우저와 PWA 는 같은 저장소를 쓴다.
@@ -1350,11 +1267,8 @@ const _pwaIgnoredLogged = new Set();
 export function startIncomingWatch(myGuid) {
   if (!myGuid) return;
 
-  // realtime과 폴백 폴링이 같은 offer 레코드를 동시에 집어올 수 있어서
-  // (_watchAnswerRealtime과 동일한 경쟁 — §주석 참고), 레코드 id 단위로
-  // 한 번만 처리되게 한다. handleIncomingOffer 안에 callId 기준 중복 체크가
-  // 이미 있지만, 그건 "같은 통화를 두 번 안 열기" 용도고 이건 "같은 레코드를
-  // 두 번 안 만지기"(중복 DELETE로 404 나던 것 등) 용도라 별개로 둔다.
+  // 조회가 겹치면 같은 offer 레코드를 두 번 받을 수 있어 레코드 id 단위로 한 번만 처리한다.
+  // handleIncomingOffer 의 callId 중복 확인(같은 통화를 두 번 열지 않기)과는 용도가 다르다.
   const _seenSignalIds = new Set();
 
   // startIncomingWatch는 앱 시작 시 1회 호출돼 세션 내내 살아있다 — _seenOfferIds
@@ -1399,32 +1313,41 @@ export function startIncomingWatch(myGuid) {
     }
   }
 
-  // L1 PocketBase 자체 Realtime(SSE)으로 incoming offer 감시.
-  // 이전엔 "PocketBase SSE가 ERR_INCOMPLETE_CHUNKED_ENCODING으로 실패"해서
-  // Supabase Realtime WebSocket으로 교체했었지만, 서버(nginx proxy_buffering
-  // off 적용됨)에서 curl로 직접 재확인한 결과 SSE가 정상 동작한다(2026-06-28).
-  // 막혔던 이유는 이미 해결돼 있었다 — 그래서 L1 자체 realtime으로 되돌린다.
-  _watchL1Realtime(myGuid, (row) => { try { row.__via = '실시간(SSE)'; } catch {} return _handleSignalRow(row); });
-
-  // 폴백: realtime이 못 잡은 offer를 3초 폴링으로 보완(같은 핸들러 재사용 —
-  // _seenSignalIds가 있어서 realtime이 이미 처리한 레코드는 자동으로 건너뜀)
-  // BUG-FIX(2026-07-02): 기존엔 _peerInfo가 세팅돼 있으면(=막 수락해서
-  // 연결 시도 중) 이 폴링 전체를 건너뛰었다 — 그런데 그 상태에서 발신측이
-  // 보내는 취소 신호도 'ice' 타입 시그널이라, 하필 그걸 가장 받아야 할
-  // 때 못 받는 모순이 있었다. 취소 신호는 _peerInfo 여부와 무관하게 항상
-  // 처리하고, 새 offer 수락만 계속 막는다.
-  setInterval(async () => {
+  // 대기 중 감시 — 화면이 보이면 3초, 가려지면 10초마다 받고, 화면이 다시 보이면 바로 받는다.
+  // 로그인 증명이 없거나 거절되면(401·403) 30초로 늦춘다. 호출 신호는 서버에 3분 보관된다.
+  // _peerInfo 가 있어도(연결 시도 중) 발신측 취소 신호는 받아야 하므로 조회를 건너뛰지 않는다.
+  let _inboxTimer = null, _inboxRunning = false, _inboxDenied = false;
+  async function _inboxTick() {
+    if (_inboxRunning) return;
+    _inboxRunning = true;
+    if (_inboxTimer) { clearTimeout(_inboxTimer); _inboxTimer = null; }
     try {
-      const signals = await _signalPollDirect(myGuid);
-      for (const sig of signals) {
-        if (sig.type === 'ice') {
-          const _p = typeof sig.payload === 'string' ? JSON.parse(sig.payload) : (sig.payload || {});
-          if (_p.cancel) { await _handleSignalRow(sig); continue; }
+      if (!_leaveIncomingToPwa()) {   // 브라우저 탭이 PWA 에 맡기는 동안에는 조회하지 않는다
+        const signals = await _signalFetchMine(myGuid);
+        _inboxDenied = false;
+        for (const sig of signals) {
+          if (sig.type === 'ice') {
+            const _p = typeof sig.payload === 'string' ? JSON.parse(sig.payload) : (sig.payload || {});
+            if (_p.cancel) { await _handleSignalRow(sig); continue; }
+          }
+          if (sig.type === 'offer' && !_busyWithPeer(sig.from_guid)) { sig.__via = '서버 조회'; await _handleSignalRow(sig); break; }
         }
-        if (sig.type === 'offer' && !_busyWithPeer(sig.from_guid)) { try { sig.__via = '폴링(3초)'; } catch {} await _handleSignalRow(sig); break; }
       }
-    } catch {}
-  }, 3000);
+    } catch (e) {
+      if (e && (e.status === 401 || e.status === 403)) {
+        if (!_inboxDenied) diag('수신:서버 조회 거절(로그인 확인 필요)', { 오류: String(e.message).slice(0, 80) });
+        _inboxDenied = true;
+      }
+    } finally {
+      _inboxRunning = false;
+      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+      _inboxTimer = setTimeout(_inboxTick, _inboxDenied ? 30000 : hidden ? 10000 : 3000);
+    }
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _inboxTick(); });
+  }
+  _inboxTick();
 }
 // ── 발신 메시지 기록 (2026-07-02 신설) ───────────────────
 // 메인 입력창(#msg-input)으로 보낸 메시지는 이제 send-message.js →
