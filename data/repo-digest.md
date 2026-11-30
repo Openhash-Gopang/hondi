@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 14:03 KST · 기준 커밋 8c2eae36
+- 갱신: 2026-11-30 14:08 KST · 기준 커밋 1beb021f
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1335 from Openhash-Gopang/chore/invite-collection-rules-1352
+- 2026-11-30 대화 초대 컬렉션 규칙 갱신 (서버 전용)
 - 2026-11-30 Merge pull request #1334 from Openhash-Gopang/fix/invite-server-only-1352
 - 2026-11-30 대화 초대 저장·조회를 서버 경유로 통일
 - 2026-11-30 Merge pull request #1333 from Openhash-Gopang/feat/login-billing-plans-20261130-1025
@@ -42,8 +44,6 @@
 - 2026-11-26 Merge pull request #1316 from Openhash-Gopang/fix/system-routes-lock
 - 2026-11-26 fix(security): 관리·색인 경로 7개 인증 필수, /ai/chat 공급자·모델·출력 길이 제한
 - 2026-11-26 Merge pull request #1315 from Openhash-Gopang/feat/procedure-plan
-- 2026-11-26 feat(procedures): 표준 절차가 없으면 웹 검색으로 계획 수립(/procedures/plan), PDV 이력 항목 추가
-- 2026-11-26 Merge pull request #1314 from Openhash-Gopang/fix/orchestration-write-auth
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
