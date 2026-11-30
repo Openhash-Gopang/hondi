@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 21:26 KST · 기준 커밋 4670e518
+- 갱신: 2026-11-30 21:40 KST · 기준 커밋 48b3d37a
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1348 from Openhash-Gopang/fix/schedule-device-first-20261130
+- 2026-11-30 feat(schedule): 일정 원본은 이 기기에만 저장한다
 - 2026-11-30 Merge pull request #1347 from Openhash-Gopang/fix/relay-content-save-20261130
 - 2026-11-30 fix(pdv): 공용 PC 원문은 폰이 저장한 뒤에만 서버에서 지운다
 - 2026-11-30 Merge pull request #1346 from Openhash-Gopang/fix/seller-routes-login-20261130
@@ -42,8 +44,6 @@
 - 2026-11-30 요금: 플랜은 정가(AI 사용 원가의 2배), GDC 는 원가의 2.5배 + 입금 시각 기록·중복 방지
 - 2026-11-30 Merge pull request #1329 from Openhash-Gopang/feat/account-split-20261130-0640
 - 2026-11-30 과제 동기화 v2: 작성 중인 서류·편지 보관, 계정 분리 전 사본 폐기
-- 2026-11-30 Merge pull request #1328 from Openhash-Gopang/feat/task-sync-20261129-2155
-- 2026-11-30 과제 동기화 API(/task/sync/*)와 PDV 백업 guid 형식 수정
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
