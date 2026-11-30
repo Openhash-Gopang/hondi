@@ -1091,7 +1091,7 @@ async function _saveP2PSession(messages, peer, startedAt) {
   let userSig = _USER.ipv6;
   try {
     if (window.gopangWallet?.sign) {
-      userSig = await window.gopangWallet.sign(contentHash);
+      userSig = (await (await import('../../openhash/hashChain.js')).signRecord(contentHash, sessionId)) || userSig;
     }
   } catch(e) {
     console.warn('[P2P] Ed25519 서명 실패, guid로 대체:', e.message);

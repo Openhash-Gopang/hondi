@@ -28617,15 +28617,43 @@ async function handleGovRelay(bodyText, env, corsHeaders, meta = null, ctx = nul
 //   confirmed  : chain_status.json 재조회로 block 생성 확인
 //   failed     : 네트워크 오류 또는 token 누락
 // ═══════════════════════════════════════════════════════════
+// 서명 1개 이상이 이 기록(content_hash, msg_id)에 대해 실제로 검증되어야 한다.
+// 이 검사는 "누군가의 열쇠가 이 기록에 서명했다"까지만 보증한다. 그 열쇠가
+// 어느 회원의 것인지는 별도 확인이 필요하다.
+async function _checkOpenhashRecord(contentHash, msgId, signatures) {
+  const bad = (code, message) => ({ ok: false, code, message });
+  if (typeof contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(contentHash))
+    return bad('INVALID_CONTENT_HASH', 'content_hash는 SHA-256 hex(64자) 필수');
+  if (typeof msgId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(msgId))
+    return bad('INVALID_MSG_ID', 'msg_id 형식 오류');
+  if (!Array.isArray(signatures) || signatures.length < 1 || signatures.length > 4)
+    return bad('UNSIGNED_RECORD', '기록 서명 필수');
+  let signed = 0;
+  for (const s of signatures) {
+    if (typeof s !== 'string') return bad('UNSIGNED_RECORD', '서명은 문자열만 허용');
+    if (/^ref-sha256\.[0-9a-f]{64}$/.test(s)) continue;
+    const m = /^ed25519\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{86})$/.exec(s);
+    if (!m) return bad('UNSIGNED_RECORD', '허용되지 않는 서명 형식');
+    if (!await _verifyEd25519Simple(m[1], m[2], `navi-oh1|${contentHash}|${msgId}`))
+      return bad('INVALID_SIGNATURE', '기록 서명 검증 실패');
+    signed++;
+  }
+  return signed ? { ok: true } : bad('UNSIGNED_RECORD', '검증 가능한 기록 서명 없음');
+}
+
 async function handleOpenhashAnchor(request, env, corsHeaders) {
   const body = await request.json().catch(() => null);
   if (!body) return _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders);
 
-  const { entry_hash, content_hash, msg_id, signatures, layer, score, lcat, block_height, submitted_at } = body;
+  const { entry_hash, content_hash, msg_id, signatures, layer, score, lcat, block_height } = body;
 
-  // 필수 필드 검증
-  if (!entry_hash || entry_hash.length !== 64)
+  // 필수 필드 검증 — 공개 원장에는 해시와 기록 서명만 올라간다.
+  const HEX64 = /^[0-9a-f]{64}$/;
+  if (typeof entry_hash !== 'string' || !HEX64.test(entry_hash))
     return _err(400, 'INVALID_ENTRY_HASH', 'entry_hash는 SHA-256 hex(64자) 필수', corsHeaders);
+  const checked = await _checkOpenhashRecord(content_hash, msg_id, signatures);
+  if (!checked.ok)
+    return _err(400, checked.code, checked.message, corsHeaders);
   if (!layer || !LAYER_REPOS[layer])
     return _err(400, 'INVALID_LAYER', `지원 계층: ${Object.keys(LAYER_REPOS).join(', ')}`, corsHeaders);
 
@@ -28661,14 +28689,14 @@ async function handleOpenhashAnchor(request, env, corsHeaders) {
         event_type:     'HASH_CHAIN_ANCHOR',
         client_payload: {
           entry_hash,
-          content_hash:  content_hash  || '',
-          msg_id:        msg_id        || '',
-          signatures:    signatures    || [],
+          content_hash,
+          msg_id,
+          signatures,
           merkle_layer:  layer,
-          score:         score         ?? 0,
-          lcat:          lcat          || 'B',
-          block_height:  block_height  || 0,
-          submitted_at:  submitted_at  || new Date().toISOString(),
+          score:         Number.isFinite(score) ? score : 0,
+          lcat:          /^[A-Za-z0-9]{1,3}$/.test(lcat || '') ? lcat : 'B',
+          block_height:  Number.isSafeInteger(block_height) && block_height >= 0 ? block_height : 0,
+          submitted_at:  new Date().toISOString(),
         },
       }),
     });

@@ -4408,7 +4408,7 @@ export async function _anchorGovChain(userText, fullReply) {
   let userSig = _USER.ipv6;
   try {
     if (window.gopangWallet?.sign) {
-      userSig = await window.gopangWallet.sign(contentHash);
+      userSig = (await (await import('../../openhash/hashChain.js')).signRecord(contentHash, msgId)) || userSig;
     }
   } catch (e) {
     console.warn('[GovChain] Ed25519 서명 실패, guid로 대체:', e.message);
