@@ -210,7 +210,10 @@ function _matchFaqEntries(text) {
     }
     return t.includes(kwLower);
   }
+  // 안드로이드 앱에서는 결제·요금 참고자료를 넣지 않는다.
+  const inApp = !!globalThis.NaviStore?.inApp;
   return HONDI_FAQ_REGISTRY.filter(entry =>
+    !(inApp && (entry.id === 'gdc' || entry.id === 'quota')) &&
     entry.triggers.some(_hit)
   );
 }

@@ -32,9 +32,11 @@ class MainActivity : LauncherActivity() {
     override fun shouldLaunchImmediately(): Boolean = false
 
     override fun getLaunchingUrl(): Uri {
-        val base = super.getLaunchingUrl()
-        val t = Prefs.token(this) ?: return base
-        return base.buildUpon().appendQueryParameter("fcm", t).build()
+        var url = super.getLaunchingUrl()
+        // 웹 화면이 "안드로이드 앱에서 열렸다"를 알 수 있게 표시한다(App Links 로 열린 주소 포함).
+        if (url.getQueryParameter("app") == null) url = url.buildUpon().appendQueryParameter("app", "play").build()
+        val t = Prefs.token(this) ?: return url
+        return url.buildUpon().appendQueryParameter("fcm", t).build()
     }
 
     private lateinit var status: TextView
@@ -68,7 +70,7 @@ class MainActivity : LauncherActivity() {
 
     private fun openInBrowser() {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://naviweb.kr/webapp.html?pwa=1")))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://naviweb.kr/webapp.html?pwa=1&app=play")))
         } catch (e: Exception) {
             showFallback("열 수 있는 브라우저가 없습니다: " + e.javaClass.simpleName)
         }

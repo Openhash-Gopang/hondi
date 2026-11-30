@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+<script src="/store-mode.js?v=20261201"></script>
 <script>
 // 2026-11-19 — hondi.net 주소는 폐기됐다(앱 주소는 naviweb.kr). 어떤 경로(옛 링크·북마크·알림·검색 자동완성)로든 주소창이 hondi.net 이 되면
 // 같은 화면을 naviweb.kr 로 옮긴다. 로그인 정보는 주소(출처)별로 저장되므로 hondi.net 에서는 가입한 계정이 보이지 않아 인증번호 창이 다시 뜨던 문제의 방어선이다.
@@ -1713,6 +1714,7 @@ function _aiUsageLabel(serviceId, model) {
   return model ? `AI 사용 (${model})` : 'AI 사용료';
 }
 async function openGdcDashboard() {
+  if (window.NaviStore?.inApp) return;
   const guid = _currentGuid();
   if (!guid) { alert('먼저 로그인해 주세요.'); return; }
   document.getElementById('gdc-dash-overlay').classList.add('open');
@@ -5496,6 +5498,8 @@ function _messagesWithLocation(historyArr) {
     _panelAbortCtl = null;
     if (lastErr === '__USER_CANCELLED__') {
       // 이미 스트리밍되던 부분 응답이 bubbleEl에 표시돼 있으므로 그대로 둔다.
+    } else if (window.NaviStore?.inApp && (lastErr === 'GDC_INSUFFICIENT_BALANCE' || lastErr === 'FREE_QUOTA_EXCEEDED')) {
+      bubbleEl.textContent = window.NaviStore.QUOTA_TEXT;
     } else if (lastErr === 'GDC_INSUFFICIENT_BALANCE') {
       // (2026-07-14 신설: 가입자당 평생 무료 100원을 다 쓰고 GDC 잔액도
       //  부족한 최종 차단 상태 — usage.html에서 잔액/무료한도 현황을

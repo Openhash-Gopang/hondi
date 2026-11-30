@@ -108,7 +108,7 @@ export async function requireRealName() {
     '<div style="background:#fff;border-radius:14px;max-width:380px;width:100%;padding:20px;font-family:inherit;color:#111827">' +
     '<div style="font-size:16px;font-weight:700;margin-bottom:8px">실명을 입력해 주세요</div>' +
     '<div style="font-size:13px;line-height:1.6;color:#374151">나비웹 이용을 위해 실명(신분증의 이름, 기관·사업자는 그 명칭) 입력이 필요합니다.</div>' +
-    '<div style="font-size:12.5px;line-height:1.6;color:#b45309;background:#fffbeb;border-radius:8px;padding:8px 10px;margin-top:10px">실명을 입력하지 않으면 입금자를 확인할 수 없어, 입금해도 플랜 적용과 GDC 충전이 자동으로 처리되지 않습니다.</div>' +
+    '<div data-store-hide style="font-size:12.5px;line-height:1.6;color:#b45309;background:#fffbeb;border-radius:8px;padding:8px 10px;margin-top:10px">실명을 입력하지 않으면 입금자를 확인할 수 없어, 입금해도 플랜 적용과 GDC 충전이 자동으로 처리되지 않습니다.</div>' +
     '<input id="rg-in" type="text" maxlength="60" placeholder="실명 또는 기관명" style="width:100%;box-sizing:border-box;margin-top:12px;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px">' +
     '<div id="rg-msg" style="min-height:16px;font-size:12px;color:#dc2626;margin-top:6px"></div>' +
     '<button id="rg-save" type="button" style="width:100%;margin-top:6px;padding:10px;border:0;border-radius:8px;background:#1A73E8;color:#fff;font-weight:600;font-size:14px;font-family:inherit">저장</button></div>';

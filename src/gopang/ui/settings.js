@@ -218,6 +218,7 @@ async function _loadFreeQuotaStatus() {
 // 형태의 사용량 내역을 담기 부적합하고, 사용자가 이 페이지만 즐겨찾기
 // 하거나 나중에 다시 열어보기도 편해진다.
 window._openUsagePage = function () {
+  if (window.NaviStore?.inApp) return;
   const guid = _USER?.ipv6 ||
     JSON.parse(localStorage.getItem('gopang_user_v4') || sessionStorage.getItem('gopang_user_v4') || '{}')?.ipv6;
   if (!guid) {
@@ -808,6 +809,7 @@ function _aiUsageIcon(serviceId) {
 // ③ Navi Wallet
 // ══════════════════════════════════════════════════════════════
 export async function openGopangWallet() {
+  if (window.NaviStore?.inApp) return;
   // 2026-09-16 신설(주피터 지시: "무엇보다 사용자 인증을 거친 뒤 페이지
   // 표시") — 인증 여부와 무관하게 시트부터 열고 조회를 시도하던 기존
   // 동작을 막는다. _isRegistered()는 openSettings()에서 이미 쓰이는
@@ -1262,6 +1264,7 @@ window._openWalletTxDetail = async function() {
 // ④ 재무제표 (4탭: 대차대조표 / 손익계산서 / 현금흐름표 / 재무분석)
 // ══════════════════════════════════════════════════════════════
 export async function openFinancialStatement() {
+  if (window.NaviStore?.inApp) return;
   _openSheet('재무제표', '<div style="padding:40px 16px;text-align:center;color:#9ca3af;font-size:calc(0.875rem*var(--hondi-fs,1))">로딩 중...</div>');
 
   try {

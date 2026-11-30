@@ -20,6 +20,7 @@ const PRECACHE_URLS = [
   '/index.html',
   '/desktop.html',
   '/webapp.html',
+  '/store-mode.js?v=20261201',
   '/left-menu.html',
   '/right-menu.html',
   '/user-manual.html',
