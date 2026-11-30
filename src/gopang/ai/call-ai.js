@@ -38,6 +38,7 @@ import { buildHondiFaqContext } from './hondi-faq-router.js';
 import { buildGoalPathContext } from './goal-path-router.js';
 import { buildRoutingHintPart } from './routing-hint.js';
 import { buildAssistHintParts } from './assist-hint.js';
+import { pdvProof } from '../pdv/pdv-auth.js';
 import { findFreshCredential } from '../idv/idv-store.js';
 
 // ═══════════════════════════════════════════════════════════
@@ -3081,12 +3082,17 @@ export async function _handleGovTaskTags(fullReply, bubble, sendFn = callAI, use
         // 호출부(kgov 인라인 등, gov-router.js의 시/도 판별을 안 쓰는 흐름)는
         // 기본값 []로 조용히 넘어가고, 서버 쪽은 지역 무관(전국공통/BASELINE만)
         // 매칭으로 그레이스풀 디그레이드한다 — 에러 없음.
-        body: JSON.stringify({ ...payload, guid: _USER?.ipv6 || USER_GUID || null, trace }),
+        body: JSON.stringify({ ...payload, guid: _USER?.ipv6 || USER_GUID || null, trace, ...(await pdvProof(_USER?.ipv6 || USER_GUID || null)) }),
         // BUG-FIX(2026-09-14, #250 후속) — 타임아웃 신설(나머지 20개 배치).
         signal: AbortSignal.timeout(45000),
       });
       const data = await res.json().catch(() => null);
       _stopTicker();
+      if (res.status === 401 || res.status === 403) {
+        await sendFn(`[INTERNAL: 로그인 확인에 실패해 접수되지 않았습니다(${res.status}). "접수했습니다"라고 말하지 말고, ` +
+          `다시 로그인한 뒤 시도하라고 사용자에게 안내하세요.]`);
+        return true;
+      }
       // 2026-08-13 명확화 — 라이브 스모크테스트(no=6, gov_task_execute_
       // live_smoketest.py)에서 실제로 확인된 결함: 이 INTERNAL 메시지만
       // 받으면 모델이 접수번호 안내로 답을 끝내고 인간전속 구간이어도
@@ -3253,12 +3259,17 @@ export async function _handleGovTaskTags(fullReply, bubble, sendFn = callAI, use
       const res = await fetch(`${base}/gov/task/fee-approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ receipt_no: payload.receipt_no, guid: _USER?.ipv6 || USER_GUID || null }),
+        body: JSON.stringify({ receipt_no: payload.receipt_no, guid: _USER?.ipv6 || USER_GUID || null, ...(await pdvProof(_USER?.ipv6 || USER_GUID || null)) }),
         // BUG-FIX(2026-09-14, #250 후속) — 타임아웃 신설(나머지 20개 배치).
         signal: AbortSignal.timeout(45000),
       });
       const data = await res.json().catch(() => null);
       _stopTicker();
+      if (res.status === 401 || res.status === 403) {
+        await sendFn(`[INTERNAL: 로그인 확인에 실패해 청구되지 않았습니다(${res.status}). "청구했습니다"라고 말하지 말고, ` +
+          `다시 로그인한 뒤 시도하라고 사용자에게 안내하세요.]`);
+        return true;
+      }
       await sendFn(`[INTERNAL: GOV_FEE_APPROVE 결과 수신 — 청구 성공/실패 여부(ok)와 ` +
         `금액을 있는 그대로 사용자에게 전달하세요. 잔액 부족(INSUFFICIENT_BALANCE)이면 ` +
         `충전 안내를, 이미 처리된 건(NOT_PENDING)이면 현재 상태를 그대로 알리세요: ` +

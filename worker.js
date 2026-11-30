@@ -27358,6 +27358,18 @@ async function _verifyOfficerForGovTask(env, accessCert, agency, task_key) {
   return { ok: true, orgId: verifiedOrgId, officialGuid: accessCert.official_guid, role: accessCert.role || null, jobSeries: accessCert.job_series || null };
 }
 
+// GOV_TASK 의 접수와 수수료 승인은 접수자의 GDC 를 차감할 수 있으므로 본인의 로그인 증명이 반드시 있어야 한다(2026-11-30).
+// 문제가 있으면 오류 응답을, 본인이면 null 을 돌려준다.
+async function _requireGovTaskOwner(env, body, guid, corsHeaders) {
+  const state = await _pdvCaller(env, body, guid);
+  if (state === 'verified') return null;
+  if (state === 'mismatch') return _err(403, 'GUID_MISMATCH', '로그인한 본인의 접수만 처리할 수 있습니다', corsHeaders);
+  if (state === 'error') return _err(502, 'L1_UNREACHABLE', '로그인 확인을 하지 못했습니다. 잠시 후 다시 시도해 주세요', corsHeaders);
+  return _err(401, 'AUTH_REQUIRED', '로그인 증명이 필요합니다. 다시 로그인한 뒤 시도해 주세요', corsHeaders);
+}
+// L1 조회 조건에 그대로 들어가는 값 — 따옴표·역슬래시는 받지 않는다
+const _govFilterSafe = (v) => typeof v === 'string' && v.length <= 200 && !/['"\\]/.test(v);
+
 async function handleGovTaskSubmit(bodyText, env, corsHeaders) {
   // ★ 2026-07-12 정정 — 라우터가 이미 bodyText로 본문을 읽어놓은 뒤 호출되므로
   // request.json()이 아니라 bodyText를 직접 파싱한다(handleGovTaskSchemaDraft와 동일 원인).
@@ -27369,6 +27381,11 @@ async function handleGovTaskSubmit(bodyText, env, corsHeaders) {
   if (!guid || !agency || !task_key) {
     return _err(400, 'MISSING_FIELD', 'guid/agency/task_key 필수', corsHeaders);
   }
+  if (![guid, agency, task_key].every(_govFilterSafe) || (body.receipt_no != null && !_govFilterSafe(body.receipt_no))) {
+    return _err(400, 'INVALID_FIELD', 'guid/agency/task_key/receipt_no 형식이 올바르지 않습니다', corsHeaders);
+  }
+  const denied = await _requireGovTaskOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
 
   // ── 2026-08-20 신설 — receipt_no 재사용 분기 (GOV-TASK-POST-ACCEPTANCE-
   // REVIEW_v2_0 §2-1의 "재제출은 새 태그가 아니다" 계약). 기존 receipt_no가
@@ -27897,6 +27914,9 @@ async function handleGovFeeApprove(bodyText, env, corsHeaders) {
   if (!body) return _err(400, 'INVALID_JSON', '', corsHeaders);
   const { guid, receipt_no } = body;
   if (!guid || !receipt_no) return _err(400, 'MISSING_FIELD', 'guid/receipt_no 필수', corsHeaders);
+  if (![guid, receipt_no].every(_govFilterSafe)) return _err(400, 'INVALID_FIELD', 'guid/receipt_no 형식이 올바르지 않습니다', corsHeaders);
+  const denied = await _requireGovTaskOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
 
   const token = await _l1AdminToken(env);
   const filter = encodeURIComponent(`receipt_no='${receipt_no}'`);
