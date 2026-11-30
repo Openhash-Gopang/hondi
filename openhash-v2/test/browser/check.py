@@ -10,55 +10,49 @@ class Q(http.server.SimpleHTTPRequestHandler):
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=ROOT)); threading.Thread(target=srv.serve_forever, daemon=True).start()
 origin = f'http://localhost:{srv.server_port}'
 FLOW = r'''async (origin) => {
-  const B = await import('/lib/base.js'), E = await import('/lib/event.js'), R = await import('/lib/rules.js'), Lg = await import('/lib/ledger.js'), M = await import('/lib/merkle.js');
+  const B = await import('/lib/base.js'), E = await import('/lib/event.js'), R = await import('/lib/rules.js'), Lg = await import('/lib/ledger.js'), M = await import('/lib/merkle.js'), T = await import('/lib/tx.js'), U = await import('/lib/userchain.js');
   const HOME = 'KR.JEJU.JEJU-SI.HANLIM', rnd = n => B.hex(crypto.getRandomValues(new Uint8Array(n)));
   const mkKey = () => B.keyFromSeed(crypto.getRandomValues(new Uint8Array(32)));
   const logKey = await mkKey(), attester = await mkKey();
   const rules = { net: 'navi-test', log: HOME, attester: attester.pub, rpId: 'localhost', origins: [origin] };
-  const log = new Lg.WitnessLog(logKey, R.makeRules(rules));
+  const log = new Lg.MemoryLedger(logKey, R.makeRules(rules));
   const passkey = async name => {
     const c = await navigator.credentials.create({ publicKey: { rp: { id: 'localhost', name: 'test' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name, displayName: name }, challenge: crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { userVerification: 'required' } } });
     return { id: c.rawId, pub: B.b64u(new Uint8Array(c.response.getPublicKey())) };
   };
-  const join = async name => {
-    const p = { dev: await B.generateDeviceKey(), pk: await passkey(name), who: '', seq: 0, prev: '' };
-    const body = { kind: 'person', home: HOME, recovery: (await B.recoveryKey(B.newRecoveryCode())).pub, passkey: p.pk.pub };
+  const join = async (kind, name) => {
+    const p = { kind, dev: await B.generateDeviceKey(), pk: kind === 'person' ? await passkey(name) : null };
+    const body = { kind, home: HOME };
+    if (kind === 'person') { body.recovery = (await B.recoveryKey(B.newRecoveryCode())).pub; body.passkey = p.pk.pub; }
     const u = { v: 2, net: 'navi-test', log: HOME, type: 'genesis', who: '', device: p.dev.pub, seq: 0, prev: '', time: Date.now(), seen: null, body };
-    const now = Date.now(), claim = { purpose: 'genesis', subject: await E.subjectOf(u), device: u.device, nonce: rnd(16), issued: now, expires: now + 300000, net: 'navi-test', log: HOME };
+    const now = Date.now(), claim = { purpose: kind === 'person' ? 'genesis' : 'service', subject: await E.subjectOf(u), device: u.device, nonce: rnd(16), issued: now, expires: now + 300000, net: 'navi-test', log: HOME };
     u.body = { ...body, attestation: { nonce: claim.nonce, issued: now, expires: claim.expires, sig: await B.sign(E.DOMAIN.attest, claim, attester) } };
-    const wire = B.canon(await E.makeEvent(u, p.dev)), r = await log.submit(wire); p.who = r.id; p.seq = 1; p.prev = r.id; p.mine = { wire, receipt: r }; return p;
+    const r = await log.submit(B.canon(await E.makeEvent(u, p.dev))); p.who = r.id; p.book = U.newUserLedger(r.id, [p.dev.pub]); return p;
   };
-  const send = async (p, type, body, opt = {}) => {
-    const u = { v: 2, net: 'navi-test', log: HOME, type, who: p.who, device: p.dev.pub, seq: p.seq, prev: p.prev, time: Date.now(), seen: null, body };
-    const e = await E.makeEvent(u, p.dev);
-    if (type === 'gdc.send') {
-      const challenge = B.unhex(opt.challenge || await E.eventId(u));
-      const a = await navigator.credentials.get({ publicKey: { rpId: 'localhost', challenge, allowCredentials: [{ type: 'public-key', id: p.pk.id }], userVerification: 'required' } });
+  const trade = async (A, Bp, kind, amount, opt = {}) => {
+    const side = p => ({ who: p.who, home: HOME, device: p.dev.pub, seq: p.book.seq, prev: p.book.head });
+    const now = Date.now(), body = { v: 2, net: 'navi-test', kind, amount, commit: rnd(32), A: side(A), B: side(Bp), created: now, expires: now + 600000, tax: rnd(32) };
+    U.checkBeforeSign(A.book, body, A.dev.pub, now); U.checkBeforeSign(Bp.book, body, Bp.dev.pub, now);
+    const tx = { b: body, sa: await T.signTx(body, A.dev), sb: await T.signTx(body, Bp.dev) };
+    if (A.kind === 'person' && amount > 0) {
+      const challenge = B.unhex(opt.challenge || await T.txId(body));
+      const a = await navigator.credentials.get({ publicKey: { rpId: 'localhost', challenge, allowCredentials: [{ type: 'public-key', id: A.pk.id }], userVerification: 'required' } });
       const x = k => B.b64u(new Uint8Array(a.response[k]));
-      e.uv = { ad: x('authenticatorData'), cdj: x('clientDataJSON'), sig: x('signature') };
+      tx.uva = { ad: x('authenticatorData'), cdj: x('clientDataJSON'), sig: x('signature') };
     }
-    const wire = B.canon(e), r = await log.submit(wire); p.seq++; p.prev = r.id; return { ...r, wire };
+    const r = await log.submitTx(B.canon(tx));
+    A.book = await U.record(A.book, r, logKey.pub); Bp.book = await U.record(Bp.book, r, logKey.pub); return r;
   };
-  // 서비스(발행) 신원
-  const bank = await (async () => {
-    const p = { dev: await B.generateDeviceKey(), who: '', seq: 0, prev: '' };
-    const u = { v: 2, net: 'navi-test', log: HOME, type: 'genesis', who: '', device: p.dev.pub, seq: 0, prev: '', time: Date.now(), seen: null, body: { kind: 'service', home: HOME } };
-    const now = Date.now(), claim = { purpose: 'service', subject: await E.subjectOf(u), device: u.device, nonce: rnd(16), issued: now, expires: now + 300000, net: 'navi-test', log: HOME };
-    u.body = { ...u.body, attestation: { nonce: claim.nonce, issued: now, expires: claim.expires, sig: await B.sign(E.DOMAIN.attest, claim, attester) } };
-    const r = await log.submit(B.canon(await E.makeEvent(u, p.dev))); p.who = r.id; p.seq = 1; p.prev = r.id; return p;
-  })();
+  const bank = await join('service', 'bank');
   rules.issuer = bank.who; log.rules = R.makeRules(rules);
-  const a = await join('a'), b = await join('b');
-  await send(bank, 'gdc.mint', { acct_seq: 0, amount: 100, commit: rnd(32) });
-  // 서비스 → 사람 (서비스는 패스키 없이)
-  const u0 = { v: 2, net: 'navi-test', log: HOME, type: 'gdc.send', who: bank.who, device: bank.dev.pub, seq: bank.seq, prev: bank.prev, time: Date.now(), seen: null, body: { acct_seq: 1, to: a.who, amount: 100, commit: rnd(32) } };
-  const s0 = await log.submit(B.canon(await E.makeEvent(u0, bank.dev)));
-  await send(a, 'gdc.receive', { acct_seq: 0, send_id: s0.id });
-  let wrong = 'accepted'; try { await send(a, 'gdc.send', { acct_seq: 1, to: b.who, amount: 1, commit: rnd(32) }, { challenge: rnd(32) }); } catch (e) { wrong = e.code || e.message; }
-  const paid = await send(a, 'gdc.send', { acct_seq: 1, to: b.who, amount: 25, commit: rnd(32) });
-  const ownReceipt = await Lg.checkReceipt(paid.wire, paid, logKey.pub);
-  const leaf_hashes = []; for (const d of log.entries) leaf_hashes.push(B.hex(await M.leafHash(d)));
-  return { wrong, ownReceipt, extractable: a.dev.priv.extractable, bundle: { sths: [await log.sth()], leaf_hashes, leaves: log.entries, receipts: [{ wire: paid.wire, receipt: paid }] }, trust: { logKey: logKey.pub, rules } };
+  const a = await join('person', 'a'), b = await join('person', 'b');
+  await trade(bank, a, 'gdc.mint', 100);
+  let wrong = 'accepted'; try { await trade(a, b, 'gdc.transfer', 1, { challenge: rnd(32) }); } catch (e) { wrong = e.code || e.message; }
+  const paid = await trade(a, b, 'gdc.transfer', 25);
+  const ownReceipt = await Lg.checkTxReceipt(paid, logKey.pub);
+  await U.verifyUserLedger(a.book, logKey.pub); await U.verifyUserLedger(b.book, logKey.pub);
+  const hashes = async isTx => { const out = []; for (const d of log.journal) if (!!JSON.parse(d).tx === isTx) out.push(B.hex(await M.leafHash(d))); return out; };
+  return { wrong, ownReceipt, balances: [a.book.balance, b.book.balance], extractable: a.dev.priv.extractable, bundle: { sths: [await log.sth()], leaf_hashes: await hashes(true), reg_hashes: await hashes(false), leaves: log.journal, receipts: [paid] }, trust: { logKey: logKey.pub, rules } };
 }'''
 ok = True
 try:
@@ -72,8 +66,8 @@ try:
         cdp = pg.context.new_cdp_session(pg); cdp.send('WebAuthn.enable')
         cdp.send('WebAuthn.addVirtualAuthenticator', {'options': {'protocol': 'ctap2', 'transport': 'internal', 'hasResidentKey': True, 'hasUserVerification': True, 'isUserVerified': True, 'automaticPresenceSimulation': True}})
         out = pg.evaluate(FLOW, origin)
-        print('wrong challenge ->', out['wrong'], '| own receipt', out['ownReceipt'], '| key extractable', out['extractable'])
-        ok &= out['wrong'] == 'UV_CHALLENGE' and out['ownReceipt'] is True and out['extractable'] is False
+        print('wrong challenge ->', out['wrong'], '| own receipt', out['ownReceipt'], '| balances', out['balances'], '| key extractable', out['extractable'])
+        ok &= out['wrong'] == 'UV_CHALLENGE' and out['ownReceipt'] is True and out['balances'] == [75, 25] and out['extractable'] is False
         with tempfile.TemporaryDirectory() as d:
             bp, tp = os.path.join(d, 'bundle.json'), os.path.join(d, 'trust.json')
             json.dump(out['bundle'], open(bp, 'w')); json.dump(out['trust'], open(tp, 'w'))

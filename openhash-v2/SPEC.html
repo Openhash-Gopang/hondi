@@ -1,68 +1,155 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>나비웹 OpenHash v2 규약 (1단계)</title>
+<title>나비웹 OpenHash v2 규약</title>
 <style>body{margin:0;background:#f7f9fc;color:#1a1c1e;font:15.5px/1.7 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}header{background:#00639b;color:#fff;padding:20px}header>*,main{max-width:880px;margin:0 auto}h1{font-size:22px;font-weight:500}main{padding:6px 14px 30px}
-section{background:#fff;border-radius:12px;padding:14px 20px;margin:14px 0;box-shadow:0 1px 3px rgba(0,0,0,.14)}h2{font-size:18px;color:#00639b;margin:4px 0 8px}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d9dde4;padding:6px 9px;text-align:left;vertical-align:top}th{background:#e7f0fa}code{background:#e7f0fa;padding:1px 4px;border-radius:4px;font-size:90%}</style></head>
-<body><header><h1>나비웹 OpenHash v2 규약 — 1단계: 형식·규칙·검사기</h1></header><main>
-<section><h2>1. 원칙</h2><ul>
-<li>원문과 소금은 이용자 기기에만 둔다. 공개하는 것은 해시와 서명된 장부 요약값이다.</li>
-<li>원본은 기기가 서명한 사건이다. 서버 역할은 중개·백업과, 없앨 수 없는 최소 역할인 접수 순서 증언·SMS 본인확인이다.</li>
-<li>상태(권한·잔액)는 장부의 사건을 순서대로 계산한 결과다. 증인과 검사기는 같은 함수(<code>lib/rules.js</code>)를 쓴다.</li>
-<li>평상시 채굴과 전체 합의가 없다. 계층 간 상호 검증으로 위변조를 적발한다.</li></ul></section>
-<section><h2>2. 부호화</h2><ul>
+section{background:#fff;border-radius:12px;padding:14px 20px;margin:14px 0;box-shadow:0 1px 3px rgba(0,0,0,.14)}h2{font-size:18px;color:#00639b;margin:4px 0 8px}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d9dde4;padding:6px 9px;text-align:left;vertical-align:top}th{background:#e7f0fa}.no{color:#8a4b00;font-weight:600}.ok{color:#1b6b33;font-weight:600}code{background:#e7f0fa;padding:1px 4px;border-radius:4px;font-size:90%}</style></head>
+<body><header><h1>나비웹 OpenHash v2 규약</h1></header><main>
+<section><h2>0. 이 문서의 범위</h2>
+<p>확정한 규약과, 이 폴더의 코드가 지금 구현한 범위를 함께 적는다. 코드는 아직 운영 서버에 배포하지 않았다. 확정했지만 아직 구현하지 않은 부분은 <span class="no">미구현</span>으로 표시한다.</p><div class="t"><table><tr><th>단계</th><th>내용</th><th>상태</th></tr>
+<tr><td>①</td><td>규약 확정과 이 문서 갱신</td><td><span class="ok">구현</span></td></tr>
+<tr><td>②</td><td>L1 하나에서의 두 당사자 거래, 확인서, 이용자 장부</td><td><span class="ok">구현</span></td></tr>
+<tr><td>③</td><td>두 당사자의 L1 이 다른 거래, 취소와 재발급</td><td><span class="no">미구현</span></td></tr>
+<tr><td>④</td><td>L1~L5 주기적 Merkle 전송, PLSM(VRF) 추첨과 해당 계층의 직접 서명</td><td><span class="no">미구현</span></td></tr>
+<tr><td>⑤</td><td>국세청 보고, 운영 서버의 거래 관문 (혼자 쓰는 자료에 대한 일반 서버 인증과 분리)</td><td><span class="no">미구현</span></td></tr>
+</table></div></section>
+<section><h2>1. 원칙</h2>
+<ul>
+<li>오픈해시는 블록체인과 같은 <b>분산 원장</b>이며, 일종의 <b>공증 시스템</b>이다. 혼자서는 공증할 수 없다. <b>혼자 하는 기록은 OpenHash Network 와 무관하다.</b></li>
+<li>거래 당사자는 <b>사용자</b>들이다. 서버는 두 당사자의 거래와 서명을 확인한 뒤 <b>확인서</b>를 발급한다. 당사자는 확인서를 자기 장부에 해시 사슬로 기록한다. 그래서 두 당사자와 서버의 해시 사슬이 서로 연동된다.</li>
+<li><b>받는 사람의 서명도 필수</b>다. 모든 거래는 관련 국가의 국세청에 보고되기 때문이다.</li>
+<li>사용자의 장부는 <b>단말기 한 대</b>에 둔다. 클라우드 백업과, 백업을 통한 여러 단말기 동기화는 선택이다.</li>
+<li>당사자의 L1 서버는 <b>본적지(가입한 지역) 읍면동 서버</b>이며 현재 위치와 무관하다. 현재 위치는 채팅 상대를 찾기 위해 그 L1 서버에 최신값만 둔다. 장부와 Merkle 나무에 넣지 않고, 본인 기기의 서명으로만 고치며, 인증한 위치 추적 서버만 조회한다. <span class="no">미구현</span></li>
+<li>서명할 계층은 PLSM 으로 <b>확률적으로</b> 고른다. 특정 서버가 전담하면 그 서버 하나를 장악해 장부를 위변조할 수 있기 때문이다.</li>
+<li>하위 서버는 <b>주기적으로 Merkle 나무</b>를 상위 서버에 보내 L1~L5 가 연동된다. 거래마다 L5 까지 보내지 않는다.</li>
+<li>거래 내용의 원문과 소금은 기기에 둔다. 누구에게나 공개하는 것은 해시와 서명된 장부 요약값이다. 확인서에는 당사자·금액·시각이 있으므로 공개 자료가 아니다.</li>
+<li>상태(권한·잔액)는 장부의 기록을 순서대로 계산한 결과다. 서버와 검사기는 같은 함수(<code>lib/rules.js</code>)를 쓴다.</li></ul></section>
+<section><h2>2. 부호화</h2>
+<ul>
 <li>정규화: RFC 8785의 부분집합. 정수만, 키는 UTF-16 코드 단위 순, 깊이 8 이하. 짝 없는 서로게이트와 <code>__proto__</code> 키는 거부. 전송 문자열은 정규화 결과와 같아야 한다.</li>
 <li>해시 SHA-256, 장치 서명 Ed25519. 서명 대상은 <code>구분자 ‖ 0x00 ‖ 정규화(객체)</code>. 작은 위수의 점과 S ≥ L 인 서명은 거부한다.</li>
-<li>구분자: <code>navi/v2/</code> + <code>event, subject, attest, recover, device-pop, sth, cosign, chat</code>, 내용 약속값은 <code>navi/v2/blob\0 ‖ 소금32 ‖ 원문</code>.</li></ul></section>
-<section><h2>3. 사건과 장부 잎</h2>
-<p>사건은 <code>{u, sig, uv?}</code>. <code>u</code> = <code>v, net, log, type, who, device, seq, prev, time, seen, body</code>이며 정해진 칸 외에는 거부한다.</p>
-<ul><li><b>사건 번호</b> = H("navi/v2/event" ‖ 0x00 ‖ u). 사슬 연결(<code>prev</code>), 참조, 패스키 질문값, 신원 번호(첫 사건의 번호)에 쓴다. 원 문서의 <code>h_i = SHA-256(h_{i-1} ‖ data_i ‖ height_i)</code>에서 height가 <code>seq</code>다.</li>
-<li><b>장부 잎</b> = H(0x00 ‖ 정규화({at, e})). 서명·사용자 확인·증인 접수 시각까지 모두 포함한다.</li>
-<li>원 문서의 「이용자+L1 이중 서명」은 이용자의 사건 서명과 L1의 영수증(포함 증명+서명된 요약값)이다.</li>
-<li>사슬은 신원+기기별. 돈은 계정 순번 <code>acct_seq</code>로 한 줄이 된다. <code>seen</code>을 적으면 그 크기에서의 뿌리가 일치해야 접수한다.</li>
-<li>PDV 6하원칙(who, when, where, what, how, why) 원문은 기기에 두고 <code>pdvCommit</code> 값만 넣는다.</li></ul></section>
-<section><h2>4. 사건 종류</h2><div class="t"><table><tr><th>종류</th><th>조건</th></tr>
+<li>구분자: <code>navi/v2/</code> + <code>tx, userchain, fetch, event, subject, attest, recover, device-pop, sth, cosign</code>, 내용 약속값은 <code>navi/v2/blob\0 ‖ 소금32 ‖ 원문</code>.</li></ul></section>
+<section><h2>3. 거래</h2>
+<p>전송 형식은 <code>{b, sa, sb, uva?}</code>. <code>sa</code>·<code>sb</code> 는 A(보내는 쪽)·B(받는 쪽)의 기기가 <b>같은 본문 <code>b</code></b> 에 한 서명이다.</p>
+<div class="t"><table><tr><th>칸</th><th>내용</th></tr>
+<tr><td><code>v, net</code></td><td>2, 망 이름</td></tr>
+<tr><td><code>kind, amount</code></td><td>4장의 종류와 정수 금액</td></tr>
+<tr><td><code>commit</code></td><td>거래 내용의 약속값. 원문과 소금은 당사자 기기에 둔다</td></tr>
+<tr><td><code>A, B</code></td><td>각각 <code>{who, home, device, seq, prev}</code>. <code>home</code> 은 본적지 L1(국가.광역.시군구.읍면동), <code>seq</code>·<code>prev</code> 는 <b>그 당사자 장부의</b> 다음 순번과 현재 머리값(첫 거래는 0 과 빈 문자열)</td></tr>
+<tr><td><code>created, expires</code></td><td>만든 시각과 만료 시각(ms). 간격 24시간 이하</td></tr>
+<tr><td><code>tax</code></td><td>국세청 보고 내용의 약속값(32바이트)</td></tr>
+</table></div>
+<ul><li><b>거래 번호</b> = H("navi/v2/tx" ‖ 0x00 ‖ b). 두 당사자의 순번과 머리값이 본문에 있으므로 서명은 그 자리에서만 쓸 수 있다.</li>
+<li><b>만드는 순서:</b> 한쪽이 자기 칸을 채운 초안을 만든다 → 상대가 자기 칸을 채우고 서명한다 → 처음 쪽이 확인하고 서명한다 → 누가 접수해도 된다. 서명하기 전에 기기는 내 순번·머리값·기기·잔액·유효 시간을 확인한다(<code>checkBeforeSign</code>). 금액·상대·내용이 뜻한 것인지는 화면에서 사용자가 확인한다. 두 기기 사이의 초안 전달과 화면은 <span class="no">미구현</span>이다.</li>
+<li><b>사용자 확인(<code>uva</code>):</b> A 가 사람이고 금액이 0 보다 크면 패스키 확인(WebAuthn ES256, 질문값 = 거래 번호)이 필수다. 그 밖에는 붙이면 거부한다. B 는 기기 서명만 필요하다.</li>
+<li>받는 사람이 서명하지 않으면(오프라인 포함) 거래는 없다. 한쪽만의 송금이나 「미수취」 상태가 없다.</li></ul></section>
+<section><h2>4. 거래 종류</h2>
+<div class="t"><table><tr><th>종류</th><th>효과</th></tr>
+<tr><td><code>gdc.transfer</code></td><td>A 의 잔액이 줄고 B 의 잔액이 는다</td></tr>
+<tr><td><code>gdc.mint</code></td><td>A = 지정된 발행 신원, B = 이용자. B 의 잔액과 발행 합계가 는다</td></tr>
+<tr><td><code>gdc.burn</code></td><td>A = 이용자, B = 발행 신원. A 의 잔액이 줄고 소각 합계가 는다</td></tr>
+<tr><td><code>agreement</code></td><td>금액 0. 돈이 오가지 않는 두 당사자의 합의</td></tr>
+</table></div><p>잔액은 음수가 될 수 없고, 두 당사자는 서로 다른 신원이어야 한다.</p></section>
+<section><h2>5. 접수 검사와 확인서</h2>
+<ol>
+<li>형식, 망, 두 당사자의 본적지가 이 L1 인지 확인한다. 다르면 <code>WRONG_HOME</code> 으로 거부한다(두 L1 거래는 ③단계).</li>
+<li>만료되지 않았는지, 만든 시각이 서버 시각보다 5분 넘게 앞서지 않는지 확인한다.</li>
+<li>각 당사자: 신원이 있고 닫히지 않았는지, 적힌 기기가 지금 권한이 있는지, 서명이 맞는지, <code>seq</code>·<code>prev</code> 가 서버가 아는 값과 같은지(<code>STALE_HEAD</code>).</li>
+<li>발행 신원 조건, 사용자 확인, 복구 대기 중인 A 의 금액 있는 거래 정지, 잔액.</li></ol>
+<p><b>확인서 본문</b> <code>core = {tx, tier: "L1", server, at, reg_size}</code>. <b>거래 잎</b> = H(0x00 ‖ 정규화(core)). <b>확인서</b> = <code>{txid, core, index, proof, sth}</code> (본문, 자리, 포함 증명, 서명한 요약값). 거래는 확인서가 발급되면 효력이 있다.</p>
+<ul><li><code>reg_size</code> 는 열쇠를 확인할 때의 등록부 크기다. 거래 나무와 등록부 나무 사이의 앞뒤 순서를 확정해, 나중에 「해지가 거래보다 뒤였다」고 순서를 바꿀 수 없게 한다.</li>
+<li>③·④단계에서 확인서 본문에 두 L1 의 상태 확인, 추첨 증명, 서명 계층이 더해진다. 그때 형식 판을 올린다.</li></ul></section>
+<section><h2>6. 이용자 장부</h2>
+<p>장부 = 내 거래의 확인서를 <code>seq</code> 순서로 이어 붙인 것. 머리값<br><code>head_n = H("navi/v2/userchain" ‖ 0x00 ‖ {who, n, prev: head_{n-1}, txid, leaf})</code>. 포함 증명은 머리값에 넣지 않는다(나중에 다시 받으면 달라지므로). 코드: <code>lib/userchain.js</code>.</p>
+<p>기기는 확인서를 기록하기 전에 직접 검산한다.</p><ul>
+<li>서버 서명, 장부 포함, 두 당사자의 서명, 거래 번호, 접수 시각이 거래의 유효 시간 안인지</li>
+<li><b>내 칸의 기기 열쇠가 내가 가진 목록에 있는지.</b> 서버가 다른 열쇠로 내 서명을 꾸민 확인서는 받지 않는다. 이 목록은 서버가 아니라 기기와 백업에서 가져온다.</li>
+<li>순번과 직전 머리값이 내 장부에 이어지는지, 잔액이 음수가 되지 않는지</li>
+<li>보관한 서명들과 직접 모순되는 서명이 아닌지(같은 크기에 다른 뿌리 등)</li></ul>
+<ul><li><b>기록을 빠뜨리면 다음 거래를 못 한다.</b> 낡은 <code>prev</code> 를 가진 거래는 거부되므로, 빠진 확인서를 순서대로 받아 기록해야 한다. 뒤처진 다른 단말기도 갈라지지 않고 거부된다.</li>
+<li><b>다시 받기:</b> <code>{q:{net, log, who, device, from_seq, time}, sig}</code> 에 지금 권한이 있는 내 기기가 서명한다. 서버 시각과 5분 이내여야 하며 한 번에 최대 100건이다. 거래 번호나 신원 번호만으로는 받을 수 없다.</li>
+<li><b>기기를 잃으면</b> 백업을 되살리고 이후의 확인서를 다시 받는다. 거래 내용의 원문과 소금은 서버에서 되살릴 수 없다.</li>
+<li>같은 전송 문자열을 다시 접수하면 같은 자리의 확인서를 <code>duplicate: true</code> 로 돌려준다. 거래 번호는 같고 전송 문자열이 다르면(예: 패스키 확인값을 새로 만든 경우) <code>DUPLICATE_ID</code> 로 거부하며, 당사자는 「다시 받기」를 쓴다.</li></ul></section>
+<section><h2>7. 신원·열쇠 등록부</h2>
+<p>가입, 기기, 복구, 계정 닫기는 거래가 아니므로 <b>본적지 L1 의 등록부</b>에 따로 둔다. 상위 계층에는 등록부의 해시(뿌리)만 올린다.</p>
+<p>사건은 <code>{u, sig, uv?}</code>, <code>u</code> = <code>v, net, log, type, who, device, seq, prev, time, seen, body</code>. 사건 번호 = H("navi/v2/event" ‖ 0x00 ‖ u), 신원 번호 = 첫 사건의 번호, 사슬은 신원+기기별이다. <code>seen</code> 을 적으면 거래 나무의 그 크기에서의 뿌리가 일치해야 한다. 등록부 잎 = H(0x00 ‖ 정규화({at, e})).</p>
+<div class="t"><table><tr><th>종류</th><th>조건</th></tr>
 <tr><td>genesis</td><td>본인확인 증명(용도·사건 본문·기기·망·장부에 묶음, 유효 10분 이하, 일회용). 사람은 복구 열쇠와 패스키 필수. 서비스 신원은 별도 용도의 증명</td></tr>
 <tr><td>device.add / device.revoke</td><td>패스키 확인. 추가는 새 기기의 소유 증명. 마지막 기기와 마지막 패스키는 해지 불가</td></tr>
-<tr><td>recovery.request → finalize</td><td>복구 코드 서명 + SMS 재확인 증명 → 증인 시각 기준 72시간 → 새 기기만 남김. 복구 코드는 매번 교체. 대기 중 송금·기기 변경·계정 닫기 정지</td></tr>
+<tr><td>recovery.request → finalize</td><td>복구 코드 서명 + SMS 재확인 증명 → 서버 시각 기준 72시간 → 새 기기만 남김. 복구 코드는 매번 교체. 대기 중 돈 보내기·기기 변경·계정 닫기 정지</td></tr>
 <tr><td>recovery.veto</td><td>기존 기기 + 패스키 확인</td></tr>
-<tr><td>identity.close</td><td>패스키 확인. 잔액과 받지 않은 돈이 없어야 함</td></tr>
-<tr><td>act / read.sensitive</td><td>모든 일반 입력과 민감 조회. 행위 종류와 내용 약속값</td></tr>
-<tr><td>chat.checkpoint</td><td>무료 대화: 메시지는 기기가 하나씩 서명해 대화 사슬에 잇고, 끝값만 접수. 개수는 늘기만 함. 끝값 접수 전 구간은 고정되지 않으며 상대방 사본이 보완</td></tr>
-<tr><td>gdc.mint / burn</td><td>지정된 발행 신원만</td></tr>
-<tr><td>gdc.send / receive</td><td>보냄은 사람의 경우 패스키 확인. 받기는 지정된 상대가 한 번. 잔액 음수 불가</td></tr></table></div>
-<p>패스키 확인(<code>uv</code>)은 WebAuthn assertion(ES256)이며 질문값이 사건 번호다. 도메인과 출처는 규칙 설정에서만 가져온다.</p></section>
-<section><h2>5. L1 장부와 영수증</h2><p>RFC 6962·9162 방식의 Merkle 장부. 접수는 한 번에 하나씩 처리하고, 요약값 조회는 접수가 끝난 상태만 읽는다. 요약값(STH) = <code>net, log, size, root, time, value</code> + 장부 서명. <code>value</code> = 발행, 소각, 보유 합계, 미수취, 잔액 Merkle 뿌리(BMI). 항상 <code>발행 − 소각 = 보유 + 미수취</code>.</p></section>
-<section><h2>6. 계층 간 상호 검증 (ILMV)</h2><div class="t"><table><tr><th>원 문서 항목</th><th>구현</th></tr>
-<tr><td>① BLS 서명 유효성</td><td>Ed25519 서명 (원 문서와 다른 점)</td></tr><tr><td>② Merkle 증명 일관성 ⑥ 해시체인 연결</td><td>직전 수락 요약값과의 일관성 증명</td></tr><tr><td>③ 시각 신선도 ±5분</td><td>같음</td></tr><tr><td>④ 잔액 불변성·BMI</td><td>합계식과 발행·소각 단조성. BMI 재계산은 전체 감사에서</td></tr><tr><td>⑤ 순서 연속성</td><td>크기·시각이 줄지 않음</td></tr></table></div>
-<p>통과하면 상위가 연서한다. 불일치면 두 서명을 보존하고 그 하위 장부를 중단 표시한다(시각 신선도 실패는 거절만).</p></section>
-<section><h2>7. 확률적 계층 선택 (PLSM)</h2><p>원 공식과 표1을 그대로 쓴다: <code>h1 = SHA-256(H_doc ‖ ts)</code>, <code>r = SHA-256(h1) mod 1000</code> (ts는 8바이트 빅엔디언 밀리초). LCAT은 지역 경로의 최하위 공통 계층. 모든 사건은 소속 L1에 들어가고, PLSM은 추가로 직접 증언할 계층을 정한다(L1이면 추가 없음). 중요도 공식은 원문 그대로이며 ×10000 정수로 계산하고 25점이 저·고 경계다.</p></section>
-<section><h2>8. 독립 검사기</h2><p><code>node verify.js 검사묶음.json 기준값.json</code>. 장부 공개키 등 기준값은 검사 묶음과 다른 경로로 받는다. 검사한 것이 없으면 실패다.</p><ul>
-<li><b>공개 감사:</b> 요약값 서명, 잎 해시로 뿌리 재계산, 갈라진 장부, 단조성, 합계식, 상위 연서, 보관한 영수증. <b>업무 규칙은 확인하지 않는다.</b></li>
-<li><b>전체 감사:</b> 모든 사건을 규칙으로 다시 계산한다. 첫 위반에서 중단하며 뒤는 미검증이다.</li>
-<li>검사기는 받은 자료만 본다. 갈라진 장부를 잡으려면 서로 다른 곳에서 모은 요약값과 영수증을 함께 넣어야 한다.</li></ul></section>
-<section><h2>9. 지속 저장과 복구 (2단계)</h2>
-<p>L1 장부는 <code>server/witness.js</code> 를 실행하는 작은 전용 프로세스다. 데이터 폴더의 파일은 네 개다.</p>
+<tr><td>identity.close</td><td>패스키 확인. 잔액이 0 이어야 함</td></tr>
+</table></div><p>1단계에 있던 <code>act</code>, <code>read.sensitive</code>, <code>chat.checkpoint</code>, <code>gdc.*</code> 사건은 없앴다. 앞의 셋은 혼자 하는 기록이고, GDC 는 두 당사자의 거래가 되었다.</p></section>
+<section><h2>8. L1 장부</h2>
+<p>RFC 6962·9162 방식의 Merkle 나무 <b>둘</b>(거래, 등록부)이다. 접수는 한 번에 하나씩 처리하고, 요약값 조회는 접수가 끝난 상태만 읽는다. 요약값(STH) = <code>net, log, size, root, reg_size, reg_root, time, value</code> + 서버 서명. <code>value</code> = 발행, 소각, 보유 합계, 잔액 Merkle 뿌리(BMI). 항상 <code>발행 − 소각 = 보유</code>. (③단계에서 L1 사이의 유입·유출이 더해진다.)</p>
+<p>한 장부의 두 서명은 같은 크기에서 뿌리·가치가 같아야 하고, 한쪽은 거래가 더 길고 다른 쪽은 등록부가 더 길 수 없다. 어기면 두 서명 자체가 갈라진 장부의 증거다.</p></section>
+<section><h2>9. 계층 간 상호 검증 (ILMV)</h2>
+<div class="t"><table><tr><th>원 문서 항목</th><th>코드(<code>ParentVerifier</code>)</th></tr>
+<tr><td>① BLS 서명 유효성</td><td>Ed25519 서명 (원 문서와 다른 점)</td></tr>
+<tr><td>② Merkle 증명 일관성 ⑥ 해시체인 연결</td><td>직전 수락 요약값에 대한 두 나무의 일관성 증명</td></tr>
+<tr><td>③ 시각 신선도 ±5분</td><td>같음</td></tr>
+<tr><td>④ 잔액 불변성·BMI</td><td>합계식과 발행·소각 단조성. BMI 재계산은 전체 감사에서</td></tr>
+<tr><td>⑤ 순서 연속성</td><td>두 나무의 크기와 시각이 줄지 않음</td></tr>
+</table></div><p>통과하면 상위가 연서한다. 불일치면 두 서명을 보존하고 그 하위 장부를 중단 표시한다(시각 신선도 실패는 거절만). 이것은 두 장부 사이의 검증 함수일 뿐이다.</p>
+<p><b>확정한 주기적 상위 전송</b> <span class="no">미구현</span>: 하위 서버가 새 잎 해시와 서명한 뿌리·크기·시각·가치, 일관성 증명을 보낸다 → 상위가 뿌리를 다시 계산하고 덧붙이기 전용·순서·시각·가치를 확인한다 → 하위 뿌리를 <b>자기 나무의 잎 하나</b>로 기록하고 연서를 돌려준다 → L5 까지 같은 방식. 주기는 설정값이며 정하지 않았다.</p></section>
+<section><h2>10. 확률적 계층 선택 (PLSM) — 추첨과 서버 연결은 미구현</h2>
+<p>두 당사자의 최하위 공통 계층(LCAT) <b>이상</b>에서 표1의 확률(%)로 확인서에 서명할 계층을 고른다. 열은 L1 / L2 / L3 / L4 / L5, 중요도 25 미만이 저중요도다.</p><div class="t"><table><tr><th>LCAT</th><th>저중요도</th><th>고중요도</th></tr>
+<tr><td>L1 같음</td><td>50 / 30 / 12 / 6 / 2</td><td>15 / 20 / 30 / 25 / 10</td></tr>
+<tr><td>L2 같음</td><td>– / 55 / 27 / 13 / 5</td><td>– / 20 / 35 / 30 / 15</td></tr>
+<tr><td>L3 같음</td><td>– / – / 60 / 30 / 10</td><td>– / – / 25 / 45 / 30</td></tr>
+<tr><td>L4 같음</td><td>– / – / – / 70 / 30</td><td>– / – / – / 40 / 60</td></tr>
+<tr><td>다름</td><td>– / – / – / – / 100</td><td>– / – / – / – / 100</td></tr>
+</table></div><ul>
+<li><b>추첨:</b> 상위 서버의 거래별 VRF(RFC 9381). 두 서명과 순번 예약 뒤에, (당사자, 순번)마다 한 번만 뽑는다. <span class="no">미구현</span></li>
+<li>원 공식 <code>r = SHA-256(SHA-256(H_doc ‖ ts)) mod 1000</code> 은 <code>ts</code> 를 바꿔 가며 원하는 계층이 나올 때까지 다시 계산할 수 있어 쓰지 않는다. <code>lib/plsm.js</code> 에는 표1·LCAT·중요도 계산과 이 원 공식이 남아 있다.</li>
+<li>중요도 공식은 원문 그대로다(×10000 정수). 원 공식의 최댓값은 50.5점이며, 종류·계약 항목이 더하는 점수는 0.5 이하라 저·고 구분은 사실상 금액으로 정해진다.</li></ul></section>
+<section><h2>11. 확정했으나 아직 구현하지 않은 것</h2>
+<h3>두 L1 의 거래 (③)</h3><p>각 당사자의 본적지 L1 이 자기 사용자의 열쇠·순번·머리값·잔액을 확인하고 예약한 뒤 「상태 확인」에 서명한다 → PLSM 이 고른 계층의 서버가 두 서명과 상태 확인을 검증해 확인서를 발급한다 → 두 L1 이 확정한다. L1 은 시간 초과로 예약을 풀지 않고, 조정 서버가 서명한 <b>취소 확인</b>으로만 푼다. L1 사이의 유입과 유출은 거래 번호로 맞춰 본다.</p>
+<h3>국세청 보고 (⑤)</h3><p>두 당사자가 서명 전에 보고 항목을 확인한다. 관련 국가(기본은 두 당사자의 본적지 국가)의 <b>국세청 공개키로 암호화해 서버가 전달</b>한다. 본문의 <code>tax</code> 는 그 내용의 약속값이다. 확인서를 발급할 때 서버가 전달하고 접수 응답을 따로 기록한다. 보고 항목(거래 종류, 금액, 시각, 세무 식별 정보, 품목 요약 등)은 법령과 연계 절차로 정해야 한다. <b>지금 코드는 <code>tax</code> 칸이 32바이트인지만 확인하고 내용은 확인하지도 전달하지도 않는다. 실제 국세청 연계는 없다.</b></p></section>
+<section><h2>12. 독립 검사기</h2>
+<p><code>node verify.js 검사묶음.json 기준값.json</code>. 장부 공개키 등 기준값은 검사 묶음과 다른 경로로 받는다. 검사한 것이 없으면 실패다.</p><ul>
+<li><b>공개 감사:</b> 요약값 서명, 두 나무의 잎 해시(<code>leaf_hashes</code>, <code>reg_hashes</code>)로 뿌리 재계산, 갈라진 장부, 단조성, 합계식, 상위 연서, 보관한 확인서·영수증. <b>업무 규칙은 확인하지 않는다.</b></li>
+<li><b>전체 감사:</b> 모든 기록을 접수 순서대로 규칙으로 다시 계산한다(두 당사자의 서명 포함). 확인서 본문이 <code>reg_size</code> 까지 일치해야 하고, 서명한 모든 (거래 수, 등록부 수)가 그 순서에 있어야 한다. 첫 위반에서 중단하며 뒤는 미검증이다. 원문에는 당사자와 금액이 있으므로 감사인에게만 전달한다.</li>
+<li>검사기는 받은 자료만 본다. 갈라진 장부를 잡으려면 서로 다른 곳에서 모은 요약값과 확인서를 함께 넣어야 한다.</li></ul></section>
+<section><h2>13. 지속 저장과 복구</h2>
+<p>L1 장부는 <code>server/durable.js</code> 를 쓰는 작은 전용 프로세스다. 데이터 폴더의 파일은 네 개다.</p>
 <div class="t"><table><tr><th>파일</th><th>내용</th></tr>
 <tr><td><code>meta.json</code></td><td>형식, 망, 장부 이름, 본인확인 공개키, 패스키 도메인, 발행 신원, 장부 공개키</td></tr>
-<tr><td><code>journal.log</code></td><td>덧붙이기 전용. 한 줄 = 잎 해시, 공백, 잎 원문</td></tr>
+<tr><td><code>journal.log</code></td><td>덧붙이기 전용. 접수 순서 하나에 두 나무의 기록이 함께 있다. 한 줄 = 잎 해시, 공백, 잎 원문</td></tr>
 <tr><td><code>sths.log</code></td><td>덧붙이기 전용. 서명한 요약값 전부</td></tr>
 <tr><td><code>log.key</code></td><td>장부 서명키(비밀). 저장소에 올리지 않는다. <code>--key</code> 로 다른 위치를 지정할 수 있다</td></tr></table></div>
-<ul><li><b>순서:</b> 사건 줄 저장·fsync → 요약값 서명·저장·fsync → 공개와 응답. 그 전에는 영수증도 새 요약값도 보이지 않는다.</li>
+<ul><li><b>순서:</b> 기록 줄 저장·fsync → 요약값 서명·저장·fsync → 공개와 응답. 그 전에는 확인서도 새 요약값도 보이지 않는다(당사자의 「다시 받기」 포함).</li>
 <li><b>묶음 접수:</b> 대기 중인 접수를 최대 64건씩 차례로 검사해 한 번에 저장한다. 거절 응답도 저장 뒤에 보낸다.</li>
 <li><b>실패 시 중단:</b> 저장이 한 번이라도 실패하면 접수와 조회를 멈춘다. fsync 를 다시 시도하지 않는다.</li>
-<li><b>재시작:</b> 모든 사건을 저장된 접수 시각으로 규칙에 다시 통과시키고, 서명했던 모든 크기에서 뿌리와 가치 요약이 같은지 대조한다. 켜기 전에 사건 파일을 먼저 fsync 한다.</li>
+<li><b>재시작:</b> 모든 기록을 저장된 접수 시각으로 규칙에 다시 통과시키고, 서명했던 모든 (거래 수, 등록부 수)에서 두 뿌리와 가치 요약이 같은지 대조한다. 그 순서에 없는 서명이 하나라도 있으면 켜지 않는다. 켜기 전에 사건 파일을 먼저 fsync 한다.</li>
 <li><b>복구하는 것:</b> 줄바꿈 없이 끝난 마지막 조각만 <code>.torn</code> 파일로 옮긴다. 그 밖의 손상, 서명한 크기보다 짧은 장부, 서명 기록 유실은 켜지 않는다.</li>
 <li><b>되감기의 한계:</b> 데이터 폴더 전체가 옛 시점으로 돌아가면 폴더 안의 정보만으로는 알 수 없다. 장부 밖에 모은 요약값을 <code>--anchor</code> 로 주면 거부한다. 자동 수집은 상위 계층·외부 고정 단계에서 한다.</li>
 <li><b>기록자는 하나:</b> 리눅스 추상 소켓, 윈도우 이름 있는 파이프로 잠근다. 프로세스가 죽으면 풀린다. 한 컴퓨터(같은 네트워크 이름공간) 안에서만 유효하므로 폴더를 공유 저장소에 두거나 여러 컨테이너에서 열면 안 된다.</li>
-<li><b>재전송:</b> 응답을 받지 못했으면 <b>같은 전송 문자열</b>을 다시 보낸다. 이미 기록됐으면 원래 자리의 영수증을 <code>duplicate: true</code> 와 함께 돌려준다.</li></ul></section>
-<section><h2>10. 접수 API (2단계)</h2><div class="t"><table><tr><th>요청</th><th>응답</th></tr>
-<tr><td><code>POST /v2/events</code> (본문 = 전송 문자열, 16,384바이트 이하)</td><td>영수증 <code>{id, who, at, index, proof, sth}</code></td></tr>
+<li><b>재전송:</b> 응답을 받지 못했으면 <b>같은 전송 문자열</b>을 다시 보낸다. 이미 기록됐으면 원래 자리의 확인서(등록부는 영수증)를 <code>duplicate: true</code> 와 함께 돌려준다.<br>저장 형식은 <code>navi-v2-ledger-2</code> 이며 1·2단계의 시험 장부는 열지 않는다(운영한 장부가 없어 이전 절차는 없다).</li></ul></section>
+
+<section><h2>14. 접수 API</h2>
+<div class="t"><table><tr><th>요청</th><th>응답</th></tr>
+<tr><td><code>POST /v2/tx</code> (거래 전송 문자열)</td><td>확인서 <code>{txid, core, index, proof, sth}</code></td></tr>
+<tr><td><code>POST /v2/events</code> (등록부 사건)</td><td>영수증 <code>{id, who, at, index, proof, sth}</code></td></tr>
+<tr><td><code>POST /v2/fetch</code> (당사자 기기가 서명한 요청)</td><td><code>{from_seq, receipts}</code></td></tr>
 <tr><td><code>GET /v2/sth</code></td><td>저장을 마친 최신 요약값</td></tr>
-<tr><td><code>GET /v2/consistency?from=&amp;to=</code></td><td>일관성 증명</td></tr>
-<tr><td><code>GET /v2/receipt?id=</code></td><td>포함 증명과 요약값</td></tr>
-<tr><td><code>GET /v2/leaf-hashes?from=&amp;count=</code></td><td>잎 해시(한 번에 최대 1,000개)</td></tr></table></div>
-<p>사건 원문은 API 로 내주지 않는다. 거절은 422 와 사유 코드, 대기열 초과·중단은 503, 속도 제한은 429다. 기본으로 <code>127.0.0.1</code> 에만 열린다. TLS 와 이용자별 속도 제한은 앞단 중계가 맡아야 한다(접수 API 의 제한은 접속지 주소 기준이라, 중계 뒤에서는 전체에 대한 상한이 된다).</p>
-<p><code>node server/cli.js init &lt;폴더&gt; &lt;설정.json&gt;</code>, <code>check</code>, <code>set-issuer</code>, <code>serve</code>, <code>export</code>. <code>export</code> 의 기본 묶음은 해시와 요약값만 담고, <code>--full</code> 은 사건 원문을 담으므로 감사인에게만 전달한다.</p></section>
-<section><h2>11. 2단계까지의 범위 밖과 남은 한계</h2><p>SMS 본인확인 서비스, 이용자별 속도 제한, 화면, 암호화 백업과 중개, 에스크로, 상위 계층 배치·외부 고정·공개 시각 증명, PLSM의 실제 연결, LPBFT, 데이터 가용성(삭제정정 부호), 운영 열쇠 교체.</p>
-<ul><li>실제 전원 차단, 디스크의 쓰기 거짓 보고는 시험하지 않았다. 프로세스 강제 종료와 파일 잘라내기·저장 실패 주입으로 시험했다.</li><li>장부와 색인을 모두 메모리에 올린다. 요약값 기록은 접수 묶음과 1분 주기 재서명마다 늘어, 오래 운영하면 재시작이 느려진다. 압축(점검 지점)은 아직 없다.</li><li>독립 검사기는 요약값마다 뿌리를 처음부터 계산하므로 큰 장부에서는 느리다. 공개 검사기 단계에서 고친다.</li><li>장부 서명키는 파일로 둔다. 윈도우에서는 파일 권한 0600 이 적용되지 않는다. 키 교체 절차는 없다.</li></ul><p><code>vectors/vectors.json</code>은 고정 시험 벡터(시험 전용 열쇠)이고, <code>conformance.html</code>은 브라우저에서 같은 벡터를 실행한다. 시험: <code>node --test test/*.test.js</code>, 실제 브라우저: <code>python3 test/browser/check.py</code>.</p></section>
+<tr><td><code>GET /v2/consistency?tree=tx|reg&amp;from=&amp;to=</code></td><td>일관성 증명</td></tr>
+<tr><td><code>GET /v2/leaf-hashes?tree=tx|reg&amp;from=&amp;count=</code></td><td>잎 해시(한 번에 최대 1,000개)</td></tr>
+</table></div><p>본문은 16,384바이트 이하다. 번호만으로 확인서를 주던 <code>GET /v2/receipt?id=</code> 는 없앴다. 거절은 422 와 사유 코드, 대기열 초과·중단은 503, 속도 제한은 429다. 기본으로 <code>127.0.0.1</code> 에만 열린다. TLS 와 이용자별 속도 제한은 앞단 중계가 맡아야 한다(접수 API 의 제한은 접속지 주소 기준이라, 중계 뒤에서는 전체에 대한 상한이 된다).</p>
+<p><code>node server/cli.js init &lt;폴더&gt; &lt;설정.json&gt;</code>, <code>check</code>, <code>set-issuer</code>, <code>serve</code>, <code>export</code>. <code>export</code> 의 기본 묶음은 해시와 요약값만 담고, <code>--full</code> 은 기록 원문을 담으므로 감사인에게만 전달한다.</p></section>
+<section><h2>15. 구현에서 정한 기본값</h2>
+<p>확정한 규약에 값이 없어 구현하면서 정한 것이다. 바꿀 수 있다.</p><ul><li>거래 유효 시간 상한 24시간, 서버 시각보다 앞선 <code>created</code> 허용 5분</li><li>확인서 본문의 <code>reg_size</code>, 요약값 하나에 두 나무의 뿌리</li><li>「다시 받기」의 시각 허용 5분, 한 번에 100건</li><li>거래 번호가 같고 전송 문자열이 다르면 <code>DUPLICATE_ID</code></li><li>복구 대기 중 정지는 돈을 보내는 쪽(A)에만 적용한다. 돈 받기와 금액 없는 합의는 기존 기기로 할 수 있다.</li></ul></section>
+<section><h2>16. 남은 한계</h2>
+<ul>
+<li><b>서명한 거래는 만료 전까지 누구든 접수할 수 있다.</b> 먼저 무효로 하려면 그 순번을 쓰는 다른 거래가 접수되어야 한다.</li>
+<li><b>상대방의 열쇠는 서버 확인에 의존한다.</b> 기기는 상대 서명이 본문에 적힌 열쇠의 것인지는 검산하지만, 그 열쇠가 상대의 등록 열쇠인지는 검산하지 못한다. 이를 속이려면 서버가 등록부까지 조작해야 하며, 전체 감사에서 드러난다. 서버 혼자서 위조할 수 없다는 설명은 이 범위를 넘겨 적용할 수 없다.</li>
+<li>접수 시각 <code>at</code> 은 서버가 정한다. 기기는 거래의 유효 시간 안인지만 확인한다.</li>
+<li>기기의 장부 검사는 보관한 서명과 <b>직접</b> 모순되는 경우만 잡는다. 크기가 다른 서명 사이는 공개 API 의 일관성 증명을 받아 <code>checkGrowth</code> 로 확인해야 하며, 이를 자동으로 하는 기기 앱은 아직 없다.</li>
+<li>「다시 받기」 요청이 가로채이면 5분 안에는 그대로 다시 쓸 수 있다. TLS 를 전제로 한다.</li>
+<li>L1 하나에서는 서버의 서명이 하나뿐이다. 여러 계층의 서명과 상위 연동(③·④) 전에는 운영자가 갈라진 장부를 만들어도 서로 다른 서명을 비교하기 전에는 드러나지 않는다.</li>
+<li>SMS 본인확인 서비스, 이용자별 속도 제한, 화면, 암호화 백업, 에스크로, 외부 고정·공개 시각 증명, LPBFT, 데이터 가용성(삭제정정 부호), 서버 열쇠 교체는 없다.</li>
+<li>실제 전원 차단, 디스크의 쓰기 거짓 보고는 시험하지 않았다. 프로세스 강제 종료와 파일 잘라내기·저장 실패 주입으로 시험했다.</li>
+<li>장부, 색인, 확인서 본문을 모두 메모리에 올린다. 요약값 기록은 접수 묶음과 1분 주기 재서명마다 늘어, 오래 운영하면 재시작이 느려진다. 압축(점검 지점)은 아직 없다.</li>
+<li>독립 검사기는 요약값마다 뿌리를 처음부터 계산하므로 큰 장부에서는 느리다.</li>
+<li>서버 서명키는 파일로 둔다. 윈도우에서는 파일 권한 0600 이 적용되지 않는다. 키 교체 절차는 없다.</li></ul>
+<p><code>vectors/vectors.json</code>은 고정 시험 벡터(시험 전용 열쇠)이고, <code>conformance.html</code>은 브라우저에서 같은 벡터를 실행한다. 시험: <code>node --test test/*.test.js</code>, 실제 브라우저: <code>python3 test/browser/check.py</code>.</p></section>
 </main></body></html>

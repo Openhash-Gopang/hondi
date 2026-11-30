@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { world, B } from './helpers.js';
-import { initLedger, setIssuer, DurableWitness } from '../server/witness.js';
+import { initLedger, setIssuer, DurableLedger } from '../server/durable.js';
 
 export const CLI = fileURLToPath(new URL('../server/cli.js', import.meta.url));
 
@@ -18,12 +18,12 @@ export async function durableWorld(t, { live = false, people = 0, fund = 100 } =
     makeLog: async (W, base) => {
       W.logKey = await B.keyFromSeed(seed); clock.now = () => (live ? Date.now() : W.now);
       await initLedger(dir, { net: base.net, log: base.log, attester: base.attester, rpId: base.rpId, origins: base.origins }, { seed, clock: clock.now });
-      return DurableWitness.open(dir, { clock: clock.now });
+      return DurableLedger.open(dir, { clock: clock.now });
     },
-    onBank: async W => { await W.log.close(); await setIssuer(dir, W.bank.who); W.log = await DurableWitness.open(dir, { clock: clock.now }); },
+    onBank: async W => { await W.log.close(); await setIssuer(dir, W.bank.who); W.log = await DurableLedger.open(dir, { clock: clock.now }); },
   });
   W.dir = dir; W.clock = clock.now;
-  W.reopen = async (o = {}) => { await W.log.close(); W.log = await DurableWitness.open(dir, { clock: clock.now, ...o }); return W.log; };
+  W.reopen = async (o = {}) => { await W.log.close(); W.log = await DurableLedger.open(dir, { clock: clock.now, ...o }); return W.log; };
   W.people = [];
   for (let i = 0; i < people; i++) { if (live) W.now = Date.now(); const p = await W.join(); await W.fund(p, fund); W.people.push(p); }
   t.after(async () => { await W.log.close().catch(() => {}); await rm(dir, { recursive: true, force: true }); });
