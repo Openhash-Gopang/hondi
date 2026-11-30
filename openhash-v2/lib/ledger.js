@@ -6,11 +6,13 @@ import { leafHash, treeHash, inclusionProof, consistencyProof, verifyInclusion, 
 
 export const leafData = (at, e) => canon({ at, e });
 /** 가치 불변 요약 (BIVM·BMI): 발행 − 소각 = 보유 합계 + 미수취. bmi = (신원, 잔액) 의 Merkle 뿌리 */
-export async function valueSummary(state) {
+/** @param bmiOf 서버가 같은 값을 더 빨리 계산할 때 넘기는 함수 (await 전에 동기로 부른다). 없으면 기준 계산. */
+export async function valueSummary(state, bmiOf) {
   const { minted, burned } = state;                                  // 첫 await 전에 필요한 값을 모두 읽는다
   let held = 0, inflight = 0;
   for (const a of state.accounts.values()) held += a.balance;
   for (const s of state.sends.values()) if (!s.received) inflight += s.amount;
+  if (bmiOf) return { minted, burned, held, inflight, bmi: bmiOf(state.accounts) };
   const rows = [...state.accounts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const leaves = []; for (const [who, a] of rows) leaves.push(await leafHash(canon({ who, balance: a.balance })));
   return { minted, burned, held, inflight, bmi: hex(await treeHash(leaves)) };
