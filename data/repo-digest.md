@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 14:21 KST · 기준 커밋 40c8e874
+- 갱신: 2026-11-30 14:23 KST · 기준 커밋 2b977c5b
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1337 from Openhash-Gopang/chore/pdv-collection-rules-1411
+- 2026-11-30 PDV 기록 컬렉션 규칙 갱신
 - 2026-11-30 Merge pull request #1336 from Openhash-Gopang/fix/pdv-report-route-1411
 - 2026-11-30 PDV 기록 전송 경로 통일
 - 2026-11-30 Merge pull request #1335 from Openhash-Gopang/chore/invite-collection-rules-1352
@@ -42,8 +44,6 @@
 - 2026-11-26 Merge pull request #1318 from Openhash-Gopang/fix/no-charge-unverified-guid
 - 2026-11-26 fix(billing): 로그인 확인이 안 된 guid 는 대화 과금에 쓰지 않는다
 - 2026-11-26 Merge pull request #1317 from Openhash-Gopang/feat/login-gate-log
-- 2026-11-26 feat(auth): AI 호출 공통 로그인 확인(기록 모드)과 화면의 로그인 증명 자동 첨부
-- 2026-11-26 Merge pull request #1316 from Openhash-Gopang/fix/system-routes-lock
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
