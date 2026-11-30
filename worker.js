@@ -5471,114 +5471,12 @@ async function handleKlawQuota(request, url, env, corsHeaders) {
 
 
 // ═══════════════════════════════════════════════════════════
-// 일정 관리(캘린더) — 시민 티어 신규 항목 (2026-08-11 신설)
-// 이전엔 대응 서비스가 전혀 없던 완전 신규 영역. seller_reviews와 동일
-// MVP 컨벤션(guid 소유).
-// 2026-11-30: 네 동작 모두 본인 로그인 증명이 필요하고, 수정·삭제는 그 일정의 주인만 할 수 있다.
+// 일정 관리(캘린더) — 2026-11-30: 서버는 일정을 받지도 주지도 않는다.
+// 원본은 사용자의 기기에 두고(schedule-store.js), 보관 사본은 기기에서 암호화한 PDV 백업에만 담긴다.
+// 예전 화면이 남아 있는 기기에는 새로고침을 안내한다.
 // ═══════════════════════════════════════════════════════════
-
-// 레코드 id 는 L1 주소에 그대로 들어가므로 영숫자·_·- 만 받는다(../ 로 다른 컬렉션을 가리키지 못하게).
-const _SCHEDULE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
-async function _scheduleRecord(token, id) {
-  const res = await fetch(`${L1_DEFAULT}/api/collections/citizen_schedule/records/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-// POST /schedule/list { guid, phone_verify_token | gopang_token }
-async function handleScheduleList(request, env, corsHeaders) {
-  const body = await request.json().catch(() => null);
-  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
-  const guid = String(body.guid || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const denied = await _requireOwner(env, body, guid, corsHeaders);
-  if (denied) return denied;
-  try {
-    const token = await _l1AdminToken(env);
-    const filter = encodeURIComponent(`user_guid='${guid}'`);
-    const res = await fetch(`${L1_DEFAULT}/api/collections/citizen_schedule/records?filter=${filter}&sort=scheduled_at&perPage=200`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json().catch(() => ({ items: [] }));
-    return new Response(JSON.stringify({ source: 'live', guid, items: data.items || [] }), { headers: corsHeaders });
-  } catch (e) {
-    return _err(502, 'SCHEDULE_LIST_FAILED', e.message, corsHeaders);
-  }
-}
-
-async function handleScheduleSave(request, env, corsHeaders) {
-  let body;
-  try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = String(body?.guid || '').trim();
-  const isUpdate = !!body?.id;
-  const status = (body?.status || 'upcoming').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const denied = await _requireOwner(env, body, guid, corsHeaders);
-  if (denied) return denied;
-  if (isUpdate && !_SCHEDULE_ID_RE.test(String(body.id))) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
-  if (!isUpdate && !(body.title || '').trim()) return _err(400, 'MISSING_TITLE', 'title 필수', corsHeaders);
-  if (!isUpdate && !body.scheduled_at) return _err(400, 'MISSING_SCHEDULED_AT', 'scheduled_at 필수', corsHeaders);
-  if (!['upcoming', 'done', 'cancelled'].includes(status)) return _err(400, 'INVALID_STATUS', 'status는 upcoming/done/cancelled 중 하나', corsHeaders);
-
-  try {
-    const token = await _l1AdminToken(env);
-    if (isUpdate) {
-      const cur = await _scheduleRecord(token, body.id);
-      if (!cur || cur.user_guid !== guid) return _err(404, 'SCHEDULE_NOT_FOUND', '일정을 찾을 수 없습니다', corsHeaders);
-    }
-    // 부분 업데이트 — 넘어온 필드만 patch(상태만 바꾸는 호출이 다른 값을
-    // 지우지 않도록. biz_staff_tasks와 동일 원칙).
-    const payload = { status };
-    if (body.title !== undefined) payload.title = (body.title || '').trim();
-    if (body.description !== undefined) payload.description = (body.description || '').trim() || null;
-    if (body.scheduled_at !== undefined) payload.scheduled_at = body.scheduled_at;
-    if (!isUpdate) {
-      payload.user_guid = guid;
-      payload.title = (body.title || '').trim();
-      payload.scheduled_at = body.scheduled_at;
-      payload.created_at = new Date().toISOString();
-    }
-    const url = isUpdate
-      ? `${L1_DEFAULT}/api/collections/citizen_schedule/records/${body.id}`
-      : `${L1_DEFAULT}/api/collections/citizen_schedule/records`;
-    const res = await fetch(url, {
-      method: isUpdate ? 'PATCH' : 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text().catch(() => '')}`);
-    const rec = await res.json();
-    return new Response(JSON.stringify({ ok: true, item: rec }), { headers: corsHeaders });
-  } catch (e) {
-    return _err(502, 'SCHEDULE_SAVE_FAILED', e.message, corsHeaders);
-  }
-}
-
-async function handleScheduleDelete(request, env, corsHeaders) {
-  let body;
-  try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const id = String(body?.id || '').trim();
-  const guid = String(body?.guid || '').trim();
-  if (!id) return _err(400, 'MISSING_ID', 'id 필수', corsHeaders);
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const denied = await _requireOwner(env, body, guid, corsHeaders);
-  if (denied) return denied;
-  if (!_SCHEDULE_ID_RE.test(id)) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
-  try {
-    const token = await _l1AdminToken(env);
-    const cur = await _scheduleRecord(token, id);
-    if (!cur) return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders }); // 이미 없는 일정
-    if (cur.user_guid !== guid) return _err(404, 'SCHEDULE_NOT_FOUND', '일정을 찾을 수 없습니다', corsHeaders);
-    const res = await fetch(`${L1_DEFAULT}/api/collections/citizen_schedule/records/${id}`, {
-      method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` },
-    });
-    if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
-    return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders });
-  } catch (e) {
-    return _err(502, 'SCHEDULE_DELETE_FAILED', e.message, corsHeaders);
-  }
+function handleScheduleGone(corsHeaders) {
+  return _err(410, 'SCHEDULE_ON_DEVICE', '일정은 이제 이 기기에만 저장합니다. 화면을 새로고침해 주세요.', corsHeaders);
 }
 
 
@@ -14571,9 +14469,7 @@ export default {
     if (pathname === '/klaw/sessions' && request.method === 'POST') return handleKlawSessionsSave(request, env, corsHeaders);
     // 2026-08-13 신설 — 사고실험 F2 대응(일일 판결 생성 잔여 횟수 조회)
     if (pathname === '/klaw/quota' && request.method === 'GET') return handleKlawQuota(request, url, env, corsHeaders);
-    if (pathname === '/schedule/list' && request.method === 'POST') return handleScheduleList(request, env, corsHeaders);
-    if (pathname === '/schedule/save' && request.method === 'POST') return handleScheduleSave(request, env, corsHeaders);
-    if (pathname === '/schedule/delete' && request.method === 'POST') return handleScheduleDelete(request, env, corsHeaders);
+    if (pathname.startsWith('/schedule/')) return handleScheduleGone(corsHeaders);
     // ── 메일 발송(수신은 미구현) — 시민 티어 신규 항목 (2026-08-11 신설) ──
     // K-Mail 사용자 발신(2026-09-01, handleMailSend 대체 — 위 표식 참고).
     // gov-mail(hondi.org, 관리자 전용)과 도메인·인증 방식 모두 별개 —

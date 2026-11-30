@@ -60,10 +60,6 @@ async function call(path, body, method = 'POST') {
 const snapshot = () => JSON.stringify([db, [...kv]]);
 
 const attacks = (guid) => [
-  ['/schedule/list', { guid }],
-  ['/schedule/save', { guid, title: '끼워넣기', scheduled_at: '2026-12-01T00:00:00Z' }],
-  ['/schedule/save', { guid, id: 'sch000000000001', status: 'done' }],
-  ['/schedule/delete', { guid, id: 'sch000000000001' }],
   ['/orchestration/project-state/save', { guid, project_id: 'p-1', goal: '덮어쓰기', status: 'abandoned' }],
   ['/orchestration/project-state/query', { guid }],
   ['/pdv/relay/push', { guid, sealed: { x: 1 } }],
@@ -71,7 +67,7 @@ const attacks = (guid) => [
   ['/pdv/relay/ack', { guid, ids: [crypto.createHash('sha256').update('"s"').digest('hex')] }],
 ];
 
-test('아홉 요청 모두: 증명이 없거나, 남의 증명이거나, 만료·위조면 거절하고 아무것도 읽거나 바꾸지 않는다', async () => {
+test('다섯 요청 모두: 증명이 없거나, 남의 증명이거나, 만료·위조면 거절하고 아무것도 읽거나 바꾸지 않는다', async () => {
   const cases = [
     ['증명 없음', {}, 401], ['남의 전화 토큰', B, 403], ['남의 지갑 토큰', { gopang_token: walletTok('g-bob') }, 403],
     ['만료', { phone_verify_token: pvt('tid-alice', -1000) }, 401], ['위조', { phone_verify_token: pvt('tid-alice').slice(0, -2) + '00' }, 401],
@@ -90,34 +86,17 @@ test('아홉 요청 모두: 증명이 없거나, 남의 증명이거나, 만료�
 
 test('공개키가 등록되지 않은 계정의 지갑 토큰은 받지 않는다', async () => {
   reset();
-  assert.equal((await call('/schedule/list', { guid: 'g-nokey', gopang_token: walletTok('g-nokey') })).status, 401);
+  assert.equal((await call('/orchestration/project-state/query', { guid: 'g-nokey', gopang_token: walletTok('g-nokey') })).status, 401);
 });
 
 test('옛 GET 방식(guid 만)은 아무것도 주지 않는다', async () => {
   reset(); kv.set('pdvrelay:g-alice', JSON.stringify([{ sealed: 's', ts: 1 }]));
-  for (const p of ['/schedule/list?guid=g-alice', '/pdv/relay/pull?guid=g-alice', '/orchestration/project-state/query?guid=g-alice']) {
+  for (const p of ['/pdv/relay/pull?guid=g-alice', '/orchestration/project-state/query?guid=g-alice']) {
     const r = await call(p, null, 'GET');
     assert.ok(r.status >= 400, p);
     assert.ok(!r.data.items, p);
   }
   assert.ok(kv.has('pdvrelay:g-alice'), '대기열은 남아 있다');
-});
-
-test('로그인한 사람도 남의 일정 id 는 수정·삭제할 수 없다', async () => {
-  reset(); const before = snapshot();
-  assert.equal((await call('/schedule/save', { guid: 'g-bob', id: 'sch000000000001', title: '바꿈', ...B })).status, 404);
-  assert.equal((await call('/schedule/delete', { guid: 'g-bob', id: 'sch000000000001', ...B })).status, 404);
-  assert.equal(snapshot(), before);
-});
-
-test('일정 id 로 다른 컬렉션을 가리킬 수 없다', async () => {
-  for (const id of ['../../profiles/records/a', 'x/../../project_states/records/prj000000000001', 'a?x=1', 'a#b', '%2e%2e']) {
-    for (const path of ['/schedule/delete', '/schedule/save']) {
-      reset();
-      assert.equal((await call(path, { guid: 'g-bob', id, ...B })).status, 400, `${path} ${id}`);
-      assert.deepEqual(l1Calls, []);
-    }
-  }
 });
 
 test('로그인한 사람도 남의 project_id 를 덮어쓸 수 없다', async () => {
@@ -131,27 +110,26 @@ test('필터 문자열에 끼워 넣는 값은 거절한다', async () => {
   reset();
   assert.equal((await call('/orchestration/project-state/save', { guid: 'g-bob', project_id: 'x" || guid!="', goal: 'g', status: 's', ...B })).status, 400);
   assert.equal((await call('/orchestration/project-state/query', { guid: 'g-bob', status: 'x" || guid!="', ...B })).status, 400);
-  assert.equal((await call('/schedule/list', { guid: "g-bob' || user_guid!='", ...B })).status, 400);
   assert.deepEqual(l1Calls, []);
 });
 
-test('본인: 일정 조회·추가·완료·삭제', async () => {
-  reset();
-  const l = await call('/schedule/list', { guid: 'g-alice', ...A });
-  assert.deepEqual([l.status, l.data.items.length], [200, 1]);
-  const n = await call('/schedule/save', { guid: 'g-alice', title: '새 일정', scheduled_at: '2026-12-01T00:00:00Z', ...A });
-  assert.equal(n.status, 200); assert.equal(n.data.item.user_guid, 'g-alice');
-  const d = await call('/schedule/save', { guid: 'g-alice', id: 'sch000000000001', status: 'done', ...A });
-  assert.deepEqual([d.status, d.data.item.status, d.data.item.title], [200, 'done', '병원']);
-  assert.equal((await call('/schedule/delete', { guid: 'g-alice', id: 'sch000000000001', ...A })).status, 200);
-  assert.equal((await call('/schedule/delete', { guid: 'g-alice', id: 'sch000000000001', ...A })).status, 200, '이미 없으면 성공');
-  assert.equal(db.citizen_schedule.length, 1);
+test('일정 경로는 로그인한 본인에게도 닫혀 있고, 서버 저장소를 읽거나 쓰지 않는다', async () => {
+  for (const path of ['/schedule/list', '/schedule/save', '/schedule/delete', '/schedule/delete?id=x']) {
+    for (const method of ['POST', 'GET']) {
+      reset(); const before = snapshot();
+      const r = await call(path, { guid: 'g-alice', id: 'sch000000000001', title: 't', ...A }, method);
+      assert.equal(r.status, 410, `${method} ${path}`);
+      assert.equal(snapshot(), before);
+      assert.deepEqual(l1Calls, []);
+      assert.ok(!r.data.items);
+    }
+  }
 });
 
 test('본인: 지갑 토큰, 그리고 쿠키가 다른 계정이어도 지갑 토큰이 맞으면 통과', async () => {
   reset();
-  assert.equal((await call('/schedule/list', { guid: 'g-alice', gopang_token: walletTok('g-alice') })).status, 200);
-  assert.equal((await call('/schedule/list', { guid: 'g-alice', ...B, gopang_token: walletTok('g-alice') })).status, 200);
+  assert.equal((await call('/orchestration/project-state/query', { guid: 'g-alice', gopang_token: walletTok('g-alice') })).status, 200);
+  assert.equal((await call('/orchestration/project-state/query', { guid: 'g-alice', ...B, gopang_token: walletTok('g-alice') })).status, 200);
 });
 
 test('본인: 프로젝트 상태 저장·갱신·조회(증명은 저장하지 않는다)', async () => {
@@ -203,14 +181,12 @@ test('남은 항목의 보관 기한은 늘어나지 않는다', async () => {
   assert.ok(puts[0].expirationTtl >= 60 && puts[0].expirationTtl <= 201, String(puts[0].expirationTtl));
 });
 
-test('화면 코드: 세 호출부가 POST 로 증명을 보낸다', async () => {
+test('화면 코드: 두 호출부가 POST 로 증명을 보낸다', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-  const rec = read('src/gopang/pdv/record.js'), wal = read('gopang-wallet.js'), sch = read('schedule.html');
+  const rec = read('src/gopang/pdv/record.js'), wal = read('gopang-wallet.js');
   assert.ok(!/project-state\/query'\s*\+/.test(rec));
   assert.equal((rec.match(/\.\.\.\(await pdvProof\(guid\)\)/g) || []).length >= 2, true);
   assert.ok(!wal.includes('/pdv/relay/pull?'));
   assert.ok(wal.includes('...(await relayProof(guid, global.gopangWallet))'));
-  assert.ok(!/fetch\(`\$\{WORKER_URL\}\/schedule\//.test(sch));
-  assert.equal((sch.match(/api\('\/schedule\//g) || []).length, 4);
 });
