@@ -8,7 +8,8 @@
  *   - 원문은 localStorage에 보존, OpenHash에는 해시만 기록
  */
 import { history, L1_PDV_URL, L1_ANCHOR_URL } from './state.js';
-import { USER_GUID } from './state.js';
+import { USER_GUID, PROXY } from './state.js';
+import { pdvProof } from '../pdv/pdv-auth.js';
 
 const DOMAIN_PATTERNS = {
   ECO: /금융|투자|세금|결제|송금|보험|연금|대출|환율|주식|가계부/,
@@ -179,24 +180,20 @@ async function _saveSessionOnce() {
         why:   { goal: '세션 데이터 PDV 기록' },
       };
 
-      // T-C: L1 pdv_records 직접 기록 (Worker pdv 리포트 대체)
-      fetch(L1_PDV_URL, {
+      // 기록은 본인 확인을 하는 서버(/pdv/report)를 거친다 — 내용은 보내지 않고 해시만 보낸다
+      pdvProof(USER_GUID).then(proof => fetch(`${PROXY}/pdv/report`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
-          guid:         USER_GUID,
-          report_id:    `${sessionId}:gopang-session`,
-          reporter_svc: _report.reporter_svc,
-          svc:          _report.svc,
-          type:         _report.type,
-          summary:      _report.what.summary,
-          summary_6w:   JSON.stringify(_report),
-          block_hash:   _report.block_hash,
-          risk_level:   'low',
-          source:       _report.svc,
-          openhash_anchored: !!_report.block_hash,
+          ...proof,
+          report: {
+            svc: _report.svc, type: _report.type, reporter_svc: _report.reporter_svc,
+            session_id: _report.session_id, block_hash: _report.block_hash,
+            who: _report.who, when: _report.when, content_hash: sessionHash,
+          },
         }),
-      }).catch(e => console.warn('[Session] L1 pdv_records 전송 실패 (무시):', e.message));
+      })).catch(e => console.warn('[Session] PDV 기록 전송 실패 (무시):', e.message));
 
       fetch(L1_ANCHOR_URL, {
         method:  'POST',

@@ -11,6 +11,7 @@ import {
   _rtcConn, _rtcChannel, _signalPoll,
 } from '../core/state.js';
 import { appendBubble } from './bubble.js';
+import { pdvProof } from '../pdv/pdv-auth.js';
 import { diag, diagEnv, diagConn } from '../core/diag.js';   // 2026-11-19 임시 진단(원인 확정 후 제거)
 let _diagT0 = 0;   // 진단: 이번 통화 시작 시각(ms)
 const _dt = () => (_diagT0 ? Date.now() - _diagT0 : -1);   // 통화 시작 후 경과 ms
@@ -1164,26 +1165,20 @@ async function _saveP2PSession(messages, peer, startedAt) {
     console.warn('[P2P] localStorage 백업 실패:', e.message);
   }
 
-  // ⑦ T-C: L1 pdv_records 직접 기록 (Worker pdv 리포트 대체)
+  // ⑦ 기록은 본인 확인을 하는 서버(/pdv/report)를 거친다 — 상대방 이름과 내용은 보내지 않고 해시만 보낸다
   {
-    const _what  = { summary: `P2P 대화 종료 — ${peer.handle}와 ${messages.length}턴` };
-    await fetch(L1_PDV_URL, {
+    await fetch(`${PROXY}/pdv/report`, {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        guid:         _USER.ipv6,
-        report_id:    `${sessionId}:gopang-p2p`,
-        reporter_svc: 'gopang-p2p',
-        svc:          'gopang',
-        type:         'p2p_conversation',
-        summary:      _what.summary,
-        summary_6w:   JSON.stringify({ who: sixW.who, when: sixW.when, where: sixW.where, what: sixW.what, how: sixW.how, why: sixW.why }),
-        block_hash:   entryHash,
-        risk_level:   'low',
-        source:       'gopang',
-        openhash_anchored: !!entryHash,
+        ...(await pdvProof(_USER.ipv6)),
+        report: {
+          svc: 'gopang', type: 'p2p_conversation', reporter_svc: 'gopang-p2p',
+          session_id: sessionId, block_hash: entryHash,
+          who: { ipv6: _USER.ipv6 }, when: now, content_hash: contentHash,
+        },
       }),
-    }).catch(e => console.warn('[P2P] L1 pdv_records 전송 실패 (무시):', e.message));
+    }).catch(e => console.warn('[P2P] PDV 기록 전송 실패 (무시):', e.message));
 
     if (entryHash) {
       fetch(L1_ANCHOR_URL, {

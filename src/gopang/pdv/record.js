@@ -3,6 +3,7 @@
  */
 import { USER_GUID, _USER, _userLocation } from '../core/state.js';
 import { CFG } from '../core/config.js';
+import { pdvProof } from './pdv-auth.js';
 // ★ 2026-07-30 버그 수정 — 아래 221행 부근에서 _klawReview를 호출하는데
 // import가 없어 실행 시 "Uncaught ReferenceError: _klawReview is not
 // defined"로 매번 터졌다(실제 wrangler tail·브라우저 콘솔로 확인).
@@ -94,7 +95,7 @@ export async function recordPDV({ report }) {
     const res = await fetch(CFG.endpoint + '/pdv/report', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ report: sanitizedReport }),
+      body:    JSON.stringify({ report: sanitizedReport, ...(await pdvProof(sanitizedReport.who?.ipv6)) }),
     });
     if (!res.ok) {
       const err = await res.text().catch(() => res.status);
@@ -226,10 +227,12 @@ export async function _recordPDV(record) {
       how:  howStr,
     });
     const contentHash = await _sha256Hex(narrative);
+    const proof = await pdvProof(_effectiveGuid);
     const res = await fetch(CFG.endpoint + '/pdv/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        ...proof,
         report: {
           svc:  'gopang',
           type: record.type,

@@ -10,6 +10,7 @@ const PROXY_URL = PROXY;
 import { appendBubble } from '../ui/bubble.js';
 import { requestPushSubscription } from '../services/push.js';
 import { guidToShortId } from '../ai/hondi-code.js';
+import { pdvProof } from '../pdv/pdv-auth.js';
 import { phoneToDigits } from '../ai/hondi-digit-code.js';
 import { generateDigitCodeDataURL } from '../ai/hondi-digit-render.js';   // 나비(노란 나비 로고) 배치
 // 시안은 첫 자리가 1~9인 일련번호만 그린다 — 앞을 0으로 채운 유선 코드는 앞의 0을 빼고 그린다
@@ -3444,24 +3445,19 @@ async function _recordRegisterPdv({ ipv6, handle, nickname, e164, selectedCountr
     why:  '나비 서비스 최초 가입',
   };
 
-  // ⑤ T-C: L1 pdv_records 직접 기록 (Worker pdv 리포트 대체)
-  await fetch(L1_PDV_URL, {
+  // ⑤ 기록은 본인 확인을 하는 서버(/pdv/report)를 거친다 — 내용은 보내지 않고 해시만 보낸다
+  await fetch(`${PROXY}/pdv/report`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      guid:         ipv6,
-      report_id:    `${sessionId}:gopang-auth`,
-      reporter_svc: report.reporter_svc,
-      svc:          report.svc,
-      type:         report.type,
-      summary:      report.what,
-      summary_6w:   JSON.stringify(report),
-      block_hash:   report.block_hash,
-      risk_level:   'low',
-      source:       report.svc,
-      openhash_anchored: !!report.block_hash,
+      ...(await pdvProof(ipv6)),
+      report: {
+        svc: report.svc, type: report.type, reporter_svc: report.reporter_svc,
+        session_id: report.session_id, block_hash: report.block_hash,
+        who: { ipv6 }, when: now, content_hash: contentHash,
+      },
     }),
-  }).catch(e => console.warn('[PDV] L1 pdv_records 전송 실패:', e.message));
+  }).catch(e => console.warn('[PDV] 가입 기록 전송 실패:', e.message));
 
   if (entryHash) {
     fetch(L1_ANCHOR_URL, {

@@ -14352,6 +14352,7 @@ export default {
     // ── PDV ──────────────────────────────────────────────
     if (pathname === '/pdv/query')               return handlePdvQuery(request, env, corsHeaders);
     if (pathname === '/pdv/report')              return handlePdvReport(request, env, corsHeaders);
+    if (pathname === '/pdv/report-health' && request.method === 'GET') return handlePdvReportHealth(env, corsHeaders);
     // 2026-08-20 신설 — 갭② 보완 (record.js Supabase 직접 접근 대체)
     if (pathname === '/pdv/ledger-hash'   && request.method === 'PATCH') return handlePdvLedgerHash(request, env, corsHeaders);
     if (pathname === '/pdv/chain-height'  && request.method === 'PATCH') return handlePdvChainHeight(request, env, corsHeaders);
@@ -20119,6 +20120,70 @@ function _b64uToBytes(b64u) {
   return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 }
 
+// ── /pdv/report 본인 확인 (2026-11-30) ──────────────────────
+// 기록의 주인(who.ipv6)과 보낸 사람의 로그인 증명이 같은지 확인한다.
+//  · false: 증명이 없는 보고도 받되 서비스별로 건수를 센다(GET /pdv/report-health).
+//  · true : 증명이 없거나 다른 계정이면 거절한다.
+const PDV_REPORT_AUTH_REQUIRED = false;
+const _PDV_STAT_TTL = 35 * 24 * 3600;
+let _pdvHealthCache = { at: 0, ok: false };
+
+// 보낸 증명 중 하나라도 이 기록의 주인이면 'verified'. (공유 로그인 쿠키가 다른 계정이어도 지갑 증명이 맞으면 통과)
+async function _pdvCaller(env, body, guid) {
+  let state = 'none';
+  for (const key of ['phone_verify_token', 'gopang_token']) {
+    if (!body || !body[key]) continue;
+    let c;
+    try { c = await _signalCaller(env, { [key]: body[key] }); } catch (e) { c = { ok: false, status: 502 }; }
+    if (c.ok && c.guid === guid) return 'verified';
+    if (c.ok) state = 'mismatch';
+    else if (c.status === 502 || c.code === 'L1_ERROR') { if (state === 'none') state = 'error'; }
+    else if (state === 'none' || state === 'error') state = 'invalid';
+  }
+  return state;
+}
+
+// 대략적인 건수(동시 요청은 일부 빠질 수 있다). 실패해도 보고 처리에는 영향이 없다.
+async function _pdvStat(env, svcId, state) {
+  const kv = env.AI_SETUP_SEALS_KV;
+  if (!kv) return;
+  try {
+    const key = 'pdvauth:' + new Date().toISOString().slice(0, 10);
+    const cur = JSON.parse((await kv.get(key)) || '{}');
+    const svc = Object.prototype.hasOwnProperty.call(REGISTERED_SERVICES, svcId) ? svcId : 'other';
+    cur[svc] = cur[svc] || {};
+    cur[svc][state] = (cur[svc][state] || 0) + 1;
+    await kv.put(key, JSON.stringify(cur), { expirationTtl: _PDV_STAT_TTL });
+  } catch (e) { console.warn('[PDV] 인증 통계 기록 실패(무시):', e.message); }
+}
+
+// GET /pdv/report-health — 서버가 관리자 권한으로 L1 에 접근하는지와 최근 7일의 증명 여부 건수(개인 정보 없음)
+async function handlePdvReportHealth(env, corsHeaders) {
+  if (Date.now() - _pdvHealthCache.at > 60000) {
+    let ok = false;
+    try {
+      const token = await _l1AdminToken(env);
+      const r = await fetch(`${L1_DEFAULT}/api/collections/pdv_records/records?perPage=1&fields=id`, { headers: { 'Authorization': 'Bearer ' + token } });
+      ok = r.ok;
+    } catch (e) { ok = false; }
+    _pdvHealthCache = { at: Date.now(), ok };
+  }
+  const totals = {};
+  const kv = env.AI_SETUP_SEALS_KV;
+  if (kv) {
+    for (let i = 0; i < 7; i++) {
+      const key = 'pdvauth:' + new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      let day = {};
+      try { day = JSON.parse((await kv.get(key)) || '{}'); } catch (e) { day = {}; }
+      for (const [svc, states] of Object.entries(day)) {
+        totals[svc] = totals[svc] || {};
+        for (const [state, n] of Object.entries(states)) totals[svc][state] = (totals[svc][state] || 0) + n;
+      }
+    }
+  }
+  return new Response(JSON.stringify({ ok: _pdvHealthCache.ok, write: 'admin', auth_required: PDV_REPORT_AUTH_REQUIRED, days: 7, totals }), { status: 200, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } });
+}
+
 // ═══════════════════════════════════════════════════════════
 // v4.9 STEP 09 — handlePdvReport 동기 앵커링
 // ═══════════════════════════════════════════════════════════
@@ -20134,6 +20199,14 @@ async function handlePdvReport(request,env,corsHeaders){
   if(!reg)return _err(403,'SERVICE_NOT_REGISTERED',`${svcId} (${origin})은 등록된 서비스가 아닙니다`,corsHeaders);
   if(reg.level<2&&!reg.pdv)return _err(403,'PDV_NOT_ALLOWED','Level 1 서비스는 PDV 보고서 전송 권한이 없습니다',corsHeaders);
   if(!ipv6)return _err(404,'USER_NOT_FOUND','who.ipv6 필수',corsHeaders);
+
+  const authState = await _pdvCaller(env, body, ipv6);
+  await _pdvStat(env, _resolveSvcId(svcId), authState);
+  if (PDV_REPORT_AUTH_REQUIRED && authState !== 'verified') {
+    if (authState === 'mismatch') return _err(403, 'GUID_MISMATCH', '로그인한 계정의 기록만 남길 수 있습니다', corsHeaders);
+    if (authState === 'error') return _err(502, 'L1_UNREACHABLE', '로그인 확인을 하지 못했습니다. 잠시 후 다시 시도해 주세요', corsHeaders);
+    return _err(401, 'AUTH_REQUIRED', '로그인 증명이 필요합니다', corsHeaders);
+  }
 
   // T-C 후속(①): session_id 기반 report_id 결정 — sessionId 있으면 'sessionId:reporterSvc'로
   // 고정해 L1 pdv_records의 report_id UNIQUE 인덱스가 중복방지를 대신하게 한다.
@@ -20177,9 +20250,13 @@ async function handlePdvReport(request,env,corsHeaders){
     openhash_anchored_at: isAnchored ? now : null,
   };
 
+  let l1WriteToken;
+  try { l1WriteToken = await _l1AdminToken(env); }
+  catch (e) { return _err(503,'PDV_LOCKED','PDV 저장 실패, 60초 후 재시도',corsHeaders); }
+
   const pdvFetch = await fetch(`${L1_DEFAULT}/api/collections/pdv_records/records`, {
     method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + l1WriteToken },
     body: JSON.stringify({
       guid:         ipv6,
       report_id:    pdvReportId,
@@ -27239,7 +27316,7 @@ async function _appendGovTaskReviewEvent(env, { guid, agency, task_key, receipt_
   const pdvReportId = `govtask-review:${agency}:${task_key}:${receipt_no}:${Date.now()}`;
   const res = await fetch(`${L1_DEFAULT}/api/collections/pdv_records/records`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await _l1AdminToken(env) },
     body: JSON.stringify({
       guid, report_id: pdvReportId, reporter_svc: agency, svc: agency,
       type, summary: summary_what, summary_6w: JSON.stringify(summary6w),
@@ -27508,7 +27585,7 @@ async function handleGovTaskSubmit(bodyText, env, corsHeaders) {
 
   const pdvFetch = await fetch(`${L1_DEFAULT}/api/collections/pdv_records/records`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await _l1AdminToken(env) },
     body: JSON.stringify({
       guid,
       report_id:    pdvReportId,
@@ -32944,7 +33021,7 @@ async function _l1RecordDeptTaskPdv(env, { actorType, actorId, counterpartType, 
     const pdvReportId = `depttask:${actorId}:${taskId}:${Date.now()}`;
     const res = await fetch(`${L1_DEFAULT}/api/collections/pdv_records/records`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + await _l1AdminToken(env) },
       body: JSON.stringify({
         guid: actorId, report_id: pdvReportId, reporter_svc: actorId, svc: actorId,
         type: 'dept_task_activity', summary: String(what || '').slice(0, 200),
