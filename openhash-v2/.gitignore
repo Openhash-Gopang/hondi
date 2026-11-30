@@ -1,0 +1,6 @@
+# 장부 데이터와 서명키는 저장소에 올리지 않는다
+log.key
+meta.json
+journal.log
+sths.log
+*.torn

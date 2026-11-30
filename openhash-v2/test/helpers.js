@@ -19,11 +19,11 @@ export async function assertion(pk, idHex, o = {}) {
   return { ad: ad.toString('base64url'), cdj: cdj.toString('base64url'), sig: sig.toString('base64url') };
 }
 export async function world(opts = {}) {
-  const W = { now: 1_800_000_000_000, logKey: await newKey(), attester: await newKey() };
+  const W = { now: opts.now ?? 1_800_000_000_000, logKey: await newKey(), attester: await newKey() };
   const base = { net: 'navi-test', log: HOME, attester: W.attester.pub, rpId: 'naviweb.kr', origins: ['https://naviweb.kr'] };
   const ruleObj = { ...base };
   const rules = () => makeRules(ruleObj);
-  W.log = new WitnessLog(W.logKey, rules(), () => W.now);
+  W.log = opts.makeLog ? await opts.makeLog(W, base) : new WitnessLog(W.logKey, rules(), () => W.now);
   W.attest = async (u, purpose, o = {}) => {
     const claim = { purpose, subject: await subjectOf(u), device: u.device, nonce: o.nonce || rnd(16), issued: o.issued ?? W.now, expires: o.expires ?? W.now + 300000, net: 'navi-test', log: HOME };
     return { nonce: claim.nonce, issued: claim.issued, expires: claim.expires, sig: await B.sign(DOMAIN.attest, claim, o.by || W.attester) };
@@ -46,7 +46,8 @@ export async function world(opts = {}) {
     const r = await W.log.submit(p.genesis); p.who = r.id; p.seq = 1; p.prev = r.id; p.receipt = r; return p;
   };
   W.bank = await W.join('service');
-  ruleObj.issuer = W.bank.who; W.log.rules = rules(); W.ruleObj = ruleObj;
+  ruleObj.issuer = W.bank.who; W.ruleObj = ruleObj;
+  if (opts.onBank) await opts.onBank(W); else W.log.rules = rules();
   W.trust = () => ({ logKey: W.logKey.pub, rules: ruleObj });
   W.acct = p => W.log.state.accounts.get(p.who)?.seq || 0;
   W.bal = p => W.log.state.accounts.get(p.who)?.balance || 0;
