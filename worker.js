@@ -827,6 +827,22 @@ async function _resolveGuidFromPhoneVerifyToken(env, phoneVerifyToken, opts = {}
   }
 }
 
+// ── L1 주소의 점 경로 차단 (2026-11-30) ─────────────────────
+// 요청에서 받은 id 가 L1 주소에 그대로 들어가는 곳이 많다. 주소에 ".." 가 있으면 URL 정규화 때문에
+// 다른 컬렉션을 가리키게 되고 Worker 의 관리자 권한이 그대로 따라간다. 이 파일의 모든 fetch 는 여기를 거친다.
+// (질의문자열 ? 뒤는 정규화되지 않으므로 보지 않는다. URL 해석기는 탭·줄바꿈을 지우고 %2e 를 점으로, \ 를 / 로 읽는다.)
+function _hasDotSegment(url) {
+  const path = url.replace(/[\t\n\r]/g, '').split(/[?#]/)[0];
+  return path.split(/[\/\\]/).some((seg) => /^(\.|%2e){1,2}$/i.test(seg.trim()));
+}
+function fetch(input, init) {
+  if (typeof input === 'string' && input.includes('/api/collections/') && _hasDotSegment(input)) {
+    // 예외 대신 L1 의 거절처럼 400 을 돌려준다(호출부의 !res.ok 처리를 그대로 탄다)
+    return Promise.resolve(new Response('{"code":400,"message":"L1_PATH_REJECTED"}', { status: 400 }));
+  }
+  return globalThis.fetch(input, init);
+}
+
 // K-서비스 공용 인증 게이트 인스턴스 — _verifyClaimsRequester는 이
 // 파일 하단에서 정의되지만 function 선언이라 호이스팅되므로 여기서
 // 참조해도 안전하다(모듈 최상위 코드가 실행되는 시점엔 이미 정의됨).
@@ -4576,6 +4592,7 @@ async function handleReviewSubmit(request, env, corsHeaders) {
 async function handleReviewList(request, url, env, corsHeaders) {
   const guid = (url.searchParams.get('guid') || '').trim();
   if (!guid) return _err(400, 'MISSING_GUID', 'guid 파라미터 필수', corsHeaders);
+  if (!_OWNER_GUID_RE.test(guid)) return _err(400, 'INVALID_GUID', 'guid 형식 오류', corsHeaders);   // 리뷰는 공개 정보, 필터 문자열만 보호
   try {
     const items = await _l1ListSellerReviews(env, guid);
     const rating_dist = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -4603,6 +4620,7 @@ async function handleReviewReplyDraft(request, url, env, corsHeaders) {
   const reviewId = (url.searchParams.get('review_id') || '').trim();
   const sellerGuid = (url.searchParams.get('seller_guid') || '').trim();
   if (!reviewId || !sellerGuid) return _err(400, 'MISSING_PARAM', 'review_id/seller_guid 필수', corsHeaders);
+  if (!_BIZ_ID_RE.test(reviewId)) return _err(400, 'INVALID_ID', 'review_id 형식 오류', corsHeaders);
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
   {
     const who = await _requireAiLogin(env, Object.fromEntries(url.searchParams), corsHeaders);
@@ -4660,9 +4678,12 @@ async function handleReviewReplySubmit(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
   const reviewId = (body.review_id || '').trim();
-  const sellerGuid = (body.seller_guid || '').trim();
+  const who = await _requireSeller(env, body, body?.seller_guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const sellerGuid = who.guid;
   const replyText = (body.reply_text || '').trim();
-  if (!reviewId || !sellerGuid) return _err(400, 'MISSING_PARAM', 'review_id/seller_guid 필수', corsHeaders);
+  if (!reviewId) return _err(400, 'MISSING_PARAM', 'review_id 필수', corsHeaders);
+  if (!_BIZ_ID_RE.test(reviewId)) return _err(400, 'INVALID_ID', 'review_id 형식 오류', corsHeaders);
   if (!replyText) return _err(400, 'MISSING_REPLY_TEXT', 'reply_text 필수', corsHeaders);
 
   try {
@@ -6077,10 +6098,13 @@ async function handleProfessorUsageConsume(request, env, corsHeaders) {
 // ═══════════════════════════════════════════════════════════
 
 // GET /biz/finance/revenue-report?guid=&days=30
-async function handleFinanceRevenueReport(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const windowDays = Math.min(Math.max(parseInt(url.searchParams.get('days') || '30', 10) || 30, 1), 365);
+async function handleFinanceRevenueReport(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const who = await _requireSeller(env, body, body.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  const windowDays = Math.min(Math.max(parseInt(body.days || '30', 10) || 30, 1), 365);
 
   let products, orders;
   try {
@@ -6175,11 +6199,13 @@ async function handleFinanceRevenueReport(request, url, env, corsHeaders) {
 async function handleSetProductCostPrice(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = (body.guid || '').trim();
+  const who = await _requireSeller(env, body, body?.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
   const productId = (body.product_id || '').trim();
   const costPrice = Number(body.cost_price);
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
   if (!productId) return _err(400, 'MISSING_PRODUCT_ID', 'product_id 필수', corsHeaders);
+  if (/['\\]/.test(productId)) return _err(400, 'INVALID_PRODUCT_ID', 'product_id 형식 오류', corsHeaders);
   if (!Number.isFinite(costPrice) || costPrice < 0) return _err(400, 'INVALID_COST_PRICE', 'cost_price는 0 이상 숫자', corsHeaders);
 
   try {
@@ -6414,10 +6440,13 @@ async function handlePayCodeResolve(request, url, env, corsHeaders) {
 // order_queue 판매 속도로 재주문 시점을 계산한다. ──────────────────────
 // GET /biz/inventory/reorder-suggestions?guid=&days=14(기본, 최근 N일
 // 판매량으로 일평균 소진량을 추정)
-async function handleInventoryReorderSuggestions(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const windowDays = Math.min(Math.max(parseInt(url.searchParams.get('days') || '14', 10) || 14, 1), 90);
+async function handleInventoryReorderSuggestions(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const who = await _requireSeller(env, body, body.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  const windowDays = Math.min(Math.max(parseInt(body.days || '14', 10) || 14, 1), 90);
 
   let products, orders;
   try {
@@ -6479,9 +6508,12 @@ async function handleInventoryReorderSuggestions(request, url, env, corsHeaders)
 }
 
 // ── 공급망관리 — biz_suppliers CRUD ──────────────────────────────────
-async function handleSupplierList(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
+async function handleSupplierList(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const who = await _requireSeller(env, body, body.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
   try {
     const token = await _l1AdminToken(env);
     const filter = encodeURIComponent(`seller_guid='${guid}'`);
@@ -6499,13 +6531,17 @@ async function handleSupplierList(request, url, env, corsHeaders) {
 async function handleSupplierUpsert(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = (body.seller_guid || '').trim();
+  const who = await _requireSeller(env, body, body?.seller_guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  if (body.id && !_BIZ_ID_RE.test(String(body.id))) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
   const name = (body.name || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'seller_guid 필수', corsHeaders);
   if (!name) return _err(400, 'MISSING_NAME', 'name 필수', corsHeaders);
 
   try {
     const token = await _l1AdminToken(env);
+    if (body.id && !(await _isSellerRecord(token, 'biz_suppliers', body.id, guid)))
+      return _err(404, 'SUPPLIER_NOT_FOUND', '공급업체 기록을 찾을 수 없습니다', corsHeaders);
     const payload = {
       seller_guid: guid, name,
       product_category: (body.product_category || '').trim() || null,
@@ -6532,10 +6568,14 @@ async function handleSupplierUpsert(request, env, corsHeaders) {
 }
 
 // ── 인사관리 + 채용관리 — biz_staff CRUD (record_type으로 구분) ──────────
-async function handleStaffList(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
-  const recordType = (url.searchParams.get('record_type') || '').trim(); // 'employee' | 'candidate' | '' (전체)
+async function handleStaffList(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const who = await _requireSeller(env, body, body.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  const recordType = String(body.record_type || '').trim(); // 'employee' | 'candidate' | '' (전체)
+  if (recordType && !['candidate', 'employee'].includes(recordType)) return _err(400, 'INVALID_RECORD_TYPE', "record_type은 candidate 또는 employee", corsHeaders);
   try {
     const token = await _l1AdminToken(env);
     let filter = `seller_guid='${guid}'`;
@@ -6556,17 +6596,21 @@ const _STAFF_VALID_STATUS = ['applied', 'interview', 'hired', 'rejected', 'activ
 async function handleStaffUpsert(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = (body.seller_guid || '').trim();
+  const who = await _requireSeller(env, body, body?.seller_guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  if (body.id && !_BIZ_ID_RE.test(String(body.id))) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
   const name = (body.name || '').trim();
   const recordType = (body.record_type || '').trim();
   const status = (body.status || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'seller_guid 필수', corsHeaders);
   if (!name) return _err(400, 'MISSING_NAME', 'name 필수', corsHeaders);
   if (!['candidate', 'employee'].includes(recordType)) return _err(400, 'INVALID_RECORD_TYPE', "record_type은 candidate 또는 employee", corsHeaders);
   if (!_STAFF_VALID_STATUS.includes(status)) return _err(400, 'INVALID_STATUS', `status는 ${_STAFF_VALID_STATUS.join('/')} 중 하나`, corsHeaders);
 
   try {
     const token = await _l1AdminToken(env);
+    if (body.id && !(await _isSellerRecord(token, 'biz_staff', body.id, guid)))
+      return _err(404, 'STAFF_NOT_FOUND', '직원·지원자 기록을 찾을 수 없습니다', corsHeaders);
     const payload = {
       seller_guid: guid, record_type: recordType, name, status,
       contact: (body.contact || '').trim() || null,
@@ -6593,9 +6637,12 @@ async function handleStaffUpsert(request, env, corsHeaders) {
 }
 
 // ── 직원 업무 및 일정관리 — biz_staff_tasks CRUD ──────────────────────
-async function handleStaffTaskList(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
+async function handleStaffTaskList(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const who = await _requireSeller(env, body, body.guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
   try {
     const token = await _l1AdminToken(env);
     const filter = encodeURIComponent(`seller_guid='${guid}'`);
@@ -6613,15 +6660,19 @@ async function handleStaffTaskList(request, url, env, corsHeaders) {
 async function handleStaffTaskUpsert(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = (body.seller_guid || '').trim();
+  const who = await _requireSeller(env, body, body?.seller_guid, corsHeaders);
+  if (who.fail) return who.fail;
+  const guid = who.guid;
+  if (body.id && !_BIZ_ID_RE.test(String(body.id))) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
   const isUpdate = !!body.id;
   const status = (body.status || 'todo').trim();
-  if (!guid) return _err(400, 'MISSING_GUID', 'seller_guid 필수', corsHeaders);
   if (!isUpdate && !(body.title || '').trim()) return _err(400, 'MISSING_TITLE', 'title 필수', corsHeaders);
   if (!['todo', 'in_progress', 'done'].includes(status)) return _err(400, 'INVALID_STATUS', 'status는 todo/in_progress/done 중 하나', corsHeaders);
 
   try {
     const token = await _l1AdminToken(env);
+    if (body.id && !(await _isSellerRecord(token, 'biz_staff_tasks', body.id, guid)))
+      return _err(404, 'STAFF_TASK_NOT_FOUND', '업무 기록을 찾을 수 없습니다', corsHeaders);
     // 업데이트 시엔 넘어온 필드만 патch — title 등을 빈 값으로 덮어쓰지 않는다
     // (예: 상태만 바꾸는 taskUpdateStatus 호출이 기존 제목을 지우지 않도록).
     const payload = { status };
@@ -14628,7 +14679,7 @@ export default {
     if (pathname === '/subscription/professor-usage/consume' && request.method === 'POST') return handleProfessorUsageConsume(request, env, corsHeaders);
     // ── 사업자 티어 확장 — 재고관리·공급망·인사·채용·업무일정 (2026-08-11 신설) ──
     // ── 재무제표·경영진단·매출분석·재무계획 (2026-08-11 신설) ──
-    if (pathname === '/biz/finance/revenue-report' && request.method === 'GET') return handleFinanceRevenueReport(request, url, env, corsHeaders);
+    if (pathname === '/biz/finance/revenue-report' && request.method === 'POST') return handleFinanceRevenueReport(request, env, corsHeaders);
     if (pathname === '/biz/products/set-cost-price' && request.method === 'POST') return handleSetProductCostPrice(request, env, corsHeaders);
     // ── 나비 숫자코드 무수수료 결제(POS) — 사업자 티어 마지막 항목 (2026-08-11 신설) ──
     // ── 나비 숫자 번호 — 서명된 청구 레코드(중복 확인·청구·양도·폐기, 2026-09-24 신설) ──
@@ -14640,12 +14691,12 @@ export default {
     if (pathname.startsWith('/consent-sale/')) return handleConsentSaleRoutes(request, url, env, corsHeaders);
     if (pathname === '/pay/code/mine' && request.method === 'GET') return handlePayCodeMine(request, url, env, corsHeaders);
     if (pathname === '/pay/code/resolve' && request.method === 'GET') return handlePayCodeResolve(request, url, env, corsHeaders);
-    if (pathname === '/biz/inventory/reorder-suggestions' && request.method === 'GET') return handleInventoryReorderSuggestions(request, url, env, corsHeaders);
-    if (pathname === '/biz/suppliers/list' && request.method === 'GET') return handleSupplierList(request, url, env, corsHeaders);
+    if (pathname === '/biz/inventory/reorder-suggestions' && request.method === 'POST') return handleInventoryReorderSuggestions(request, env, corsHeaders);
+    if (pathname === '/biz/suppliers/list' && request.method === 'POST') return handleSupplierList(request, env, corsHeaders);
     if (pathname === '/biz/suppliers/save' && request.method === 'POST') return handleSupplierUpsert(request, env, corsHeaders);
-    if (pathname === '/biz/staff/list' && request.method === 'GET') return handleStaffList(request, url, env, corsHeaders);
+    if (pathname === '/biz/staff/list' && request.method === 'POST') return handleStaffList(request, env, corsHeaders);
     if (pathname === '/biz/staff/save' && request.method === 'POST') return handleStaffUpsert(request, env, corsHeaders);
-    if (pathname === '/biz/staff-tasks/list' && request.method === 'GET') return handleStaffTaskList(request, url, env, corsHeaders);
+    if (pathname === '/biz/staff-tasks/list' && request.method === 'POST') return handleStaffTaskList(request, env, corsHeaders);
     if (pathname === '/biz/staff-tasks/save' && request.method === 'POST') return handleStaffTaskUpsert(request, env, corsHeaders);
     // ── 오케스트레이션 레지스트리 (2026-07-08 신설, 2026-07-09 확장 —
     //    AC-PRO-CORE §ORCHESTRATION / K-Compose SP-20이 참조. PROCEDURE_MAP·
@@ -20186,6 +20237,29 @@ async function _requireOwner(env, body, guid, corsHeaders) {
   if (state === 'error') return _err(502, 'AUTH_CHECK_FAILED', '로그인 확인에 실패했습니다. 잠시 후 다시 시도해 주세요', corsHeaders);
   if (state === 'invalid') return _err(401, 'TOKEN_INVALID', '로그인이 만료됐거나 유효하지 않습니다. 다시 로그인해 주세요', corsHeaders);
   return _err(401, 'LOGIN_REQUIRED', '로그인이 필요합니다', corsHeaders);
+}
+
+// 업체(판매자) 경로: guid 를 보내면 로그인 증명의 계정과 같아야 하고, 안 보내면 증명의 계정을 업체로 쓴다.
+async function _requireSeller(env, body, claimed, corsHeaders) {
+  let guid = typeof claimed === 'string' ? claimed.trim() : '';
+  if (!guid) {
+    for (const key of ['phone_verify_token', 'gopang_token']) {
+      if (!body?.[key]) continue;
+      const c = await _signalCaller(env, { [key]: body[key] }).catch(() => ({ ok: false }));
+      if (c.ok) { guid = c.guid; break; }
+    }
+    if (!guid) return { fail: _err(401, 'LOGIN_REQUIRED', '로그인이 필요합니다', corsHeaders) };
+  }
+  const denied = await _requireOwner(env, body || {}, guid, corsHeaders);
+  return denied ? { fail: denied } : { guid };
+}
+const _BIZ_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+// 수정하려는 레코드가 이 업체의 것인지 확인한다. 아니면(없어도) false.
+async function _isSellerRecord(token, collection, id, guid) {
+  const res = await fetch(`${L1_DEFAULT}/api/collections/${collection}/records/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).seller_guid === guid;
 }
 
 // 대략적인 건수(동시 요청은 일부 빠질 수 있다). 실패해도 보고 처리에는 영향이 없다.
