@@ -20124,7 +20124,7 @@ function _b64uToBytes(b64u) {
 // 기록의 주인(who.ipv6)과 보낸 사람의 로그인 증명이 같은지 확인한다.
 //  · false: 증명이 없는 보고도 받되 서비스별로 건수를 센다(GET /pdv/report-health).
 //  · true : 증명이 없거나 다른 계정이면 거절한다.
-const PDV_REPORT_AUTH_REQUIRED = false;
+const PDV_REPORT_AUTH_REQUIRED = true;
 const _PDV_STAT_TTL = 35 * 24 * 3600;
 let _pdvHealthCache = { at: 0, ok: false };
 
