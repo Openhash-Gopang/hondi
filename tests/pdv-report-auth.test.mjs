@@ -91,6 +91,6 @@ test('PDV — 앱은 L1 에 직접 쓰지 않고, 모든 보고에 로그인 증
     assert.doesNotMatch(s, /fetch\(L1_PDV_URL/, p);
     assert.match(s, /pdvProof\(/, p);
   }
-  assert.equal(read('src/gopang/pdv/record.js').match(/pdvProof\(/g).length, 2);
+  assert.equal(read('src/gopang/pdv/record.js').match(/pdvProof\(/g).length, 4);   // 보고 2 + 프로젝트 상태 저장·조회 2
   assert.equal(read('src/gopang/gwp/gwp-report-client.js').match(/await _pdvProof\(/g).length, 2);
 });

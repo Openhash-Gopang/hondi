@@ -279,7 +279,7 @@ export async function _saveProjectState(state) {
     const res = await fetch(CFG.endpoint + '/orchestration/project-state/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...state, guid }),
+      body: JSON.stringify({ ...state, guid, ...(await pdvProof(guid)) }),
     });
     if (!res.ok) {
       console.warn('[ProjectState] 저장 실패:', res.status);
@@ -299,10 +299,11 @@ export async function _loadOpenProjectStates() {
   try {
     const guid = _USER?.guid || _USER?.ipv6 || null;
     if (!guid) return [];
-    const res = await fetch(
-      CFG.endpoint + '/orchestration/project-state/query'
-        + `?guid=${encodeURIComponent(guid)}&status=awaiting_human_action`
-    );
+    const res = await fetch(CFG.endpoint + '/orchestration/project-state/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid, status: 'awaiting_human_action', ...(await pdvProof(guid)) }),
+    });
     if (!res.ok) return [];
     const data = await res.json().catch(() => ({ items: [] }));
     return data.items || [];

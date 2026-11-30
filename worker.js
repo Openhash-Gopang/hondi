@@ -1665,12 +1665,8 @@ async function handleDeviceLinkPoll(request, env, corsHeaders) {
 // 쌓아두지 않고 짧은 TTL(10분)만 준다. "PDV 원문은 서버에 오래 남지
 // 않는다"는 원칙과, 무한정 쌓이는 걸 막는 것 둘 다를 위해서다.
 //
-// pull 인증 수준: 이 엔드포인트는 guid만으로 조회를 허용한다(폰이 진짜
-// 서명해서 증명하지 않음) — 하지만 저장된 내용 자체가 이미 그 폰의
-// X25519 개인키로만 열 수 있게 암호화돼 있으므로, guid를 안다고 해서
-// 내용을 읽을 수 있는 건 아니다(기밀성은 암호화가 보장, 접근제어는
-// 아님). 얻을 수 있는 최대 정보는 "그 guid 앞으로 대기 중인 항목이
-// 있다/크기가 얼마다" 정도의 메타데이터뿐이다.
+// 인증(2026-11-30): push·pull 모두 로그인 증명의 계정이 그 guid 일 때만 처리한다.
+// pull 은 대기열을 비우므로 GET 이 아니라 POST 다. 내용은 계속 폰의 X25519 개인키로만 열린다.
 const PDV_RELAY_TTL_SECONDS  = 600;   // 10분 — B안: 폰이 그 안에 안 오면 유실
 const PDV_RELAY_MAX_ITEMS    = 20;    // KV 값 크기 보호 — 무한 적체 방지
 
@@ -1682,6 +1678,8 @@ async function handlePdvRelayPush(request, env, corsHeaders) {
   if (!body) return _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders);
   const { guid, sealed } = body;
   if (!guid || !sealed) return _err(400, 'MISSING_FIELD', 'guid, sealed 필수', corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
   if (!env.QR_SESSIONS_KV) return _err(500, 'KV_NOT_BOUND', '세션 저장소가 설정되지 않았습니다', corsHeaders);
 
   const key = `pdvrelay:${guid}`;
@@ -1794,12 +1792,15 @@ async function handleTaskSync(request, env, corsHeaders, op) {
   return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
 }
 
-// GET /pdv/relay/pull?guid=...
+// POST /pdv/relay/pull { guid, phone_verify_token | gopang_token }
 // 폰이 호출 — 대기 중인 항목을 전부 가져가고 큐를 비운다(1회 소비).
 async function handlePdvRelayPull(request, env, corsHeaders) {
-  const url  = new URL(request.url);
-  const guid = url.searchParams.get('guid');
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', 'JSON body 필수', corsHeaders);
+  const guid = body.guid;
   if (!guid) return _err(400, 'MISSING_FIELD', 'guid 필수', corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
   if (!env.QR_SESSIONS_KV) return _err(500, 'KV_NOT_BOUND', '세션 저장소가 설정되지 않았습니다', corsHeaders);
 
   const key = `pdvrelay:${guid}`;
@@ -5425,12 +5426,27 @@ async function handleKlawQuota(request, url, env, corsHeaders) {
 // ═══════════════════════════════════════════════════════════
 // 일정 관리(캘린더) — 시민 티어 신규 항목 (2026-08-11 신설)
 // 이전엔 대응 서비스가 전혀 없던 완전 신규 영역. seller_reviews와 동일
-// MVP 컨벤션(guid 소유, 엄격한 인증 없음).
+// MVP 컨벤션(guid 소유).
+// 2026-11-30: 네 동작 모두 본인 로그인 증명이 필요하고, 수정·삭제는 그 일정의 주인만 할 수 있다.
 // ═══════════════════════════════════════════════════════════
 
-async function handleScheduleList(request, url, env, corsHeaders) {
-  const guid = (url.searchParams.get('guid') || '').trim();
+// 레코드 id 는 L1 주소에 그대로 들어가므로 영숫자·_·- 만 받는다(../ 로 다른 컬렉션을 가리키지 못하게).
+const _SCHEDULE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+async function _scheduleRecord(token, id) {
+  const res = await fetch(`${L1_DEFAULT}/api/collections/citizen_schedule/records/${id}`, { headers: { 'Authorization': `Bearer ${token}` } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// POST /schedule/list { guid, phone_verify_token | gopang_token }
+async function handleScheduleList(request, env, corsHeaders) {
+  const body = await request.json().catch(() => null);
+  if (!body) return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders);
+  const guid = String(body.guid || '').trim();
   if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
   try {
     const token = await _l1AdminToken(env);
     const filter = encodeURIComponent(`user_guid='${guid}'`);
@@ -5448,16 +5464,23 @@ async function handleScheduleList(request, url, env, corsHeaders) {
 async function handleScheduleSave(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const guid = (body.guid || '').trim();
-  const isUpdate = !!body.id;
-  const status = (body.status || 'upcoming').trim();
+  const guid = String(body?.guid || '').trim();
+  const isUpdate = !!body?.id;
+  const status = (body?.status || 'upcoming').trim();
   if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
+  if (isUpdate && !_SCHEDULE_ID_RE.test(String(body.id))) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
   if (!isUpdate && !(body.title || '').trim()) return _err(400, 'MISSING_TITLE', 'title 필수', corsHeaders);
   if (!isUpdate && !body.scheduled_at) return _err(400, 'MISSING_SCHEDULED_AT', 'scheduled_at 필수', corsHeaders);
   if (!['upcoming', 'done', 'cancelled'].includes(status)) return _err(400, 'INVALID_STATUS', 'status는 upcoming/done/cancelled 중 하나', corsHeaders);
 
   try {
     const token = await _l1AdminToken(env);
+    if (isUpdate) {
+      const cur = await _scheduleRecord(token, body.id);
+      if (!cur || cur.user_guid !== guid) return _err(404, 'SCHEDULE_NOT_FOUND', '일정을 찾을 수 없습니다', corsHeaders);
+    }
     // 부분 업데이트 — 넘어온 필드만 patch(상태만 바꾸는 호출이 다른 값을
     // 지우지 않도록. biz_staff_tasks와 동일 원칙).
     const payload = { status };
@@ -5489,10 +5512,18 @@ async function handleScheduleSave(request, env, corsHeaders) {
 async function handleScheduleDelete(request, env, corsHeaders) {
   let body;
   try { body = await request.json(); } catch (e) { return _err(400, 'INVALID_JSON', '요청 본문 파싱 실패', corsHeaders); }
-  const id = (body.id || '').trim();
+  const id = String(body?.id || '').trim();
+  const guid = String(body?.guid || '').trim();
   if (!id) return _err(400, 'MISSING_ID', 'id 필수', corsHeaders);
+  if (!guid) return _err(400, 'MISSING_GUID', 'guid 필수', corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
+  if (!_SCHEDULE_ID_RE.test(id)) return _err(400, 'INVALID_ID', 'id 형식 오류', corsHeaders);
   try {
     const token = await _l1AdminToken(env);
+    const cur = await _scheduleRecord(token, id);
+    if (!cur) return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders }); // 이미 없는 일정
+    if (cur.user_guid !== guid) return _err(404, 'SCHEDULE_NOT_FOUND', '일정을 찾을 수 없습니다', corsHeaders);
     const res = await fetch(`${L1_DEFAULT}/api/collections/citizen_schedule/records/${id}`, {
       method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` },
     });
@@ -14463,7 +14494,7 @@ export default {
     if (pathname === '/klaw/sessions' && request.method === 'POST') return handleKlawSessionsSave(request, env, corsHeaders);
     // 2026-08-13 신설 — 사고실험 F2 대응(일일 판결 생성 잔여 횟수 조회)
     if (pathname === '/klaw/quota' && request.method === 'GET') return handleKlawQuota(request, url, env, corsHeaders);
-    if (pathname === '/schedule/list' && request.method === 'GET') return handleScheduleList(request, url, env, corsHeaders);
+    if (pathname === '/schedule/list' && request.method === 'POST') return handleScheduleList(request, env, corsHeaders);
     if (pathname === '/schedule/save' && request.method === 'POST') return handleScheduleSave(request, env, corsHeaders);
     if (pathname === '/schedule/delete' && request.method === 'POST') return handleScheduleDelete(request, env, corsHeaders);
     // ── 메일 발송(수신은 미구현) — 시민 티어 신규 항목 (2026-08-11 신설) ──
@@ -14999,7 +15030,7 @@ export default {
     if (pathname === '/auth/refresh-token'        && request.method === 'POST') return handleAuthRefreshToken(request, env, corsHeaders);
     if (pathname === '/auth/lost-phone/recover'   && request.method === 'POST') return handleLostPhoneRecover(request, env, corsHeaders);
     if (pathname === '/pdv/relay/push'            && request.method === 'POST') return handlePdvRelayPush(request, env, corsHeaders);
-    if (pathname === '/pdv/relay/pull'            && request.method === 'GET')  return handlePdvRelayPull(request, env, corsHeaders);
+    if (pathname === '/pdv/relay/pull'            && request.method === 'POST') return handlePdvRelayPull(request, env, corsHeaders);
     // PDV 클라우드 백업(방식 C, 기본 저장소 L1 PocketBase) — 암호문만 보관 (2026-11-08)
     if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
@@ -20143,6 +20174,20 @@ async function _pdvCaller(env, body, guid) {
   return state;
 }
 
+// ── 본인 확인이 필요한 경로(일정·프로젝트 상태·공용 PC 원문 전달) ──
+// guid 는 신원 증명이 아니다. 로그인 증명(_pdvCaller)의 계정이 요청한 guid 와 같을 때만 통과시킨다.
+// guid 는 L1 필터 문자열에 들어가므로 따옴표·역슬래시·공백이 있으면 받지 않는다. 통과하면 null, 아니면 거절 응답.
+const _OWNER_GUID_RE = /^[^'"\\\s]{1,128}$/;
+async function _requireOwner(env, body, guid, corsHeaders) {
+  if (typeof guid !== 'string' || !_OWNER_GUID_RE.test(guid)) return _err(400, 'INVALID_GUID', 'guid 형식 오류', corsHeaders);
+  const state = await _pdvCaller(env, body, guid);
+  if (state === 'verified') return null;
+  if (state === 'mismatch') return _err(403, 'FORBIDDEN', '본인의 정보만 처리할 수 있습니다', corsHeaders);
+  if (state === 'error') return _err(502, 'AUTH_CHECK_FAILED', '로그인 확인에 실패했습니다. 잠시 후 다시 시도해 주세요', corsHeaders);
+  if (state === 'invalid') return _err(401, 'TOKEN_INVALID', '로그인이 만료됐거나 유효하지 않습니다. 다시 로그인해 주세요', corsHeaders);
+  return _err(401, 'LOGIN_REQUIRED', '로그인이 필요합니다', corsHeaders);
+}
+
 // 대략적인 건수(동시 요청은 일부 빠질 수 있다). 실패해도 보고 처리에는 영향이 없다.
 async function _pdvStat(env, svcId, state) {
   const kv = env.AI_SETUP_SEALS_KV;
@@ -20765,11 +20810,19 @@ async function handleOwnerPdvSelfHistory(request, env, corsHeaders) {
 // 본인의 세션 안에서 AC 자신이 자기 자신의 진행 중 프로젝트를 확인하는
 // 내부 용도이지, 외부 서비스가 조회하는 것이 아니다.
 // ═══════════════════════════════════════════════════════════
+// project_id 는 L1 필터 문자열에 들어간다 — 따옴표·역슬래시는 받지 않는다.
+const _PROJECT_ID_RE = /^[^'"\\]{1,200}$/;
+async function _projectStateAuth(env){ return { 'Authorization': `Bearer ${await _l1AdminToken(env)}` }; }
+
 async function handleProjectStateSave(request,env,corsHeaders){
   if(request.method!=='POST')return new Response('Method Not Allowed',{status:405});
   const body=await request.json().catch(()=>null);
   if(!body?.project_id||!body?.guid||!body?.goal||!body?.status)
     return _err(400,'SCHEMA_ERROR','project_id, guid, goal, status 필드 필수',corsHeaders);
+  const denied = await _requireOwner(env, body, body.guid, corsHeaders);
+  if (denied) return denied;
+  if (typeof body.project_id !== 'string' || !_PROJECT_ID_RE.test(body.project_id))
+    return _err(400,'SCHEMA_ERROR','project_id 형식 오류',corsHeaders);
 
   const payload={
     project_id: body.project_id,
@@ -20789,24 +20842,24 @@ async function handleProjectStateSave(request,env,corsHeaders){
 
   // 이미 같은 project_id 레코드가 있으면(재개 후 다시 멈추는 경우 등)
   // 새로 만들지 않고 갱신한다 — project_id UNIQUE 인덱스 그대로 재사용.
-  const existing = await fetch(
-    `${L1_DEFAULT}/api/collections/project_states/records?filter=` +
-    encodeURIComponent(`project_id="${body.project_id}"`),
-  ).then(r=>r.json()).catch(()=>null);
-
+  // 갱신은 그 레코드의 주인만 할 수 있다. 조회에 실패하면 새로 만들지 않고 실패로 알린다.
   let res;
-  if (existing?.items?.length) {
-    res = await fetch(`${L1_DEFAULT}/api/collections/project_states/records/${existing.items[0].id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+  try {
+    const auth = await _projectStateAuth(env);
+    const look = await fetch(
+      `${L1_DEFAULT}/api/collections/project_states/records?filter=` +
+      encodeURIComponent(`project_id="${body.project_id}"`), { headers: auth });
+    if (!look.ok) throw new Error(`HTTP ${look.status}`);
+    const existing = (await look.json()).items?.[0];
+    if (existing && existing.guid !== body.guid)
+      return _err(403,'FORBIDDEN','본인의 정보만 처리할 수 있습니다',corsHeaders);
+    res = await fetch(`${L1_DEFAULT}/api/collections/project_states/records${existing ? '/' + existing.id : ''}`, {
+      method: existing ? 'PATCH' : 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-  } else {
-    res = await fetch(`${L1_DEFAULT}/api/collections/project_states/records`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
+  } catch (e) {
+    return _err(503,'PROJECT_STATE_SAVE_FAILED',e.message,corsHeaders);
   }
   if (!res.ok) {
     const err = await res.text().catch(()=>res.status);
@@ -20815,14 +20868,20 @@ async function handleProjectStateSave(request,env,corsHeaders){
   return new Response(JSON.stringify({ok:true, project_id: body.project_id}),{status:200,headers:corsHeaders});
 }
 
+// POST /orchestration/project-state/query { guid, status?, phone_verify_token | gopang_token }
 async function handleProjectStateQuery(request,env,corsHeaders){
-  const url = new URL(request.url);
-  const guid = url.searchParams.get('guid');
-  const status = url.searchParams.get('status') || 'awaiting_human_action';
-  if (!guid) return _err(400,'SCHEMA_ERROR','guid 쿼리 파라미터 필수',corsHeaders);
+  if(request.method!=='POST')return new Response('Method Not Allowed',{status:405,headers:corsHeaders});
+  const body=await request.json().catch(()=>null);
+  const guid = body?.guid;
+  const status = body?.status || 'awaiting_human_action';
+  if (!guid) return _err(400,'SCHEMA_ERROR','guid 필수',corsHeaders);
+  const denied = await _requireOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
+  if (!/^[a-z_]{1,40}$/.test(String(status))) return _err(400,'SCHEMA_ERROR','status 형식 오류',corsHeaders);
 
   const filter = encodeURIComponent(`guid="${guid}" && status="${status}"`);
-  const res = await fetch(`${L1_DEFAULT}/api/collections/project_states/records?filter=${filter}&sort=-created`)
+  const res = await _projectStateAuth(env)
+    .then(headers => fetch(`${L1_DEFAULT}/api/collections/project_states/records?filter=${filter}&sort=-created`, { headers }))
     .catch(()=>null);
   if (!res || !res.ok) return _err(503,'PROJECT_STATE_QUERY_FAILED','L1 조회 실패',corsHeaders);
   const data = await res.json().catch(()=>({items:[]}));
