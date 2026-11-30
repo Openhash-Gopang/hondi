@@ -83,3 +83,34 @@ test('앱 — 접수·수수료 승인 요청에 로그인 증명을 붙이고, 
     assert.ok(block.includes(`로그인 확인에 실패해 ${word}되지 않았습니다`), url);
   }
 });
+
+const batch = (guid, extra = {}) => ({ guid, batch_id: 'B-1', ...extra });
+test('/gov/task/batch-status — 본인의 증명이 없으면 거절하고 접수 기록을 조회하지 않는다', async () => {
+  calls.length = 0;
+  for (const [extra, status, code] of [
+    [{}, 401, 'AUTH_REQUIRED'],
+    [{ phone_verify_token: 'tid-alice:1.bad' }, 401, 'AUTH_REQUIRED'],
+    [{ gopang_token: walletTok('g-alice', 'ai') }, 401, 'AUTH_REQUIRED'],
+    [{ phone_verify_token: pvt('tid-bob') }, 403, 'GUID_MISMATCH'],
+    [{ gopang_token: walletTok('g-bob') }, 403, 'GUID_MISMATCH'],
+  ]) {
+    const r = await call('/gov/task/batch-status', batch('g-alice', extra));
+    assert.equal(r.status, status, JSON.stringify(extra));
+    assert.ok(r.text.includes(code), r.text);
+  }
+  assert.deepEqual(calls, []);
+});
+test('/gov/task/batch-status — 본인이면 조회한다(기록이 없으면 404)', async () => {
+  for (const extra of [{ phone_verify_token: pvt('tid-alice') }, { gopang_token: walletTok('g-alice') }]) {
+    calls.length = 0;
+    const r = await call('/gov/task/batch-status', batch('g-alice', extra));
+    assert.equal(r.status, 404, r.text);
+    assert.deepEqual(calls, ['GET /api/collections/pdv_records/records']);
+  }
+});
+test('/gov/task/batch-status — 조회 범위를 넓히는 문자는 받지 않는다', async () => {
+  calls.length = 0;
+  const r = await call('/gov/task/batch-status', batch("x' || type!='", { phone_verify_token: pvt('tid-alice') }));
+  assert.equal(r.status, 400);
+  assert.deepEqual(calls, []);
+});
