@@ -4,6 +4,7 @@
 <link rel="icon" href="data:,">
 <script src="/assets/material-dialog.js"></script>
 <script src="/pdv-store.js?v=20261130r"></script>
+<script src="/schedule-store.js?v=20261130s"></script>
 <script src="/gopang-wallet.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -691,7 +692,7 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
     <button type="button" id="btn-cl-backup" hidden>지금 백업</button>
     <span class="st" id="cl-state"></span>
   </div>
-  <div class="row"><span class="st">백업은 폰에서 암호화되어 저장소에 올라가며, 복구 문구는 서버로 전송·저장되지 않습니다. 문구를 잃으면 복구할 수 없습니다.</span></div>
+  <div class="row"><span class="st">백업은 기록과 일정을 폰에서 암호화해 저장소에 올리며, 복구 문구는 서버로 전송·저장되지 않습니다. 문구를 잃으면 복구할 수 없습니다.</span></div>
   <div class="row" id="src-pc" hidden>
     <span class="st">대안(불안정할 수 있음): 폰과 직접 연결</span>
     <input id="src-phone" inputmode="numeric" maxlength="8" placeholder="폰 번호 뒷자리 8자" hidden aria-label="010을 제외한 폰 번호 뒷자리 8자">
@@ -869,8 +870,20 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
       if (!/^https:\/\//.test(u)) throw new Error('저장소 주소(https://…)를 입력하십시오.');
       return new B.ParUrlAdapter(u);
     }
-    const wallet = await GopangWallet.load();
+    const wallet = await myWallet();
     return new B.HondiL1Adapter({ worker: WORKER, wallet });
+  }
+  // GopangWallet.load() 는 계정 id(guid) 없이 지갑을 돌려준다 — 앱이 준비한 지갑을 쓰고, 없으면 저장된 계정을 연결한다
+  async function myWallet() {
+    const wallet = window.gopangWallet?.guid ? window.gopangWallet : await GopangWallet.load();
+    if (wallet && !wallet.guid) {
+      let u = null; try { u = JSON.parse(localStorage.getItem('gopang_user_v4') || 'null'); } catch (e) { u = null; }
+      if (u?.ipv6) wallet.setIdentity({ guid: u.ipv6, handle: u.handle || null });
+    }
+    return wallet;
+  }
+  async function myGuid() {
+    try { return (await myWallet())?.guid || ''; } catch (e) { return ''; }
   }
   async function run(btn, fn) {
     btn.disabled = true; st('');
@@ -891,16 +904,25 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
       st('복구 문구로 키를 만드는 중…'); dek = (await B.initBackup(ad, phrase)).dek;
     }
     st('암호화해 올리는 중…');
-    const r = await B.backupSnapshot(ad, dek, await window.GopangPDV.exportAll());
-    st('백업했습니다: ' + r.count + '건', 'ok');
+    const records = await window.GopangPDV.exportAll();
+    const schedules = await window.NaviSchedule.exportBackup(await myGuid());
+    await B.backupSnapshot(ad, dek, records.concat(schedules));
+    st('백업했습니다: 기록 ' + records.length + '건, 일정 ' + schedules.length + '건', 'ok');
   }));
   $('btn-cl-restore').addEventListener('click', () => run($('btn-cl-restore'), async (B) => {
     const phrase = $('cl-phrase').value;
     if (!phrase) throw new Error('복구 문구를 입력하십시오.');
     st('클라우드에서 받는 중…');
     const r = await B.restoreLatest(await adapter(B), phrase);
-    const m = await window.GopangPDV.importRecords(r.records, 'cloud');
-    st('불러왔습니다: ' + m.added + '건 추가' + (m.skipped ? ' (' + m.skipped + '건은 이미 있음)' : '') + ' · 백업 시각 ' + new Date(r.ts).toLocaleString(), 'ok');
+    const part = window.NaviSchedule.splitBackup(r.records);
+    const m = await window.GopangPDV.importRecords(part.records, 'cloud');
+    let sch = '';
+    if (part.schedules.length) {
+      const guid = await myGuid();
+      sch = !guid || window.NaviSchedule.isShared() ? ' · 일정은 불러오지 않음(내 지갑이 있는 개인 기기에서만)'
+        : ' · 일정 ' + (await window.NaviSchedule.importItems(guid, part.schedules)) + '건 추가';
+    }
+    st('불러왔습니다: 기록 ' + m.added + '건 추가' + (m.skipped ? ' (' + m.skipped + '건은 이미 있음)' : '') + sch + ' · 백업 시각 ' + new Date(r.ts).toLocaleString(), 'ok');
     window.__setRecords(await window.GopangPDV.list());
   }));
   if (!isMobile) $('src-pc').hidden = false;
