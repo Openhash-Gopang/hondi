@@ -27979,6 +27979,10 @@ async function handleGovTaskBatchStatus(bodyText, env, corsHeaders) {
   // batch_id만으로 조회하면 전체 스캔이 되므로, guid도 함께 받는다).
   const guid = body?.guid;
   if (!guid) return _err(400, 'MISSING_FIELD', 'guid 필수(batch_id만으로는 조회 범위가 너무 넓어짐)', corsHeaders);
+  // 접수 내역은 본인에게만 보여 준다(2026-11-30)
+  if (!_govFilterSafe(guid)) return _err(400, 'INVALID_FIELD', 'guid 형식이 올바르지 않습니다', corsHeaders);
+  const denied = await _requireGovTaskOwner(env, body, guid, corsHeaders);
+  if (denied) return denied;
 
   const token = await _l1AdminToken(env);
   const filter = encodeURIComponent(`guid='${guid}' && type='gov_task_submission'`);
