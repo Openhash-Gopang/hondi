@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// L1 증인 장부 관리 도구
+// L1 장부 관리 도구
 //   node server/cli.js init <폴더> <설정.json>        새 장부와 장부 서명키 만들기
 //   node server/cli.js check <폴더> [--anchor 파일]    전부 다시 계산해 확인
 //   node server/cli.js set-issuer <폴더> <신원ID>      GDC 발행 신원 지정 (발행 전 한 번)
 //   node server/cli.js serve <폴더> [--port 8790] [--host 127.0.0.1] [--origin URL] [--anchor 파일] [--rate 초당접수수]
 //   node server/cli.js export <폴더> <bundle.json> <trust.json> [--full]
 import { readFile, writeFile } from 'node:fs/promises';
-import { initLedger, setIssuer, exportBundle, DurableWitness } from './witness.js';
+import { initLedger, setIssuer, exportBundle, DurableLedger } from './durable.js';
 import { createApi } from './http.js';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -28,7 +28,7 @@ try {
   } else if (cmd === 'set-issuer' && pos.length === 2) {
     await setIssuer(pos[0], pos[1]); console.log('발행 신원을 지정했습니다.');
   } else if (cmd === 'check' && pos.length === 1) {
-    const w = await DurableWitness.open(pos[0], { anchors: await anchors(), keyPath: opt.key });
+    const w = await DurableLedger.open(pos[0], { anchors: await anchors(), keyPath: opt.key });
     console.log(JSON.stringify({ ok: true, size: w.sth().size, root: w.sth().root, repaired: w.repaired })); await w.close();
   } else if (cmd === 'export' && pos.length === 3) {
     const r = await exportBundle(pos[0], { full: !!opt.full });
@@ -39,7 +39,7 @@ try {
     if (!['127.0.0.1', '::1', 'localhost'].includes(host) && !opt['allow-remote']) {
       console.error('외부 주소에 열려면 --allow-remote 를 명시해야 합니다 (앞단에 TLS 중계가 필요합니다).'); process.exit(2);
     }
-    const w = await DurableWitness.open(pos[0], {
+    const w = await DurableLedger.open(pos[0], {
       anchors: await anchors(), keyPath: opt.key,
       onFatal: e => { console.error('저장 실패로 중단합니다:', e.code || e.message); process.exit(1); },
     });

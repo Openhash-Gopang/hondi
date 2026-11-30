@@ -1,6 +1,7 @@
-// PLSM — OpenHash 원 규칙 그대로. 역할: 모든 사건은 소속 L1 에 들어가고,
-// PLSM 은 그 사건 해시를 추가로 직접 증언할 계층을 고른다 (L1 이 뽑히면 추가 증언 없음).
-//   h1 = SHA-256(H_doc ‖ ts),  r = SHA-256(h1) mod 1000,  tier = 표1(LCAT, 중요도)
+// PLSM — 표1(LCAT, 중요도)은 OpenHash 원 규칙 그대로. 확정한 규약에서 PLSM 은 거래의 확인서에
+// 서명할 계층(두 당사자의 최하위 공통 계층 이상)을 고른다. 서버에는 아직 연결하지 않았다 (4단계).
+// 아래의 추첨값 계산 r = SHA-256(SHA-256(H_doc ‖ ts)) mod 1000 은 원 공식이며, 시각을 바꿔 가며
+// 원하는 계층이 나올 때까지 다시 계산할 수 있으므로 4단계에서 VRF(RFC 9381) 추첨으로 바꾼다.
 import { must, sha256, unhex, hex } from './base.js';
 /** 표1 누적 상한 (mod 1000). [저중요도, 고중요도] */
 export const TABLE = Object.freeze({

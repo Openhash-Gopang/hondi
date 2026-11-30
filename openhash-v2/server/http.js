@@ -1,9 +1,11 @@
-// 접수 API. 원장 규칙은 여기 없다 — 받은 문자열을 증인 장부에 넘기고, 결과만 돌려준다.
-// 사건 원문은 어떤 경로로도 내주지 않는다 (공개하는 것은 해시와 서명한 요약값뿐).
+// 접수 API. 원장 규칙은 여기 없다 — 받은 문자열을 L1 장부에 넘기고, 결과만 돌려준다.
+// 누구에게나 공개하는 것은 해시와 서명한 요약값뿐이다. 확인서(당사자·금액 포함)는 접수의 응답과,
+// 당사자의 열쇠로 서명한 /v2/fetch 로만 내준다. 번호만 알아서는 받을 수 없다.
 import http from 'node:http';
 import { Reject } from '../lib/base.js';
 
 export const MAX_BODY = 16384;
+const POSTS = { '/v2/events': 'submit', '/v2/tx': 'submitTx', '/v2/fetch': 'fetch' };
 const STATUS = { BUSY: 503, UNAVAILABLE: 503, CLOSED: 503, INTERNAL: 500, NOT_FOUND: 404, BAD_RANGE: 400 };
 
 function limiter({ perSecond, burst }, now = () => Date.now()) {
@@ -27,7 +29,7 @@ function readBody(req) {
   });
 }
 
-export function createApi(witness, { origins = [], rate = { perSecond: 20, burst: 40 } } = {}) {
+export function createApi(ledger, { origins = [], rate = { perSecond: 20, burst: 40 } } = {}) {
   const allow = limiter(rate);
   const int = (q, name, dflt) => { const v = q.get(name); if (v === null) return dflt; return /^(0|[1-9]\d{0,14})$/.test(v) ? Number(v) : NaN; };
   const server = http.createServer(async (req, res) => {
@@ -47,27 +49,26 @@ export function createApi(witness, { origins = [], rate = { perSecond: 20, burst
         res.writeHead(204, { 'access-control-allow-origin': origin, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600', vary: 'origin' });
         return res.end();
       }
-      if (url.pathname === '/v2/events') {
+      const post = Object.hasOwn(POSTS, url.pathname) ? POSTS[url.pathname] : null;
+      if (post) {
         if (req.method !== 'POST') return send(405, { error: 'METHOD' });
         if (!allow(req.socket.remoteAddress)) return send(429, { error: 'RATE' });
         const raw = await readBody(req);
         let wire; try { wire = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw); } catch { return send(400, { error: 'BAD_UTF8' }); }
-        return send(200, await witness.submit(wire));
+        return send(200, await ledger[post](wire));
       }
       if (req.method !== 'GET') return send(405, { error: 'METHOD' });
-      if (url.pathname === '/v2/sth') return send(200, witness.sth());
+      if (url.pathname === '/v2/sth') return send(200, ledger.sth());
+      const tree = q.get('tree') || 'tx';
       if (url.pathname === '/v2/consistency') {
-        const to = int(q, 'to', witness.sth().size), from = int(q, 'from', NaN);
-        return send(200, { from, to, proof: await witness.consistency(from, to) });
-      }
-      if (url.pathname === '/v2/receipt') {
-        const id = q.get('id') || '';
-        return /^[0-9a-f]{64}$/.test(id) ? send(200, await witness.receipt(id)) : send(400, { error: 'BAD_ID' });
+        ledger.sth();
+        const to = int(q, 'to', undefined), from = int(q, 'from', NaN), proof = await ledger.consistency(from, to, tree);
+        return send(200, { tree, from, proof });
       }
       if (url.pathname === '/v2/leaf-hashes') {
-        witness.sth();
+        ledger.sth();
         const from = int(q, 'from', 0), count = Math.min(int(q, 'count', 1000), 1000);
-        return send(200, { from, leaf_hashes: witness.leafHashes(from, count) });
+        return send(200, { tree, from, leaf_hashes: ledger.leafHashes(from, count, tree) });
       }
       return send(404, { error: 'NOT_FOUND' });
     } catch (e) {

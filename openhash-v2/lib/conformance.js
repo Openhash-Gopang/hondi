@@ -1,6 +1,8 @@
 // 고정 시험 벡터 실행기: 브라우저와 서버가 같은 입력에 같은 값·같은 판정을 내는지 확인
 import * as B from './base.js';
 import { eventId, decode } from './event.js';
+import { decodeTx, txId } from './tx.js';
+import { txLeafHex } from './ledger.js';
 import { leafHash, treeHash, inclusionProof, consistencyProof, verifyInclusion, verifyConsistency } from './merkle.js';
 import { bucket, tierFor, scoreE4 } from './plsm.js';
 import { audit } from './audit.js';
@@ -17,6 +19,7 @@ export async function compute(v) {
   out.recovery = []; for (const c of v.recovery) out.recovery.push((await B.recoveryKey(c)).pub);
   out.commits = []; for (const c of v.commits) out.commits.push(await B.commit(c.content, B.unhex(c.salt)));
   out.events = []; for (const w of v.events) out.events.push(await eventId(decode(w).u));
+  out.txs = []; for (const w of v.txs) { const tx = decodeTx(w); out.txs.push({ id: await txId(tx.b), sa: await B.verifySig('navi/v2/tx', tx.b, tx.sa, tx.b.A.device), sb: await B.verifySig('navi/v2/tx', tx.b, tx.sb, tx.b.B.device), leaf: await txLeafHex({ tx, tier: 'L1', server: tx.b.A.home, at: 0, reg_size: 0 }) }); }
   const L = []; for (const d of v.merkle.data) L.push(await leafHash(d));
   out.merkle = [];
   for (let n = 1; n <= L.length; n++) {

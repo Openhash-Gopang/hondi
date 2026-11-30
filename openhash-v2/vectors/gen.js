@@ -15,7 +15,7 @@ const smallPub = B.b64u(Uint8Array.from([1, ...new Array(31).fill(0)]));        
 const zeroSig = B.b64u(Uint8Array.from([1, ...new Array(63).fill(0)]));                  // R = 항등원, S = 0
 
 const W = await world(), a = await W.join(), b = await W.join();
-await W.fund(a, 100); const paid = await W.pay(a, b, 30); await W.send(b, 'gdc.receive', { acct_seq: 0, send_id: paid.id });
+await W.fund(a, 100); await W.pay(a, b, 30); await W.tx(a, b, 'agreement', 0);
 const bundle = await W.bundle(), trust = W.trust();
 const flip = h => (h[0] === '0' ? '1' : '0') + h.slice(1);
 const tampered = { ...bundle, leaves: bundle.leaves.map(l => l.includes('"amount":30') ? l.replace('"amount":30', '"amount":31') : l) };
@@ -32,12 +32,13 @@ const v = {
   keys: [{ seed: seed(1), domain: 'navi/v2/event', obj }, { seed: seed(2), domain: 'navi/v2/sth', obj: { size: 0 } }],
   recovery: ['000102030405060708090a0b0c0d0e0f', 'FFFF-FFFF 0000-0000 1234-5678 9abc-def0'],
   commits: [{ content: '예', salt: seed(7) }, { content: '예', salt: seed(8) }],
-  events: bundle.leaves.slice(0, 4).map(l => B.canon(JSON.parse(l).e)),
+  events: bundle.leaves.map(l => JSON.parse(l)).filter(x => x.e).slice(0, 3).map(x => B.canon(x.e)),
+  txs: bundle.leaves.map(l => JSON.parse(l)).filter(x => x.tx).map(x => B.canon(x.tx)),
   merkle: { data: Array.from({ length: 9 }, (_, i) => '잎 ' + i) },
   plsm: [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ doc: seed(i + 10), ts: 1_800_000_000_000 + i, amount: i % 2 ? 100000 : 100, lcat: 'L' + (1 + (i >> 1)) })),
   audits: [
     { bundle, trust },
-    { bundle: { sths: bundle.sths, leaf_hashes: bundle.leaf_hashes }, trust: { logKey: trust.logKey } },
+    { bundle: { sths: bundle.sths, leaf_hashes: bundle.leaf_hashes, reg_hashes: bundle.reg_hashes }, trust: { logKey: trust.logKey } },
     { bundle: tampered, trust },
     { bundle: { ...bundle, leaf_hashes: bundle.leaf_hashes.map((h, i) => i === 2 ? flip(h) : h) }, trust },
     { bundle: {}, trust },
