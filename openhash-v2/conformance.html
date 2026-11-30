@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>나비웹 OpenHash v2 적합성 검사</title>
+<style>body{margin:0;background:#f7f9fc;color:#1a1c1e;font:16px/1.7 Roboto,"Noto Sans KR",system-ui,sans-serif}header{background:#00639b;color:#fff;padding:18px}h1{margin:0;font-size:20px;font-weight:500}
+main{max-width:720px;margin:16px auto;padding:0 14px}.card{background:#fff;border-radius:12px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.14)}#result{font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}</style></head>
+<body><header><h1>OpenHash v2 적합성 검사</h1></header>
+<main><div class="card"><p>이 브라우저가 서버와 같은 해시·서명 판정을 내는지 고정 시험 벡터로 확인합니다. 아무것도 서버로 보내지 않습니다.</p>
+<p id="result" role="status">검사 중…</p><pre id="detail"></pre></div></main>
+<script type="module">
+const show = (t, d = '') => { document.getElementById('result').textContent = t; document.getElementById('detail').textContent = d; };
+try {
+  const { run } = await import('./lib/conformance.js');
+  const { generateDeviceKey } = await import('./lib/base.js');
+  const v = await (await fetch('./vectors/vectors.json', { cache: 'no-store' })).json();
+  const r = await run(v);
+  const k = await generateDeviceKey();
+  const locked = k.priv.extractable === false;
+  window.conformance = { total: r.total, failed: r.failed.length, locked };
+  show(r.failed.length === 0 && locked ? `통과: ${r.total}/${r.total} 일치, 기기 개인키 내보내기 불가` : `실패: 불일치 ${r.failed.length}건, 개인키 보호 ${locked ? '정상' : '비정상'}`, r.failed.length ? JSON.stringify(r.failed, null, 1) : navigator.userAgent);
+} catch (e) { window.conformance = { error: String(e && (e.code || e.message) || e) }; show('이 브라우저에서는 검사를 실행하지 못했습니다', window.conformance.error); }
+</script></body></html>
