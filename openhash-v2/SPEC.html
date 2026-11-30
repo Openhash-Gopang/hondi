@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>나비웹 OpenHash v2 규약 (1단계)</title>
+<style>body{margin:0;background:#f7f9fc;color:#1a1c1e;font:15.5px/1.7 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}header{background:#00639b;color:#fff;padding:20px}header>*,main{max-width:880px;margin:0 auto}h1{font-size:22px;font-weight:500}main{padding:6px 14px 30px}
+section{background:#fff;border-radius:12px;padding:14px 20px;margin:14px 0;box-shadow:0 1px 3px rgba(0,0,0,.14)}h2{font-size:18px;color:#00639b;margin:4px 0 8px}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d9dde4;padding:6px 9px;text-align:left;vertical-align:top}th{background:#e7f0fa}code{background:#e7f0fa;padding:1px 4px;border-radius:4px;font-size:90%}</style></head>
+<body><header><h1>나비웹 OpenHash v2 규약 — 1단계: 형식·규칙·검사기</h1></header><main>
+<section><h2>1. 원칙</h2><ul>
+<li>원문과 소금은 이용자 기기에만 둔다. 공개하는 것은 해시와 서명된 장부 요약값이다.</li>
+<li>원본은 기기가 서명한 사건이다. 서버 역할은 중개·백업과, 없앨 수 없는 최소 역할인 접수 순서 증언·SMS 본인확인이다.</li>
+<li>상태(권한·잔액)는 장부의 사건을 순서대로 계산한 결과다. 증인과 검사기는 같은 함수(<code>lib/rules.js</code>)를 쓴다.</li>
+<li>평상시 채굴과 전체 합의가 없다. 계층 간 상호 검증으로 위변조를 적발한다.</li></ul></section>
+<section><h2>2. 부호화</h2><ul>
+<li>정규화: RFC 8785의 부분집합. 정수만, 키는 UTF-16 코드 단위 순, 깊이 8 이하. 짝 없는 서로게이트와 <code>__proto__</code> 키는 거부. 전송 문자열은 정규화 결과와 같아야 한다.</li>
+<li>해시 SHA-256, 장치 서명 Ed25519. 서명 대상은 <code>구분자 ‖ 0x00 ‖ 정규화(객체)</code>. 작은 위수의 점과 S ≥ L 인 서명은 거부한다.</li>
+<li>구분자: <code>navi/v2/</code> + <code>event, subject, attest, recover, device-pop, sth, cosign, chat</code>, 내용 약속값은 <code>navi/v2/blob\0 ‖ 소금32 ‖ 원문</code>.</li></ul></section>
+<section><h2>3. 사건과 장부 잎</h2>
+<p>사건은 <code>{u, sig, uv?}</code>. <code>u</code> = <code>v, net, log, type, who, device, seq, prev, time, seen, body</code>이며 정해진 칸 외에는 거부한다.</p>
+<ul><li><b>사건 번호</b> = H("navi/v2/event" ‖ 0x00 ‖ u). 사슬 연결(<code>prev</code>), 참조, 패스키 질문값, 신원 번호(첫 사건의 번호)에 쓴다. 원 문서의 <code>h_i = SHA-256(h_{i-1} ‖ data_i ‖ height_i)</code>에서 height가 <code>seq</code>다.</li>
+<li><b>장부 잎</b> = H(0x00 ‖ 정규화({at, e})). 서명·사용자 확인·증인 접수 시각까지 모두 포함한다.</li>
+<li>원 문서의 「이용자+L1 이중 서명」은 이용자의 사건 서명과 L1의 영수증(포함 증명+서명된 요약값)이다.</li>
+<li>사슬은 신원+기기별. 돈은 계정 순번 <code>acct_seq</code>로 한 줄이 된다. <code>seen</code>을 적으면 그 크기에서의 뿌리가 일치해야 접수한다.</li>
+<li>PDV 6하원칙(who, when, where, what, how, why) 원문은 기기에 두고 <code>pdvCommit</code> 값만 넣는다.</li></ul></section>
+<section><h2>4. 사건 종류</h2><div class="t"><table><tr><th>종류</th><th>조건</th></tr>
+<tr><td>genesis</td><td>본인확인 증명(용도·사건 본문·기기·망·장부에 묶음, 유효 10분 이하, 일회용). 사람은 복구 열쇠와 패스키 필수. 서비스 신원은 별도 용도의 증명</td></tr>
+<tr><td>device.add / device.revoke</td><td>패스키 확인. 추가는 새 기기의 소유 증명. 마지막 기기와 마지막 패스키는 해지 불가</td></tr>
+<tr><td>recovery.request → finalize</td><td>복구 코드 서명 + SMS 재확인 증명 → 증인 시각 기준 72시간 → 새 기기만 남김. 복구 코드는 매번 교체. 대기 중 송금·기기 변경·계정 닫기 정지</td></tr>
+<tr><td>recovery.veto</td><td>기존 기기 + 패스키 확인</td></tr>
+<tr><td>identity.close</td><td>패스키 확인. 잔액과 받지 않은 돈이 없어야 함</td></tr>
+<tr><td>act / read.sensitive</td><td>모든 일반 입력과 민감 조회. 행위 종류와 내용 약속값</td></tr>
+<tr><td>chat.checkpoint</td><td>무료 대화: 메시지는 기기가 하나씩 서명해 대화 사슬에 잇고, 끝값만 접수. 개수는 늘기만 함. 끝값 접수 전 구간은 고정되지 않으며 상대방 사본이 보완</td></tr>
+<tr><td>gdc.mint / burn</td><td>지정된 발행 신원만</td></tr>
+<tr><td>gdc.send / receive</td><td>보냄은 사람의 경우 패스키 확인. 받기는 지정된 상대가 한 번. 잔액 음수 불가</td></tr></table></div>
+<p>패스키 확인(<code>uv</code>)은 WebAuthn assertion(ES256)이며 질문값이 사건 번호다. 도메인과 출처는 규칙 설정에서만 가져온다.</p></section>
+<section><h2>5. L1 장부와 영수증</h2><p>RFC 6962·9162 방식의 Merkle 장부. 접수는 한 번에 하나씩 처리하고, 요약값 조회는 접수가 끝난 상태만 읽는다. 요약값(STH) = <code>net, log, size, root, time, value</code> + 장부 서명. <code>value</code> = 발행, 소각, 보유 합계, 미수취, 잔액 Merkle 뿌리(BMI). 항상 <code>발행 − 소각 = 보유 + 미수취</code>.</p></section>
+<section><h2>6. 계층 간 상호 검증 (ILMV)</h2><div class="t"><table><tr><th>원 문서 항목</th><th>구현</th></tr>
+<tr><td>① BLS 서명 유효성</td><td>Ed25519 서명 (원 문서와 다른 점)</td></tr><tr><td>② Merkle 증명 일관성 ⑥ 해시체인 연결</td><td>직전 수락 요약값과의 일관성 증명</td></tr><tr><td>③ 시각 신선도 ±5분</td><td>같음</td></tr><tr><td>④ 잔액 불변성·BMI</td><td>합계식과 발행·소각 단조성. BMI 재계산은 전체 감사에서</td></tr><tr><td>⑤ 순서 연속성</td><td>크기·시각이 줄지 않음</td></tr></table></div>
+<p>통과하면 상위가 연서한다. 불일치면 두 서명을 보존하고 그 하위 장부를 중단 표시한다(시각 신선도 실패는 거절만).</p></section>
+<section><h2>7. 확률적 계층 선택 (PLSM)</h2><p>원 공식과 표1을 그대로 쓴다: <code>h1 = SHA-256(H_doc ‖ ts)</code>, <code>r = SHA-256(h1) mod 1000</code> (ts는 8바이트 빅엔디언 밀리초). LCAT은 지역 경로의 최하위 공통 계층. 모든 사건은 소속 L1에 들어가고, PLSM은 추가로 직접 증언할 계층을 정한다(L1이면 추가 없음). 중요도 공식은 원문 그대로이며 ×10000 정수로 계산하고 25점이 저·고 경계다.</p></section>
+<section><h2>8. 독립 검사기</h2><p><code>node verify.js 검사묶음.json 기준값.json</code>. 장부 공개키 등 기준값은 검사 묶음과 다른 경로로 받는다. 검사한 것이 없으면 실패다.</p><ul>
+<li><b>공개 감사:</b> 요약값 서명, 잎 해시로 뿌리 재계산, 갈라진 장부, 단조성, 합계식, 상위 연서, 보관한 영수증. <b>업무 규칙은 확인하지 않는다.</b></li>
+<li><b>전체 감사:</b> 모든 사건을 규칙으로 다시 계산한다. 첫 위반에서 중단하며 뒤는 미검증이다.</li>
+<li>검사기는 받은 자료만 본다. 갈라진 장부를 잡으려면 서로 다른 곳에서 모은 요약값과 영수증을 함께 넣어야 한다.</li></ul></section>
+<section><h2>9. 1단계의 범위 밖</h2><p>저장·재시작, 서버 API, SMS 본인확인 서비스, 접속량 제한, 화면, 암호화 백업과 중개, 에스크로, 상위 계층 배치·외부 고정·공개 시각 증명, PLSM의 실제 연결, LPBFT, 데이터 가용성(삭제정정 부호), 운영 열쇠 교체.</p>
+<p><code>vectors/vectors.json</code>은 고정 시험 벡터(시험 전용 열쇠)이고, <code>conformance.html</code>은 브라우저에서 같은 벡터를 실행한다. 시험: <code>node --test test/*.test.js</code>, 실제 브라우저: <code>python3 test/browser/check.py</code>.</p></section>
+</main></body></html>
