@@ -82,6 +82,20 @@
     return JSON.stringify(j);
   }
 
+  // 결제 필요(402) 응답의 안내 문장에는 충전·플랜 권유가 들어 있다. 앱에서는 상태 문장으로 바꾼다(오류 코드와 상태값은 그대로).
+  function limitBody(text) {
+    var j;
+    try { j = JSON.parse(text); } catch (e) { j = null; }
+    if (!j || typeof j !== 'object') j = { error: 'HTTP_402' };
+    var nested = j.error && typeof j.error === 'object' ? j.error : null;
+    var code = String((nested ? nested.code || nested.type : j.error) || j.code || '');
+    var msg = /QUOTA|EXHAUSTED|INSUFFICIENT/i.test(code) ? QUOTA_TEXT : STATUS_TEXT;
+    j.message = msg;
+    if (j.detail === undefined || typeof j.detail === 'string') j.detail = msg;
+    if (nested) nested.message = msg;
+    return JSON.stringify(j);
+  }
+
   var HIDE_CSS = [
     '#mi-gdc-wallet', '#mi-pay-code', '#mi-receive-payment', '#sqa-gdc-wallet',
     '#gdc-wallet-section', '#gdc-dash-overlay', '#setting-label-wallet',
@@ -145,7 +159,12 @@
           var body = withAiRule(url, init.body, loc.href);
           if (body !== init.body) init = Object.assign({}, init, { body: body });
         }
-        return realFetch.call(win, input, init);
+        return realFetch.call(win, input, init).then(function (res) {
+          if (res.status !== 402) return res;
+          return res.text().then(function (text) {
+            return new win.Response(limitBody(text), { status: 402, headers: { 'Content-Type': 'application/json' } });
+          });
+        });
       };
     }
     return api;
