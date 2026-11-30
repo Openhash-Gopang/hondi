@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 21:08 KST · 기준 커밋 a9b7594a
+- 갱신: 2026-11-30 21:26 KST · 기준 커밋 4670e518
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1347 from Openhash-Gopang/fix/relay-content-save-20261130
+- 2026-11-30 fix(pdv): 공용 PC 원문은 폰이 저장한 뒤에만 서버에서 지운다
 - 2026-11-30 Merge pull request #1346 from Openhash-Gopang/fix/seller-routes-login-20261130
 - 2026-11-30 업체용 경로에 로그인 확인 적용, L1 레코드 주소 검사 추가
 - 2026-11-30 Merge pull request #1345 from Openhash-Gopang/fix/owner-login-check-20261130
@@ -42,8 +44,6 @@
 - 2026-11-30 과제 동기화 v2: 작성 중인 서류·편지 보관, 계정 분리 전 사본 폐기
 - 2026-11-30 Merge pull request #1328 from Openhash-Gopang/feat/task-sync-20261129-2155
 - 2026-11-30 과제 동기화 API(/task/sync/*)와 PDV 백업 guid 형식 수정
-- 2026-11-29 Merge pull request #1327 from Openhash-Gopang/docs/claude-key-check-20261129
-- 2026-11-29 docs: 운영 서버 Claude API 키의 등록 사실과 확인 방법
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
