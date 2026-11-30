@@ -1951,6 +1951,40 @@
    *  안 켜지면(TTL 10분) 서버가 알아서 지운다 — 유실을 감수하는 대신
    *  큐가 무한정 쌓이지 않는다(B안, 주피터 지시).
    * ──────────────────────────────────────────────── */
+  // 릴레이 서버는 본인 로그인 증명을 요구한다(2026-11-30). 가진 증명을 모두 보낸다.
+  //  ① 전화 인증 토큰(공유 쿠키 hondi_pvt, 또는 상위 화면이 넘겨 준 hondi_host_pvt)
+  //  ② 지갑 서명으로 받은 토큰(/auth/issue, svc='p2p-signal'). 공용 PC 의 대리 서명은 팝업이 떠서 쓰지 않는다.
+  function relayPhoneToken() {
+    const ok = (t, e) => !!t && (!e || Date.now() < e - 30000);
+    try {
+      const read = (n) => { const m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+      if (ok(read('hondi_pvt'), Number(read('hondi_pvt_exp') || 0))) return read('hondi_pvt');
+    } catch (e) { /* 쿠키를 읽을 수 없는 환경 */ }
+    try {
+      const o = JSON.parse(sessionStorage.getItem('hondi_host_pvt') || 'null');
+      if (o && ok(String(o.token || ''), Number(o.exp))) return o.token;
+    } catch (e) { /* sessionStorage 접근 불가 */ }
+    return '';
+  }
+  async function relayProof(guid, wallet) {
+    const proof = {};
+    const pt = relayPhoneToken();
+    if (pt) proof.phone_verify_token = pt;
+    if (wallet && !wallet._isSessionProxy && wallet.publicKeyB64u && typeof wallet.signPayload === 'function') {
+      try {
+        const ts = Date.now();
+        const signature = await wallet.signPayload(`auth-issue:${guid}:${wallet.publicKeyB64u}:p2p-signal:${ts}`);
+        const r = await fetch(`${WORKER_URL}/auth/issue`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ guid, pubkey: wallet.publicKeyB64u, signature, ts, level: 'L0', svc: 'p2p-signal' }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (d && d.token) proof.gopang_token = d.token;
+      } catch (e) { console.warn('[GopangWallet] 릴레이 로그인 증명 발급 실패:', e.message); }
+    }
+    return proof;
+  }
+
   GopangWallet.relayContentToPhone = async function(guid, plaintext) {
     if (!guid) throw new Error('relayContentToPhone: guid가 필요합니다.');
     const res = await fetch(`${WORKER_URL}/wallet/x25519?guid=${encodeURIComponent(guid)}`);
@@ -1961,7 +1995,7 @@
     const sealed = await sealForRecipient(data.x25519_pubkey, plaintext);
     const pushRes = await fetch(`${WORKER_URL}/pdv/relay/push`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guid, sealed }),
+      body: JSON.stringify({ guid, sealed, ...(await relayProof(guid, global.gopangWallet)) }),
     });
     const pushData = await pushRes.json().catch(() => ({}));
     if (!pushRes.ok || !pushData.ok) throw new Error(pushData.detail || pushData.error || '전달에 실패했습니다.');
@@ -1977,7 +2011,12 @@
     if (!wallet || typeof wallet.openSealed !== 'function') {
       throw new Error('pullRelayedContent: 유효한 지갑 인스턴스가 필요합니다.');
     }
-    const res = await fetch(`${WORKER_URL}/pdv/relay/pull?guid=${encodeURIComponent(guid)}`);
+    const proof = await relayProof(guid, wallet);
+    if (!proof.phone_verify_token && !proof.gopang_token) return [];   // 증명이 없으면 서버가 받지 않는다
+    const res = await fetch(`${WORKER_URL}/pdv/relay/pull`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guid, ...proof }),
+    });
     const data = await res.json().catch(() => ({}));
     if (!data.ok) throw new Error(data.detail || data.error || '조회에 실패했습니다.');
     const items = [];

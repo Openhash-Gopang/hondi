@@ -77,12 +77,42 @@ async function waitForWallet(timeoutMs = 5000) {
   return { guid: null, reason: 'timeout' };
 }
 
+// 서버는 본인 로그인 증명을 요구한다: 전화 인증 쿠키(hondi_pvt)와, 지갑 서명으로 받은 토큰 중 가진 것을 모두 보낸다.
+let walletTok = { token: '', exp: 0 };
+async function loginProof() {
+  const proof = {};
+  const cookie = (n) => { const m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; };
+  const pvt = cookie('hondi_pvt'), exp = Number(cookie('hondi_pvt_exp') || 0);
+  if (pvt && (!exp || Date.now() < exp - 30000)) proof.phone_verify_token = pvt;
+  const w = window.gopangWallet;
+  if (walletTok.token && Date.now() < walletTok.exp) proof.gopang_token = walletTok.token;
+  else if (w && !w._isSessionProxy && w.publicKeyB64u && typeof w.signPayload === 'function') {
+    try {
+      const ts = Date.now();
+      const signature = await w.signPayload(`auth-issue:${userGuid}:${w.publicKeyB64u}:p2p-signal:${ts}`);
+      const r = await fetch(`${WORKER_URL}/auth/issue`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guid: userGuid, pubkey: w.publicKeyB64u, signature, ts, level: 'L0', svc: 'p2p-signal' }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d.token) { walletTok = { token: d.token, exp: Date.now() + 55 * 60 * 1000 }; proof.gopang_token = d.token; }
+    } catch (e) { console.warn('[일정] 로그인 증명 발급 실패:', e.message); }
+  }
+  return proof;
+}
+async function api(path, body) {
+  return fetch(`${WORKER_URL}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ guid: userGuid, ...body, ...(await loginProof()) }),
+  });
+}
+
 async function loadItems() {
   const list = document.getElementById('list');
   if (!userGuid) { list.innerHTML = `<div class="empty">지갑 준비 중…</div>`; return; }
   list.innerHTML = `<div class="empty">불러오는 중…</div>`;
   try {
-    const res = await fetch(`${WORKER_URL}/schedule/list?${new URLSearchParams({ guid: userGuid })}`);
+    const res = await api('/schedule/list', {});
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
     renderItems(data.items || []);
@@ -121,14 +151,11 @@ async function saveItem() {
   const btn = document.getElementById('submit-btn');
   btn.disabled = true;
   try {
-    const res = await fetch(`${WORKER_URL}/schedule/save`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        guid: userGuid, title,
-        description: document.getElementById('f-desc').value.trim(),
-        scheduled_at: new Date(when).toISOString(),
-        status: 'upcoming',
-      }),
+    const res = await api('/schedule/save', {
+      title,
+      description: document.getElementById('f-desc').value.trim(),
+      scheduled_at: new Date(when).toISOString(),
+      status: 'upcoming',
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
@@ -146,10 +173,7 @@ async function saveItem() {
 
 async function markDone(id) {
   try {
-    const res = await fetch(`${WORKER_URL}/schedule/save`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, guid: userGuid, status: 'done' }),
-    });
+    const res = await api('/schedule/save', { id, status: 'done' });
     if (!res.ok) throw new Error('업데이트 실패');
     loadItems();
   } catch (e) { alert(e.message); }
@@ -158,10 +182,7 @@ async function markDone(id) {
 async function deleteItem(id) {
   if (!await (window.mpConfirm||confirm)('이 일정을 삭제할까요?')) return;
   try {
-    const res = await fetch(`${WORKER_URL}/schedule/delete`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
-    });
+    const res = await api('/schedule/delete', { id });
     if (!res.ok) throw new Error('삭제 실패');
     loadItems();
   } catch (e) { alert(e.message); }
