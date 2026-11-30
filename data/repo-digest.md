@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-11-30 17:57 KST · 기준 커밋 002f8fe6
+- 갱신: 2026-11-30 18:00 KST · 기준 커밋 9f659b7d
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-11-30 Merge pull request #1343 from Openhash-Gopang/feat/openhash-v2-ledger-1744
+- 2026-11-30 OpenHash v2 2단계: 지속 저장 L1 증인 장부와 접수 API
 - 2026-11-30 Merge pull request #1342 from Openhash-Gopang/feat/openhash-v2-core-1531
 - 2026-11-30 OpenHash v2 1단계: 규약, 공용 라이브러리, 시험 벡터, 독립 검사기
 - 2026-11-30 Merge pull request #1341 from Openhash-Gopang/fix/openhash-record-1508
@@ -42,8 +44,6 @@
 - 2026-11-28 K-Mail 안내: 회신은 초안까지만, 발송은 사용자
 - 2026-11-28 Merge pull request #1324 from Openhash-Gopang/fix/kmail-draft-not-send-20261128
 - 2026-11-28 K-Mail: 받은 메일의 자동 회신·대기 회신·위임 규칙 자동 등록 중지, 초안·제안으로 대체
-- 2026-11-28 Merge pull request #1323 from Openhash-Gopang/docs/openhash-pdv-facts-20261128
-- 2026-11-28 docs(faq): OpenHash·PDV 관련 FAQ를 코드에 맞게 수정
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
