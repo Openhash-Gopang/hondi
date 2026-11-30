@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const SRC = fs.readFileSync(new URL('../store-mode.js', import.meta.url), 'utf8');
 const BASE = 'https://naviweb.kr/webapp.html';
 
-function load(href, { referrer = '', store = {} } = {}) {
+function load(href, { referrer = '', store = {}, reply = () => new Response('{}') } = {}) {
   const calls = { alerts: [], opened: [], fetched: [], replaced: null, classes: [], styles: [], listeners: [] };
   const u = new URL(href);
   const win = {
@@ -23,7 +23,7 @@ function load(href, { referrer = '', store = {} } = {}) {
     },
     alert: (m) => calls.alerts.push(m),
     open: (x) => { calls.opened.push(x); return {}; },
-    fetch: async (input, init) => { calls.fetched.push([input, init]); return new Response('{}'); },
+    fetch: async (input, init) => { calls.fetched.push([input, init]); return reply(); },
   };
   const original = { open: win.open, fetch: win.fetch };
   win.window = win; win.globalThis = win;
@@ -73,6 +73,26 @@ test('결제 링크·창·API 를 막고 일반 요청은 그대로 보낸다', 
   assert.equal(r.calls.fetched.length, 0);
   await r.win.fetch('/profile', { method: 'POST', body: '{"a":1}' });
   assert.equal(r.calls.fetched[0][1].body, '{"a":1}');
+});
+
+test('결제 필요(402) 응답의 충전·플랜 권유 문장은 상태 문장으로 바꾼다', async () => {
+  const r = load(BASE + '?app=play');
+  const cases = [
+    [{ error: 'PLAN_USAGE_EXHAUSTED', message: '상위 플랜으로 올려 주세요' }, r.api.QUOTA_TEXT],
+    [{ ok: false, error: 'INSUFFICIENT_BALANCE', message: '충전 후 다시', detail: { a: 1 } }, r.api.QUOTA_TEXT],
+    [{ ok: false, error: 'DEPOSIT_REQUIRED', message: '입금', detail: '입금' }, r.api.STATUS_TEXT],
+  ];
+  for (const [body, want] of cases) {
+    const s = load(BASE + '?app=play', { reply: () => new Response(JSON.stringify(body), { status: 402 }) });
+    const res = await s.win.fetch('/deepseek', { method: 'POST' });
+    const j = await res.json();
+    assert.equal(res.status, 402);
+    assert.equal(j.error, body.error);
+    assert.equal(j.message, want);
+    assert.doesNotMatch(JSON.stringify(j), /충전|플랜|입금/);
+  }
+  const plain = load(BASE + '?app=play', { reply: () => new Response('충전하세요', { status: 402 }) });
+  assert.equal((await (await plain.win.fetch('/x')).json()).message, r.api.STATUS_TEXT);
 });
 
 test('AI 요청에 앱 이용 규칙을 한 번만 더한다', async () => {
