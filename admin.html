@@ -103,11 +103,10 @@
         <div style="padding:10px 18px 16px;border-top:1px solid var(--ad-line,#3c3f46);font-size:13px">
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:12.5px">
             <input id="pl-guid" placeholder="회원 guid" style="font-family:inherit;font-size:12.5px;width:260px">
-            <select id="pl-tier" style="font-family:inherit;font-size:12.5px"><option value="p200" selected>프로($200)</option><option value="p100">서류($100)</option><option value="p10">기본($10)</option><option value="none">해제(무료로)</option></select>
+            <select id="pl-tier" style="font-family:inherit;font-size:12.5px"><option value="p200" selected>프로($200)</option><option value="p100">서류($100)</option><option value="p50">기본($50)</option><option value="p1">메신저($1)</option><option value="p10">옛 기본($10)</option><option value="none">해제</option></select>
             <label>기간 <input id="pl-days" type="number" value="30" min="1" max="400" style="font-family:inherit;font-size:12.5px;width:56px"> 일</label>
             <button onclick="_planSet()" id="pl-set" style="padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer">지정·해제</button>
-            <button onclick="_quotaView(false)" style="padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer">무료 한도 현황</button>
-            <button onclick="_quotaView(true)" style="padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer">무료 한도 다시 시작</button>
+            <button onclick="_quotaView(false)" style="padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer">이용 현황</button>
             <button onclick="_loadPlanEvents()" style="padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer">새로고침</button>
             <span id="pl-note" style="color:var(--ad-faint)"></span>
           </div>
@@ -921,7 +920,7 @@ function _showAdminBody() {
 
 
 // ── 유료 플랜 · 입금 확인 (2026-11-06) ────────────────────────
-const _PL_TIER = { p10: '기본($10)', p100: '서류($100)', p200: '프로($200)' };
+const _PL_TIER = { p1: '메신저($1)', p10: '옛 기본($10)', p50: '기본($50)', p100: '서류($100)', p200: '프로($200)' };
 async function _loadPlanEvents() {
   const body = document.getElementById('pl-body'), badge = document.getElementById('pl-badge'); if (!body) return;
   try {

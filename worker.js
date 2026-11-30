@@ -23,7 +23,7 @@ import { validateSignalInput as _sigValidate, canDeleteSignal as _sigCanDelete, 
 import { classifyQuery as _ffClassify, publicCard as _ffPublicCard, rateLimitOk as _ffRateOk, normalizePhone as _ffNormPhone } from './src/worker/friend-find.js';
 import { referralCode as _refCode, isReferralCode as _isRefCode, inviteText as _refInviteText, inviteLink as _refInviteLink, withinClaimWindow as _refInWindow, REFERRAL_REWARD_KRW, REFERRAL_MAX_REWARDS } from './src/worker/referral.js';
 import { computeChargeGdc as _computeChargeGdc } from './src/worker/charge-plans.js';
-import { makePlanRequest as _planMakeRequest, matchPlanRequest as _planMatchRequest, distinctKrw as _planDistinctKrw, nameCandidates as _planNameCandidates, nextPaidUntil as _planNextPaidUntil, validTier as _planValidTier, planPriceUsd as _planPriceUsd, PLAN_COST_MULTIPLE as _PLAN_COST_MULTIPLE, DEFAULT_KRW_PER_USD as _PLAN_DEFAULT_RATE } from './src/worker/plan-pay.js';
+import { makePlanRequest as _planMakeRequest, matchPlanRequest as _planMatchRequest, distinctKrw as _planDistinctKrw, nameCandidates as _planNameCandidates, nextPaidUntil as _planNextPaidUntil, validTier as _planValidTier, planPriceUsd as _planPriceUsd, PLAN_LIST_USD, PLAN_DISCOUNT_PCT, PLAN_COST_MULTIPLE as _PLAN_COST_MULTIPLE, DEFAULT_KRW_PER_USD as _PLAN_DEFAULT_RATE, PLAN_NOT_READY, kmailStorageCharge as _kmailStorageCharge } from './src/worker/plan-pay.js';
 import { depositorNameCandidates as _depNameCands, nameFilter as _depNameFilter, pickGuidsByName as _depPickGuids, depositTime as _depTime, depositBalance as _depBalance, sameDeposit as _sameDeposit } from './src/worker/deposit-name.js';
 import { quotaConfig as _testQuotaConfig, getStatus as _testQuotaGetStatus, startFree as _testQuotaStartFree, resetFree as _testQuotaResetFree, setPlan as _testQuotaSetPlan, setPaid as _testQuotaSetPaid, setExtra as _testQuotaSetExtra, addExtraSpend as _testQuotaAddExtra, exhaustedMessage as _planExhaustedMessage, addSpend as _testQuotaAddSpend, blockedMessage as _testQuotaBlockedMessage, addBonus as _testQuotaAddBonus, peek as _testQuotaPeek } from './src/worker/test-quota.js';
 import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailSettings } from './src/worker/test-migrate.js';
@@ -61,7 +61,7 @@ import { makePocketBaseProVerifyStore } from './src/worker/pro-verify-store.js';
 import { makeProSubHandler } from './src/worker/pro-sub-handler.js';
 import { makePocketBaseProSubStore } from './src/worker/pro-sub-store.js';
 import { checkProGate } from './src/worker/pro-gate.js';
-import { checkLoginGate, isLoginGatePath } from './src/worker/login-gate.js';
+import { checkLoginGate, isLoginGatePath, verifyLoginProof } from './src/worker/login-gate.js';
 import { makeConsentSaleHandler } from './src/worker/consent-sale-handler.js';
 import { makeConsentSaleStore } from './src/worker/consent-sale-store.js';
 import { verifyPhoneAndStepUp } from './src/worker/phone-token.js';
@@ -97,6 +97,7 @@ import { SYSTEM_ONLY_PATHS, isSystemCaller, checkAiChatRequest } from './src/wor
 // _verifyClaimsRequester가 정의된 뒤(둘 다 function 선언이라 호이스팅
 // 되므로 여기서 미리 참조해도 안전) 아래에서 생성한다.
 import { makeKServiceAuthGate, mapPhoneAuthError } from './src/worker/k-service-auth.js';
+import { createAiMeter, WEB_SEARCH_COST_KRW } from './src/worker/ai-meter.js';
 // 2026-07-18 신설 — GDC 상거래 완성 계획서 Phase 4. src/profile2.0/ledger.js(M10)
 // 는 이 저장소 어디서도 호출되지 않던 죽은 코드였다(2026-07-18 실사로 발견) —
 // 순수 계산 함수만 재사용한다(marketPurchaseRPC/Supabase 관련 함수는 legacy라
@@ -2120,9 +2121,67 @@ const FREE_QUOTA_KRW_LIMIT = 0; // 2026-07-23: 100 → 0 (SP-GDC-CHARGE-v1_0 B�
 //  계속 호출되는 것을 잡아낸 뒤 확인 후 적용함(주피터님 확인).
 const FREE_QUOTA_ENFORCEMENT_ENABLED = true;
 
+const OPENAI_MINI_PRICE_TIER = { price: { cacheHit: 0.075, cacheMiss: 0.15, output: 0.60 } };   // gpt-4o-mini ($/1M tokens, /gemini/ 경로)
+function _priceTierFor(model) {
+  const m = String(model || '');
+  if (/haiku/i.test(m)) return 'hondi-haiku';
+  if (/gpt-4o-mini/i.test(m)) return 'openai-mini';
+  return /-pro\b|reasoner/i.test(m) ? 'hondi-pro' : 'hondi-flash';
+}
+
+// ── 사용자 AI 사용 계량 (2026-11-30) — src/worker/ai-meter.js
+async function _settleMetered(env, ctx, guid, serviceId, g) {
+  const tier = _priceTierFor(g.model);
+  const bill = { apiCostKRW: g.krw, billedKRW: g.krw * _billingMultiplier(), multiplier: _billingMultiplier() };
+  const key = 'aicharge-' + (crypto.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2)));
+  const rec = { guid, serviceId, tier, model: g.model, hitTokens: g.hit, missTokens: g.miss, outTokens: g.out, costKRW: bill.apiCostKRW, billedKRW: bill.billedKRW };
+  console.log(JSON.stringify({ tag: 'METERED_AI_COST', ...rec, calls: g.calls, ts: new Date().toISOString() }));
+  try { await _l1CreateSettlementOutbox(env, { ...rec, settlementKey: key, extra: { calls: g.calls } }); } catch (e) { console.warn('[AiMeter] 아웃박스 기록 실패:', e.message); }
+  try { await _l1CreateUsageLog(env, rec); } catch (e) { console.warn('[AiMeter] 사용 기록 실패:', e.message); }
+  try {
+    await _settleAiUsage(env, guid, bill, { serviceId, model: g.model, hitTokens: g.hit, missTokens: g.miss, outTokens: g.out }, ctx, key);
+    await _l1MarkSettlementOutbox(env, key, 'settled');
+  } catch (e) { console.error(JSON.stringify({ tag: 'AI_METER_SETTLE_FAILED', guid, serviceId, krw: bill.billedKRW, error: String(e?.message || e) })); }
+}
+// 처리부(run)에 계량기가 붙은 env 를 넘기고, 끝나면(오류여도) 쌓인 사용량을 정산한다. 처리부는 로그인 확인 뒤 _meterBind 를 부른다.
+async function _metered(env, ctx, serviceId, run) {
+  const meter = createAiMeter({
+    env,
+    gate: (guid, corsHeaders) => _gdcFreeQuotaGate(env, guid, corsHeaders || {}, { serviceId }),
+    costOf: (usage, model) => _usageToKRW(usage, _priceTierFor(model)),
+    settle: (guid, g) => _settleMetered(env, ctx, guid, serviceId, g),
+    defer: (p) => { if (ctx?.waitUntil) ctx.waitUntil(p.catch(() => {})); },
+    warn: (o) => console.warn(JSON.stringify(o)),
+  });
+  try { return await run(meter.env); }
+  finally {
+    const done = meter.flush().catch((e) => console.error('[AiMeter] 정산 실패:', e.message));
+    if (ctx?.waitUntil) ctx.waitUntil(done); else await done;
+  }
+}
+async function _meterBind(env, guid, corsHeaders) { return env.AI_METER ? env.AI_METER.bind(guid, corsHeaders) : null; }
+
+// 로그인 증명(전화 인증 토큰 또는 지갑 서명 토큰) 확인 — 공통 로그인 게이트를 타지 않는 AI 경로용
+async function _requireAiLogin(env, proof, corsHeaders) {
+  const r = await verifyLoginProof(proof || {}, null, {
+    resolvePhone: t => _resolveGuidFromPhoneVerifyToken(env, t),
+    parseToken: t => parseToken(env, t),
+    findProfile: g => _l1FindProfileByGuid(env, g),
+  });
+  if (r.ok) return { guid: r.guid };
+  return { fail: _err(401, 'LOGIN_REQUIRED', '나비웹에 로그인한 뒤 이용해 주세요.', corsHeaders) };
+}
+// POST 본문에 증명이 실린 경로: 로그인 확인 → 계량기 연결. 반환: null(통과) 또는 차단 응답
+async function _loginAndBindFromBody(request, env, corsHeaders) {
+  const body = await request.clone().json().catch(() => null);
+  const who = await _requireAiLogin(env, body, corsHeaders);
+  if (who.fail) return who.fail;
+  return _meterBind(env, who.guid, corsHeaders);
+}
+
 function _usageToKRW(usage, tierKey) {
   if (!usage) return 0;
-  const _tm = HONDI_TIER_MODELS[tierKey] || HONDI_TIER_MODELS['hondi-flash'];
+  const _tm = tierKey === 'openai-mini' ? OPENAI_MINI_PRICE_TIER : (HONDI_TIER_MODELS[tierKey] || HONDI_TIER_MODELS['hondi-flash']);
   const _promptTok = (usage.prompt_cache_hit_tokens ?? 0) + (usage.prompt_cache_miss_tokens ?? usage.prompt_tokens ?? 0);
   const price = (_tm.longPrice && _promptTok > _tm.longThresholdTokens) ? _tm.longPrice : _tm.price;
   // usage 필드명은 DeepSeek형(prompt_cache_hit_tokens / prompt_cache_miss_tokens)으로 통일한다 — Claude Haiku 응답은 _haikuUsage()가 같은 이름으로 바꿔 넘긴다.
@@ -2143,11 +2202,12 @@ function _usageToKRW(usage, tierKey) {
 // 서브시스템이 공유하는 단일 마진 정책 (2026-07-03).
 //
 // 청구액(GDC 차감액) = AI 사용 원가(모델 토큰 단가 기준) × GDC_COST_MULTIPLIER.
-// 2026-11-30(주피터 지시): GDC 충전 방식은 원가의 2.5배(플랜은 원가의 2배). 이전 기본 10배와
-// K-Law·K-Plan·K-JIT 의 5·10배 전용 배수, 환경 변수 BILLING_MULTIPLIER 는 쓰지 않는다.
-// 원가는 _usageToKRW 의 토큰 단가 × 고정 환율(USD_TO_KRW) 추정이다 — 마진이 얇아졌으므로
+// 2026-11-30(주피터 지시): 자유 충전은 할인 없이 원가의 2배. 충전금(1원 = 1GDC)에 부가세가 들어 있으므로
+// 2.2배를 차감해 공급가액(부가세 제외)이 원가의 2배가 되게 한다. 이전 배수(10배, 5·10배 전용, 2.5배)와
+// 환경 변수 BILLING_MULTIPLIER 는 쓰지 않는다.
+// 원가는 _usageToKRW 의 토큰 단가 × 고정 환율(USD_TO_KRW) 추정이다 — 마진이 얇으므로
 // 모델 단가가 바뀌면 HONDI_TIER_MODELS 를 바로 고쳐야 한다.
-const GDC_COST_MULTIPLIER = 2.5;
+const GDC_COST_MULTIPLIER = 2.2;
 function _billingMultiplier() { return GDC_COST_MULTIPLIER; }
 // usage: DeepSeek형 usage 필드(Haiku 응답은 _haikuUsage로 변환). priceTier: 'hondi-flash' | 'hondi-pro' 가격표 키.
 // multiplierOverride: 있으면 _billingMultiplier(env)(전역 공유 배수) 대신 이 값을
@@ -2386,6 +2446,7 @@ async function _isTestGuidUncached(env, guid) {
 //   무료 테스트 모드가 켜져 있으면 모든 계정(유료·무료 불문)이 전화 인증 뒤 "100원 소진 또는 24시간 중 먼저"까지 무료다.
 //   무료 기간이 끝나면 false — 정식 계정은 GDC 잔액으로 이어 쓰고, 테스트 계정은 _testQuotaBlockedResponse가 막는다.
 const _freeTrialMem = new Map();
+async function _planStatus(env, guid) { return _freeTrialStatus(env, guid); }
 async function _freeTrialStatus(env, guid) {   // 무료 이용 상태(15초 메모리 캐시). 알 수 없으면 null — 막지 않는 쪽으로 실패
   if (!guid || !env.AI_SETUP_SEALS_KV) return null;
   const m = _freeTrialMem.get(guid);
@@ -2396,35 +2457,38 @@ async function _freeTrialStatus(env, guid) {   // 무료 이용 상태(15초 메
   _freeTrialMem.set(guid, { v, t: Date.now() });
   return v;
 }
-async function _freeTrialActive(env, guid) {
-  const ev = await _freeTrialStatus(env, guid);
-  return !ev || (ev.status === 'active' && ev.phase !== 'extra');   // 추가 사용량 단계('extra')는 GDC를 실제로 차감한다
-}
+// GDC 를 차감하지 않는 경우(2026-11-30: 무료 체험 삭제): 관리자 면제, 또는 유료 플랜의 포함 사용량이 남아 있을 때.
+// 플랜 상태를 읽지 못하면 차감한다. env.GDC_FREE_TEST 는 더 이상 읽지 않는다.
 async function _gdcFreeFor(env, guid) {
   if (await _ownerUnlimited(env, guid)) return true; // 👑 관리자 면제
-  if (!_gdcFreeTestOn(env)) return false;
-  return await _freeTrialActive(env, guid);
+  const ev = await _planStatus(env, guid);
+  return !!ev && ev.status === 'active' && ev.phase === 'paid';
 }
-// 무료로 처리한 사용분을 무료 이용 한도에 누적한다(모든 계정)
+// 정액 요금(판결문·정부 수수료·K-Mail 초과분)은 플랜의 남은 포함 사용량이 요금 전액 이상일 때만 플랜에서 처리한다.
+// 남은 양보다 큰 요금이 플랜에 통째로 흡수되지 않게 하기 위해서다.
+async function _planCovers(env, guid, krw) {
+  if (await _ownerUnlimited(env, guid)) return true;
+  if (!(await _gdcFreeFor(env, guid))) return false;
+  const ev = await _planStatus(env, guid);
+  return (Number(ev?.included_krw) || 0) - (Number(ev?.used_krw) || 0) >= krw;
+}
+// 플랜에서 처리한 사용분을 이번 기간 사용량에 누적한다
 async function _testQuotaAdd(env, guid, krw, dedupKey = null) {
   if (await _ownerUnlimited(env, guid)) return; // 👑 관리자 면제 — 무료 이용 한도에 누적하지 않는다
-  if (!(Number(krw) > 0) || !_gdcFreeTestOn(env)) return;
+  if (!(Number(krw) > 0)) return;
   // 같은 정산 키(settlementKey)는 한 번만 센다 — 백그라운드 작업이 취소돼 10분 스윕이 같은 건을 다시 정산해도 중복 누적되지 않는다
   await _testQuotaAddSpend(env.AI_SETUP_SEALS_KV, guid, krw, Date.now(), _testQuotaConfig(env), dedupKey);
   _freeTrialMem.delete(guid);
 }
 // 유예가 끝난 테스트 계정이면 402 응답을, 아니면 null
 async function _testQuotaBlockedResponse(env, guid, corsHeaders) {
-  if (!_gdcFreeTestOn(env) || !env.AI_SETUP_SEALS_KV) return null;
+  if (!env.AI_SETUP_SEALS_KV) return null;
   const ev = await _freeTrialStatus(env, guid);
   if (!ev) return null;
   if (ev.status === 'exhausted') {   // 유료 플랜의 이번 기간 사용량 소진(추가 사용량 꺼짐/한도 도달)
     return new Response(JSON.stringify({ error: 'PLAN_USAGE_EXHAUSTED', message: _planExhaustedMessage(ev), period_ends_at: ev.period_ends_at, extra_on: ev.extra_on, plan: ev.tier }), { status: 402, headers: corsHeaders });
   }
-  if (ev.status !== 'blocked') return null;
-  if (!(await _isTestGuid(env, guid))) return null;   // 정식 계정은 무료 기간이 끝나면 GDC 결제로 이어진다
-  console.warn(JSON.stringify({ tag: 'TEST_QUOTA_BLOCKED', guid, spent_krw: ev.spent_krw, ts: new Date().toISOString() }));
-  return new Response(JSON.stringify({ error: 'TEST_QUOTA_BLOCKED', message: _testQuotaBlockedMessage(ev), ...ev }), { status: 402, headers: corsHeaders });
+  return null;
 }
 
 async function _gdcFreeQuotaGate(env, guid, corsHeaders, meta) {
@@ -2462,7 +2526,7 @@ async function _gdcFreeQuotaGate(env, guid, corsHeaders, meta) {
     console.warn(JSON.stringify({ tag: 'GDC_INSUFFICIENT_BALANCE', guid, spent, balanceKRW, ts: new Date().toISOString(), ...meta }));
     return new Response(JSON.stringify({
       error: 'GDC_INSUFFICIENT_BALANCE',
-      message: `무료 한도(${FREE_QUOTA_KRW_LIMIT}원)를 모두 사용했고 GDC 잔액도 부족합니다. GDC를 충전한 뒤 다시 이용해 주세요.`,
+      message: 'GDC 잔액이 부족합니다. 가격표에서 자유 충전을 하거나 AI 플랜을 고른 뒤 이용해 주세요.',
       spent_krw: Math.round(spent),
       balance_krw: Math.round(balanceKRW),
     }), { status: 402, headers: corsHeaders });
@@ -2485,7 +2549,7 @@ async function _chargeGdcForAiUsage(env, {
 }) {
   if (!guid || !(krwAmount > 0)) return null;
   // 🧪 GDC 무료 테스트 모드 — 실제 차감 없이 성공으로 돌려준다(관리자 수동 차감 제외).
-  if (serviceId !== 'admin-correction' && await _gdcFreeFor(env, guid)) {
+  if (serviceId !== 'admin-correction' && (costKRW > 0 ? await _gdcFreeFor(env, guid) : await _planCovers(env, guid, krwAmount))) {
     await _testQuotaAdd(env, guid, (costKRW > 0 ? costKRW : krwAmount), settlementKey); // 테스트 계정 한도에 누적(AI 사용 원가 기준 — 원가가 없으면 청구액)
     console.log(JSON.stringify({ tag: 'GDC_FREE_TEST_SKIP_CHARGE', guid, krwAmount, serviceId: serviceId || 'hondi-chat', ts: new Date().toISOString() }));
     return { ok: true, test_free: true, charged_gdc: 0 };
@@ -2997,17 +3061,14 @@ async function handleFreeQuotaStatus(request, env, corsHeaders) {
   //   한도 FREE_QUOTA_KRW_LIMIT=0)를 읽어 "0원 / 0원"으로 보였고, 채팅 차단·안내창이 쓰는 실제 무료
   //   한도(src/worker/test-quota.js, 기본 1,000원)와 어긋났다. 같은 값(한도·사용분)을 보여 준다.
   //   읽기만 한다(getStatus는 무료 시간 시계를 시작시키므로 쓰지 않는다).
-  const _cfg = _testQuotaConfig(env);
-  const FREE_LIMIT_KRW = _cfg.limitKrw;
-  let spent = 0, since = null;
-  try {
-    const raw = await kv.get(`hondi:test_quota:${guid}`);
-    const st = raw ? JSON.parse(raw) : null;
-    if (st) {
-      spent = Math.max(0, Number(st.spent_krw) || 0);
-      if (Number(st.started_at)) since = new Date(Number(st.started_at)).toISOString();
-    }
-  } catch (e) { /* 읽기 실패 — 0원으로 표시(차단에는 영향 없음) */ }
+  // 2026-11-30(주피터 지시): 무료 한도를 없앴다. 유료 AI 플랜이면 이번 기간의 포함 사용량·사용분을, 그 밖에는 0을 돌려준다.
+  let FREE_LIMIT_KRW = 0, spent = 0, since = null;
+  const _ev = await _planStatus(env, guid);
+  if (_ev && _ev.phase !== 'payg') {
+    FREE_LIMIT_KRW = Number(_ev.included_krw) || 0;
+    spent = Number(_ev.used_krw) || 0;
+    if (_ev.period_ends_at) since = new Date(Date.parse(_ev.period_ends_at) - 30 * 86400000).toISOString();
+  }
 
   let daysElapsed = 0, dailyAvgKrw = 0, estimatedMonthlyKrw = 0;
   if (since) {
@@ -4125,6 +4186,13 @@ async function handleMarketingPlan(request, url, env, corsHeaders) {
   const guid = (url.searchParams.get('guid') || '').trim();
   if (!guid) return _err(400, 'MISSING_GUID', 'guid 파라미터 필수', corsHeaders);
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
+  {
+    const who = await _requireAiLogin(env, Object.fromEntries(url.searchParams), corsHeaders);
+    if (who.fail) return who.fail;
+    if (who.guid !== guid) return _err(403, 'GUID_MISMATCH', '본인 계정만 이용할 수 있습니다.', corsHeaders);
+    const blocked = await _meterBind(env, who.guid, corsHeaders);
+    if (blocked) return blocked;
+  }
 
   // 1) 실제 등록 상품 카탈로그
   let products = [];
@@ -4173,6 +4241,7 @@ async function handleMarketingPlan(request, url, env, corsHeaders) {
     });
     if (!res.ok) throw new Error(`DeepSeek 호출 실패(HTTP ${res.status})`);
     data = await res.json();
+    env.AI_METER?.usage(data?.usage, DEEPSEEK_MODEL);
   } catch (e) {
     return new Response(
       JSON.stringify({ status: 'upstream_error', message: '마케팅 방안 생성 중 오류', detail: e.message }),
@@ -4284,6 +4353,7 @@ async function _healthDemoCallDeepseek(env, systemPrompt, userMsg, maxTokens) {
   });
   if (!res.ok) throw new Error(`DeepSeek 호출 실패(HTTP ${res.status})`);
   const data = await res.json();
+  env.AI_METER?.usage(data?.usage, DEEPSEEK_MODEL);
   const raw = data.choices?.[0]?.message?.content || '{}';
   const cleaned = raw.replace(/^```json\s*|```\s*$/g, '').trim();
   return JSON.parse(cleaned);
@@ -4533,6 +4603,13 @@ async function handleReviewReplyDraft(request, url, env, corsHeaders) {
   const sellerGuid = (url.searchParams.get('seller_guid') || '').trim();
   if (!reviewId || !sellerGuid) return _err(400, 'MISSING_PARAM', 'review_id/seller_guid 필수', corsHeaders);
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
+  {
+    const who = await _requireAiLogin(env, Object.fromEntries(url.searchParams), corsHeaders);
+    if (who.fail) return who.fail;
+    if (who.guid !== sellerGuid) return _err(403, 'GUID_MISMATCH', '본인 계정만 이용할 수 있습니다.', corsHeaders);
+    const blocked = await _meterBind(env, who.guid, corsHeaders);
+    if (blocked) return blocked;
+  }
 
   let review;
   try {
@@ -4562,6 +4639,7 @@ async function handleReviewReplyDraft(request, url, env, corsHeaders) {
     });
     if (!res.ok) throw new Error(`DeepSeek 호출 실패(HTTP ${res.status})`);
     data = await res.json();
+    env.AI_METER?.usage(data?.usage, DEEPSEEK_MODEL);
   } catch (e) {
     return _err(502, 'DEEPSEEK_ERROR', e.message, corsHeaders);
   }
@@ -12148,6 +12226,7 @@ async function _performWebSearchCore(env, ctx, query) {
     return { ok: false, status: 502, error: 'SERPER_ERROR', detail: errText };
   }
 
+  env.AI_METER?.cost(WEB_SEARCH_COST_KRW, 'web-search');   // 캐시 적중은 원가가 없어 과금하지 않는다
   const raw = await searchRes.json().catch(() => ({}));
   const organic = Array.isArray(raw.organic) ? raw.organic.slice(0, 5) : [];
   const result = {
@@ -14095,7 +14174,7 @@ export default {
     // 2026-11-03 신설 — 나비 길잡이 아침 알림 푸시(_guideRemindersSweep). 한국 시각 09~21시에만 KV 를 훑는다.
     ctx.waitUntil(_guideRemindersSweep(env).catch(e => console.error('[GuideReminders] 스윕 전체 실패:', e.message)));
     // 2026-09-01 신설 — K-Mail 저장 용량 월정기 과금 스윕(1MB 무료
-    // 초과분, 10MB당 GDC 3). 매 10분마다 도는 크론이지만 실제 청구
+    // 초과분, 2026-11-30부터 1GB당 월 $1). 매 10분마다 도는 크론이지만 실제 청구
     // 대상은 storage_next_billing_at<=지금인 행뿐이라 대부분의 실행은
     // 조용히 아무 일도 안 함(월 1회씩만 각 사용자가 걸림).
     ctx.waitUntil(_runKmailStorageBillingSweep(env).catch(e => console.error('[K-Mail Storage Billing] 스윕 전체 실패:', e.message)));
@@ -14253,6 +14332,7 @@ export default {
     if (pathname === '/auth/test-quota')         return handleTestQuota(request, env, corsHeaders);
     if (pathname === '/auth/free-plan')          return handleFreePlan(request, env, corsHeaders);
     if (pathname === '/auth/extra-usage')        return handleExtraUsage(request, env, corsHeaders);
+    if (pathname === '/auth/openhash-plan')      return handleOpenhashPlan(request, env, corsHeaders);
     if (pathname === '/admin/quota-reset')       return handleAdminQuotaReset(request, env, corsHeaders);
     if (pathname === '/admin/free-quota-bonus')  return handleAdminFreeQuotaBonus(request, env, corsHeaders);
     if (pathname === '/admin/owner-unlimited')   return handleAdminOwnerUnlimited(request, env, corsHeaders);
@@ -14344,14 +14424,14 @@ export default {
     // ── 상권분석(SBIZ 반경조회) — 사업자 티어 미비기능 1/4 (2026-08-11 신설) ──
     if (pathname === '/biz/trade-area-analysis') return handleTradeAreaAnalysis(request, url, env, corsHeaders);
     // ── 마케팅 방안 제안 — 사업자 티어 미비기능 2/4 (2026-08-11 신설) ──
-    if (pathname === '/biz/marketing-plan') return handleMarketingPlan(request, url, env, corsHeaders);
+    if (pathname === '/biz/marketing-plan') return _metered(env, ctx, 'marketing-plan', (menv) => handleMarketingPlan(request, url, menv, corsHeaders));
     // ── 의료 도메인 페이지 데모 상담 (2026-08-27 신설) ──
-    if (pathname === '/health/demo-consult') return handleHealthDemoConsult(request, env, corsHeaders);
-    if (pathname === '/logistics/demo-match') return handleLogisticsDemoMatch(request, env, corsHeaders);
+    if (pathname === '/health/demo-consult') return request.method !== 'POST' ? handleHealthDemoConsult(request, env, corsHeaders) : _metered(env, ctx, 'demo', async (menv) => (await _loginAndBindFromBody(request, menv, corsHeaders)) || handleHealthDemoConsult(request, menv, corsHeaders));
+    if (pathname === '/logistics/demo-match') return request.method !== 'POST' ? handleLogisticsDemoMatch(request, env, corsHeaders) : _metered(env, ctx, 'demo', async (menv) => (await _loginAndBindFromBody(request, menv, corsHeaders)) || handleLogisticsDemoMatch(request, menv, corsHeaders));
     // ── 고객 리뷰 대응 — 사업자 티어 미비기능 4/4 (2026-08-11 신설) ──
     if (pathname === '/biz/reviews/submit' && request.method === 'POST') return handleReviewSubmit(request, env, corsHeaders);
     if (pathname === '/biz/reviews/list' && request.method === 'GET') return handleReviewList(request, url, env, corsHeaders);
-    if (pathname === '/biz/reviews/reply-draft' && request.method === 'GET') return handleReviewReplyDraft(request, url, env, corsHeaders);
+    if (pathname === '/biz/reviews/reply-draft' && request.method === 'GET') return _metered(env, ctx, 'review-reply', (menv) => handleReviewReplyDraft(request, url, menv, corsHeaders));
     if (pathname === '/biz/reviews/reply' && request.method === 'POST') return handleReviewReplySubmit(request, env, corsHeaders);
     // ── 일정 관리(캘린더) — 시민 티어 신규 항목 (2026-08-11 신설) ──
     if (pathname === '/insurance/calc-results' && request.method === 'GET') return handleInsuranceCalcLatest(request, url, env, corsHeaders);
@@ -14467,14 +14547,14 @@ export default {
     if (pathname === '/kmail/rules/create' && request.method === 'POST') return handleKmailRuleCreate(request, env, corsHeaders);
     if (pathname === '/kmail/rules' && request.method === 'GET') return handleKmailRuleList(request, url, env, corsHeaders);
     if (pathname === '/kmail/rules/toggle' && request.method === 'POST') return handleKmailRuleToggle(request, env, corsHeaders);
-    if (pathname === '/kmail/chat' && request.method === 'POST') return handleKmailChat(request, env, corsHeaders, ctx);
-    if (pathname === '/kmail/assist' && request.method === 'POST') return handleKmailAssist(request, env, corsHeaders, ctx);   // 2026-10-31 메인 화면 SP 라우팅
+    if (pathname === '/kmail/chat' && request.method === 'POST') return _metered(env, ctx, 'kmail', (menv) => handleKmailChat(request, menv, corsHeaders, ctx));
+    if (pathname === '/kmail/assist' && request.method === 'POST') return _metered(env, ctx, 'navi-assist', (menv) => handleKmailAssist(request, menv, corsHeaders, ctx));   // 2026-10-31 메인 화면 SP 라우팅
     // 2026-09-11 신설 — K-Address(SP-26) 대화형 주소록 관리, K-Mail과
     // 완전히 격리된 별도 엔드포인트.
-    if (pathname === '/kaddress/chat' && request.method === 'POST') return handleKaddressChat(request, env, corsHeaders, ctx);
+    if (pathname === '/kaddress/chat' && request.method === 'POST') return _metered(env, ctx, 'kaddress', (menv) => handleKaddressChat(request, menv, corsHeaders, ctx));
     // 2026-09-20 신설 — K-FOI(SP-28) 정보 공개 청구. 채팅(폼 채우기)·청구 건 CRUD·공유 아카이브.
     // 모두 다른 K-서비스와 같은 공용 인증 게이트(phone_verify_token)를 쓴다.
-    if (pathname === '/kfoi/chat' && request.method === 'POST') return _kfoiHandlers().chat(request, env, corsHeaders, ctx);
+    if (pathname === '/kfoi/chat' && request.method === 'POST') return _metered(env, ctx, 'kfoi', (menv) => _kfoiHandlers().chat(request, menv, corsHeaders, ctx));
     if (pathname === '/kfoi/campaigns/list' && request.method === 'GET') return _kfoiHandlers().campaignsList(request, url, env, corsHeaders);
     if (pathname === '/kfoi/campaigns/save' && request.method === 'POST') return _kfoiHandlers().campaignsSave(request, env, corsHeaders);
     if (pathname === '/kfoi/campaigns/close' && request.method === 'POST') return _kfoiHandlers().campaignsClose(request, env, corsHeaders);
@@ -14497,7 +14577,7 @@ export default {
     if (pathname === '/community/groups/list' && request.method === 'GET') return handleGroupList(request, url, env, corsHeaders);
     if (pathname === '/community/groups/create' && request.method === 'POST') return handleGroupCreate(request, env, corsHeaders);
     if (pathname === '/community/groups/join' && request.method === 'POST') return handleGroupJoin(request, env, corsHeaders);
-    if (pathname === '/social/demo-match') return handleSocialDemoMatch(request, env, corsHeaders);
+    if (pathname === '/social/demo-match') return request.method !== 'POST' ? handleSocialDemoMatch(request, env, corsHeaders) : _metered(env, ctx, 'demo', async (menv) => (await _loginAndBindFromBody(request, menv, corsHeaders)) || handleSocialDemoMatch(request, menv, corsHeaders));
     // ── 시민 신고(안전신문고식) — 시민 티어 신규 항목 (2026-08-11 신설) ──
     if (pathname === '/citizen/reports/submit' && request.method === 'POST') return handleCitizenReportSubmit(request, env, corsHeaders);
     if (pathname === '/citizen/reports/list' && request.method === 'GET') return handleCitizenReportList(request, url, env, corsHeaders);
@@ -14542,12 +14622,12 @@ export default {
     //    관리자 패널 수동 생성 불필요) ──
     // 표준 업무 절차 DB(2026-11-26) — procedure_maps 와 별개. 검색은 승인분만, 쓰기는 로그인, 승인은 관리자.
     if (pathname.startsWith('/procedures/') || pathname === '/admin/procedures' || pathname.startsWith('/admin/procedures/'))
-      return makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env),
+      return _metered(env, ctx, 'procedures', (menv) => makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env),
         research: (e) => ({
           search: (q) => _performWebSearchCore(e, ctx, q),
           fetchPage: (u) => _performUrlFetchForSummary(e, ctx, u),
           llm: (messages) => deepseekChatText({ env: e, apiKey: e.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages, max_tokens: 3500, temperature: 0.1, timeoutMs: 50000, fallbackText: '' }),
-        }) }).handle(request, url, env, corsHeaders);
+        }) }).handle(request, url, menv, corsHeaders));
     if (pathname === '/orchestration/procedure-map' && request.method === 'GET')
       return handleProcedureMapLookup(request, env, corsHeaders);
     if (pathname === '/orchestration/benefit-candidates' && request.method === 'GET')
@@ -14693,7 +14773,7 @@ export default {
 
     // ── 웹검색(Serper.dev) (2026-07-11 신설) ────────────────────────
     if (pathname === '/web-search' && request.method === 'POST')
-      return handleWebSearch(request, env, corsHeaders, ctx);
+      return _metered(env, ctx, 'web-search', async (menv) => (await _loginAndBindFromBody(request, menv, corsHeaders)) || handleWebSearch(request, menv, corsHeaders, ctx));
 
     // ── 국가기관 지사 지연초기화 (2026-07-20 신설) ──────────────────
     if (pathname === '/gov/national-agency-resolve' && request.method === 'GET')
@@ -14966,7 +15046,7 @@ export default {
     // 슬래시)와 이름이 헷갈리지 않도록 /biz/ 네임스페이스로 통일 —
     // /ai/chat은 범용 LLM 프로바이더 프록시고 이건 완전히 다른 기능이다.
     if (pathname === '/biz/ai-chat' && request.method === 'POST')
-      return handleAiChat(request, env, corsHeaders, { _err, _verifyEd25519, _l1FindProfileByGuid, _l1ListSellerProducts, L1_DEFAULT, _l1AdminToken });
+      return _metered(env, ctx, 'biz-ai-chat', (menv) => handleAiChat(request, menv, corsHeaders, { _meterBind, _err, _verifyEd25519, _l1FindProfileByGuid, _l1ListSellerProducts, L1_DEFAULT, _l1AdminToken }));
     if (pathname === '/biz/escalate' && request.method === 'POST')
       return handleEscalate(request, env, corsHeaders, { _err, _verifyEd25519, _l1FindProfileByGuid, L1_DEFAULT, _l1AdminToken });
     // ★ 2026-07-09 신설 — 짜장면 주문 사고실험 5·6단계: 주문 큐/주방
@@ -15111,7 +15191,7 @@ export default {
     // 이 결과를 미리 채워 보여주고, 최종 저장은 여전히 사람이 확인 후
     // POST /profile로 확정한다. 이 엔드포인트 자체는 프로필을 쓰지 않는다).
     if (pathname === '/profile/document-scan' && request.method === 'POST')
-      return handleProfileDocumentScan(request, env, corsHeaders);
+      return _metered(env, ctx, 'document-scan', (menv) => handleProfileDocumentScan(request, menv, corsHeaders));
 
     // 2026-07-12 — SP-18_ksearch STEP3 선행조건 (c): claim(정식 전환) 절차.
     // /profile POST보다 먼저 체크해야 한다 — startsWith('/profile')이
@@ -15371,6 +15451,7 @@ export default {
     }
 
     // ── 공통 로그인 확인(2026-11-26) — src/worker/login-gate.js. 기본(log)은 막지 않고, 확인된 계정으로 guid 를 바꾸고 확인 못 한 호출을 기록한다.
+    let _verifiedGuid = null;
     if (isLoginGatePath(pathname)) {
       const _lg = await checkLoginGate({
         bodyText, pathname, env,
@@ -15380,17 +15461,18 @@ export default {
           findProfile: g => _l1FindProfileByGuid(env, g),
         },
       });
-      if (!_lg.ok) {
+      if (!_lg.ok && !(await _requireAdmin(request, env))) {   // 관리 화면(admin.html)의 AI 호출은 관리자 인증으로 통과(플랫폼 비용)
         console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_BLOCKED', path: pathname, code: _lg.code, reason: _lg.reason || null, ..._meta }));
         return _err(_lg.status, _lg.code, _lg.message, corsHeaders);
       }
-      if (_lg.mode !== 'off') {
+      if (_lg.ok && _lg.mode !== 'off') {
         if (!_lg.verified) console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_UNVERIFIED', path: pathname, code: _lg.code || null, claimed: _lg.claimed, guidDropped: _lg.guidDropped, ..._meta }));
         else if (_lg.mismatch) console.warn(JSON.stringify({ tag: 'HONDI_LOGIN_GATE_GUID_MISMATCH', path: pathname, method: _lg.method, claimed: _lg.claimed, ..._meta }));
         // 어느 화면이 아직 증명을 안 보내는지 확인할 수 있게 결과만 응답 헤더로 알린다(계정 정보는 싣지 않는다)
         corsHeaders = { ...corsHeaders, 'X-Navi-Login': _lg.verified ? 'verified-' + _lg.method : 'unverified', 'Access-Control-Expose-Headers': 'X-Navi-Login, X-Navi-LLM' };
       }
-      bodyText = _lg.bodyText;
+      if (_lg.ok) bodyText = _lg.bodyText;
+      if (_lg.verified) { try { _verifiedGuid = JSON.parse(bodyText).guid || null; } catch { /* 본문 형식 오류는 처리부가 답한다 */ } }
     }
 
     // ── 전문가용 SP 서버 게이트(2026-10-21, 계획 W1-5) — 전문가용(-assistant) SP 가 실린 AI 호출은 유효한 전문가 세션(body.pro_session)이 있어야 한다.
@@ -15407,7 +15489,7 @@ export default {
     if (pathname.startsWith('/deepseek'))        return callDeepSeek(bodyText, env, corsHeaders, null, _meta, ctx);
     if (pathname === '/llm/relay')               return handleLLMRelay(bodyText, env, corsHeaders, _meta);
     if (pathname === '/klaw/relay')               return handleKlawRelay(bodyText, env, corsHeaders, _meta, ctx);
-    if (pathname === '/kplan/relay')              return handleKPlanRelay(bodyText, env, corsHeaders, _meta, ctx);
+    if (pathname === '/kplan/relay')              return _metered(env, ctx, 'kplan-search', (menv) => handleKPlanRelay(bodyText, menv, corsHeaders, _meta, ctx));
     if (pathname === '/kjit/relay')                return handleKjitRelay(bodyText, env, corsHeaders, _meta, ctx);
     if (pathname === '/kcity/relay')               return handleKcityRelay(bodyText, env, corsHeaders, _meta, ctx);
     if (pathname === '/gov/relay')                return handleGovRelay(bodyText, env, corsHeaders, _meta, ctx);
@@ -15427,14 +15509,14 @@ export default {
     if (pathname === '/gov/dept-task/my-assignments') return handleMyAssignments(bodyText, env, corsHeaders);
     if (pathname === '/gov/task/schema/draft')    return handleGovTaskSchemaDraft(bodyText, env, corsHeaders);
     if (pathname === '/gov/task/schema/lookup')   return handleGovTaskSchemaLookup(bodyText, env, corsHeaders);
-    if (pathname === '/gov/task/registry/match')  return handleGovTaskRegistryMatch(bodyText, env, corsHeaders);
+    if (pathname === '/gov/task/registry/match')  return _metered(env, ctx, 'gov-match', async (menv) => (await _meterBind(menv, _verifiedGuid, corsHeaders)) || handleGovTaskRegistryMatch(bodyText, menv, corsHeaders));
     if (pathname === '/admin/gov-task-drafts/review') return handleGovTaskDraftReview(request, bodyText, env, corsHeaders);
     if (pathname === '/business/relay')           return handleBusinessRelay(bodyText, env, corsHeaders, _meta, ctx);
-    if (pathname.startsWith('/gemini/'))         return callOpenAIFromGeminiBody(bodyText, env, corsHeaders, _meta);
+    if (pathname.startsWith('/gemini/'))         return _metered(env, ctx, 'gemini', async (menv) => (await _meterBind(menv, _verifiedGuid, corsHeaders)) || callOpenAIFromGeminiBody(bodyText, menv, corsHeaders, _meta));
     if (pathname === '/ai/chat') {
       const _ac = checkAiChatRequest(bodyText);
       if (!_ac.ok) return _err(_ac.status, _ac.code, _ac.message, corsHeaders);
-      return handleAIChat(_ac.bodyText, env, corsHeaders, _meta);
+      return _metered(env, ctx, 'ai-chat', async (menv) => (await _meterBind(menv, _verifiedGuid, corsHeaders)) || handleAIChat(_ac.bodyText, menv, corsHeaders, _meta));
     }
 
     return new Response(JSON.stringify({ error: 'Not Found', path: pathname }), { status: 404, headers: corsHeaders });
@@ -18772,13 +18854,17 @@ async function _planDepositTry(env, text, amount, notificationKey, depositedAt =
 // POST /biz/plan-request { phone_verify_token, tier } — 플랜 입금 요청을 만든다(정확한 입금액과 입금자명(가입한 이름) 안내). 같은 사용자의 이전 요청은 덮어쓴다.
 // GET /biz/plan-request — 지금 적용 중인 플랜 가격(공개 값, 인증·저장 없음). 배포 확인에도 쓴다.
 async function handlePlanRequest(request, env, corsHeaders) {
-  if (request.method === 'GET') return new Response(JSON.stringify({ ok: true, usd: { p10: _planPriceUsd('p10'), p100: _planPriceUsd('p100'), p200: _planPriceUsd('p200') }, plan_cost_multiple: _PLAN_COST_MULTIPLE, gdc_cost_multiple: GDC_COST_MULTIPLIER }), { status: 200, headers: corsHeaders });
+  if (request.method === 'GET') {
+    const each = (f) => Object.fromEntries(['p1', 'p50', 'p100', 'p200'].map(t => [t, f(t)]));
+    return new Response(JSON.stringify({ ok: true, usd: each(_planPriceUsd), list_usd: each(t => PLAN_LIST_USD[t]), discount_pct: each(t => PLAN_DISCOUNT_PCT[t]), plan_cost_multiple: 2, gdc_cost_multiple: GDC_COST_MULTIPLIER, not_ready: PLAN_NOT_READY, messenger_free: true }), { status: 200, headers: corsHeaders });
+  }
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   const body = await request.json().catch(() => ({})) || {};
   const r = await _resolveGuidFromPhoneVerifyToken(env, body.phone_verify_token);
   if (!r.ok) { const m = mapPhoneAuthError(r); return _err(m.status, m.code, m.message, corsHeaders); }
   if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', '잠시 후 다시 시도해 주세요', corsHeaders);
-  if (!_planValidTier(body.tier)) return _err(400, 'BAD_TIER', 'tier는 p10, p100, p200 중 하나여야 합니다', corsHeaders);
+  if (!_planValidTier(body.tier)) return _err(400, 'BAD_TIER', 'tier는 p1, p50, p100, p200 중 하나여야 합니다', corsHeaders);
+  if (PLAN_NOT_READY.includes(body.tier)) return _err(400, 'PLAN_NOT_READY', 'Openhash+대용량 저장 플랜은 준비 중입니다. 아직 신청을 받지 않습니다', corsHeaders);
   const rate = await _planKrwPerUsd(env);
   const req = _planMakeRequest({ guid: r.guid, names: r.names, tier: body.tier, krwPerUsd: rate, now: Date.now() });
   if (!req) return _err(400, 'NO_NAME', '실명이 등록되지 않아 입금자를 확인할 수 없습니다. 설정에서 실명을 입력한 뒤 다시 시도해 주세요', corsHeaders);
@@ -21604,7 +21690,19 @@ async function handleTestQuota(request, env, corsHeaders) {
   const r = await _resolveGuidFromPhoneVerifyToken(env, body.phone_verify_token, {});
   if (!r.ok) { const m = mapPhoneAuthError(r); return _err(m.status, m.code, m.message, corsHeaders); }
   const ev = await _testQuotaGetStatus(env.AI_SETUP_SEALS_KV, r.guid, Date.now(), _testQuotaConfig(env));
-  return new Response(JSON.stringify({ ok: true, test: false, free_test_on: _gdcFreeTestOn(env), ...ev }), { status: 200, headers: corsHeaders });
+  return new Response(JSON.stringify({ ok: true, test: false, free_test_on: false, ...ev }), { status: 200, headers: corsHeaders });
+}
+
+// POST /auth/openhash-plan { phone_verify_token | gopang_token } — 이 계정의 1:1 대화에 Openhash 를 적용하는지 알려 준다(AI 플랜·저장 플랜 가입자만, 읽기 전용).
+async function handleOpenhashPlan(request, env, corsHeaders) {
+  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+  const body = await request.json().catch(() => ({})) || {};
+  const who = await _signalCaller(env, body);
+  if (!who.ok) return _err(who.status, who.code, who.message, corsHeaders);
+  if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', '잠시 후 다시 시도해 주세요', corsHeaders);
+  const ev = await _testQuotaPeek(env.AI_SETUP_SEALS_KV, who.guid, Date.now(), _testQuotaConfig(env));
+  const on = !!(ev && ev.openhash);
+  return new Response(JSON.stringify({ ok: true, openhash: on, paid_until: on ? ev.paid_until : null }), { status: 200, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } });
 }
 
 // POST /auth/free-plan { phone_verify_token, plan: 'none' } — (옛) 무료 플랜 선택·해제. 2026-11-14 무료 플랜 삭제로 이제 해제(플랜 없음)만 한다.
@@ -21656,7 +21754,7 @@ async function handleAdminPlanSet(request, env, corsHeaders) {
   const guid = String(body?.guid || '').trim();
   const tier = body?.tier === 'none' ? null : String(body?.tier || '');
   if (!guid) return _err(400, 'MISSING_FIELD', 'guid 필수', corsHeaders);
-  if (tier !== null && !['p10', 'p100', 'p200'].includes(tier)) return _err(400, 'BAD_TIER', "tier는 p10, p100, p200, none 중 하나여야 합니다", corsHeaders);
+  if (tier !== null && !['p1', 'p10', 'p50', 'p100', 'p200'].includes(tier)) return _err(400, 'BAD_TIER', "tier는 p1, p10, p50, p100, p200, none 중 하나여야 합니다", corsHeaders);
   if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', 'KV 없음', corsHeaders);
   const days = Math.max(1, Math.min(400, Math.floor(Number(body?.days) || 30)));
   const now = Date.now();
@@ -21690,6 +21788,8 @@ async function handleAdminQuotaReset(request, env, corsHeaders) {
 async function handleAdminFreeQuotaBonus(request, env, corsHeaders) {
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   if (!(await _requireAdmin(request, env))) return _err(401, 'UNAUTHORIZED', '관리자 인증 필요', corsHeaders);
+  return _err(410, 'FREE_QUOTA_REMOVED', '무료 이용은 2026-11-30에 없어졌습니다. 모든 AI 사용은 플랜 또는 GDC로 과금합니다.', corsHeaders);
+  /* 아래는 옛 처리(되돌릴 때 참고) */
   const kv = env.AI_SETUP_SEALS_KV;
   if (!kv) return _err(503, 'KV_NOT_BOUND', 'KV 없음', corsHeaders);
   const body = await request.json().catch(() => null);
@@ -21972,14 +22072,14 @@ try{if(provider!=='anthropic'){
   const _orMdl=_isDoctor?_dReq.model:(model||(_useOR?OR_MODEL_FAST:DEEPSEEK_MODEL));
   const _orHdr={'Content-Type':'application/json','Authorization':`Bearer ${_orKey}`,...(_useOR?{'HTTP-Referer':'https://app.naviweb.kr','X-Title':'Navi'}:{})};
   const res=await fetch(_orUrl,{method:'POST',headers:_orHdr,body:JSON.stringify({model:_orMdl,max_tokens:_isDoctor?_dReq.max_tokens:max_tokens,messages:builtMessages,...(_isDoctor?{thinking:_dReq.thinking}:{})})});
-  const data=await res.json();const content=data.choices?.[0]?.message?.content;
+  const data=await res.json();env.AI_METER?.usage(data?.usage,_orMdl);const content=data.choices?.[0]?.message?.content;
   if(!content)throw new Error('AI 응답 없음: '+JSON.stringify(data));
   return new Response(JSON.stringify({content,provider:_useOR?'openrouter':'deepseek',model:_orMdl}),{status:200,headers:corsHeaders});}else{
   const _anthropicSystem=_universalInjected?(system?_universalInjected+'\n\n---\n\n'+system:_universalInjected):system;
   const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY||env.OpenAI,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:model||'claude-sonnet-4-20250514',max_tokens,...(_anthropicSystem?{system:_anthropicSystem}:{}),messages:_insertSystemNote(messages||[],[_buildLocationNote(currentLocation),_buildDateNote()].filter(Boolean).join(''))})});const data=await res.json();const content=data.content?.find(c=>c.type==='text')?.text;return new Response(JSON.stringify({content,provider:'anthropic'}),{status:200,headers:corsHeaders});}}catch(e){return _err(502,'AI_ERROR',e.message,corsHeaders);}}
 async function callOpenAIFromGeminiBody(bodyText,env,corsHeaders,meta=null){const apiKey=env.OpenAI;if(!apiKey)return _err(500,'CONFIG_ERROR','OpenAI key not configured',corsHeaders);let geminiBody;try{geminiBody=JSON.parse(bodyText);}catch{return _err(400,'INVALID_JSON','Invalid JSON body',corsHeaders);}const systemPrompt=geminiBody.system_instruction?.parts?.[0]?.text||'';const parts=geminiBody.contents?.[0]?.parts||[];const textPart=parts.find(p=>p.text)?.text||'';const imagePart=parts.find(p=>p.inline_data);const maxTokens=geminiBody.generationConfig?.maxOutputTokens||1500;const messages=[];if(systemPrompt)messages.push({role:'system',content:systemPrompt});if(imagePart?.inline_data){messages.push({role:'user',content:[{type:'image_url',image_url:{url:`data:${imagePart.inline_data.mime_type};base64,${imagePart.inline_data.data}`}},{type:'text',text:textPart||'이미지를 분석하여 JSON으로만 출력하라.'}]});}else{messages.push({role:'user',content:textPart});}
 _dlog(env, JSON.stringify({tag:'AI_PROXY_CALL',fn:'callOpenAIFromGeminiBody',ts:new Date().toISOString(),...meta}));
-try{const res=await fetch(OPENAI_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},body:JSON.stringify({model:OPENAI_MODEL,messages,max_tokens:maxTokens,temperature:geminiBody.generationConfig?.temperature??0.1})});const data=await res.json();if(!res.ok)throw new Error(data.error?.message||`HTTP ${res.status}`);const text=data.choices?.[0]?.message?.content||'{}';return new Response(JSON.stringify({candidates:[{content:{parts:[{text}],role:'model'},finishReason:'STOP'}],_provider:'openai',_model:OPENAI_MODEL}),{headers:corsHeaders});}catch(e){const fbBody=JSON.stringify({model:DEEPSEEK_MODEL,messages,max_tokens:maxTokens,temperature:0.1,stream:false});return callDeepSeek(fbBody,env,corsHeaders,e.message,meta);}}
+try{const res=await fetch(OPENAI_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},body:JSON.stringify({model:OPENAI_MODEL,messages,max_tokens:maxTokens,temperature:geminiBody.generationConfig?.temperature??0.1})});const data=await res.json();if(!res.ok)throw new Error(data.error?.message||`HTTP ${res.status}`);env.AI_METER?.usage(data?.usage,OPENAI_MODEL);const text=data.choices?.[0]?.message?.content||'{}';return new Response(JSON.stringify({candidates:[{content:{parts:[{text}],role:'model'},finishReason:'STOP'}],_provider:'openai',_model:OPENAI_MODEL}),{headers:corsHeaders});}catch(e){const fbBody=JSON.stringify({model:DEEPSEEK_MODEL,messages,max_tokens:maxTokens,temperature:0.1,stream:false});return callDeepSeek(fbBody,env,corsHeaders,e.message,meta);}}
 async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null,ctx=null){try{
   let parsedBody = null; try { parsedBody = JSON.parse(bodyText); } catch {}
   const isStream = !!parsedBody?.stream;
@@ -22555,7 +22655,7 @@ async function handleKlawRelay(bodyText, env, corsHeaders, meta = null, ctx = nu
   const _klawBetaActive = _klawBetaUsageBillingActive();
   const _klawFlatFee = (!_klawBetaActive && step_cycle) ? _klawFlatFeeForClaimAmount(claim_amount_krw) : null;
   const _klawIsCaseFlow = !_klawBetaActive && !!case_id;
-  if (!(await _gdcFreeFor(env, guid)) && !_klawFreeTier && step_cycle && _klawFlatFee) { // 🧪 무료 테스트 모드면 사전 잔액 확인 생략
+  if (!_klawFreeTier && step_cycle && _klawFlatFee && !(await _planCovers(env, guid, _klawFlatFee.fee))) { // 플랜이 요금 전액을 감당하면 사전 잔액 확인 생략
     let _klawWillChargeNow = true; // 기본: 이번 호출에서 실제로 청구 시도됨
     if (_klawIsCaseFlow) {
       // 사건단위 흐름 — 이미 결제된 사건이면(재생성) 이번엔 청구가 없다.
@@ -23053,6 +23153,7 @@ async function handleKPlanRelay(bodyText, env, corsHeaders, meta = null, ctx = n
 
   const _gateBlocked = await _gdcFreeQuotaGate(env, guid, corsHeaders, meta);
   if (_gateBlocked) return _gateBlocked;
+  env.AI_METER?.attach(guid);
 
   const isStream = !!stream;
   const payload = { model: backendModel, messages: messagesWithIntegrity, stream: isStream };
@@ -31683,6 +31784,12 @@ async function handleProfileDocumentScan(request, env, corsHeaders) {
   const sigMsg = `${guid}:${pubkey}:${ts || ''}`;
   const sigOk = await _verifyEd25519Simple(pubkey, signature, sigMsg);
   if (!sigOk) return _err(401, 'INVALID_SIGNATURE', '서명 검증 실패', corsHeaders);
+  {
+    const prof = await _l1FindProfileByGuid(env, guid).catch(() => null);
+    if (!prof || prof.pubkey_ed25519 !== pubkey) return _err(401, 'LOGIN_REQUIRED', '이 계정에 등록된 서명 키가 아닙니다. 나비웹에 로그인한 뒤 이용해 주세요.', corsHeaders);
+    const blocked = await _meterBind(env, guid, corsHeaders);
+    if (blocked) return blocked;
+  }
 
   const ext = PROFILE_PHOTO_MIME_EXT[mime_type];
   if (!ext) return _err(400, 'INVALID_MIME_TYPE', `지원하지 않는 이미지 형식입니다: ${JSON.stringify(mime_type)} (허용: jpeg/png/webp)`, corsHeaders);
@@ -37605,10 +37712,6 @@ async function _kmailGatherStats(env, guid) {
 // 지우거나 서비스를 막지 않고 다음 달에 다시 시도한다(그 사이 계속
 // 쌓인 용량까지 포함해서). 이 사용자의 존재 자체(kmail_user_settings
 // 행)는 handleKmailAttachmentUpload의 최초 업로드 시점에 초기화된다.
-const KMAIL_STORAGE_FREE_BYTES = 1 * 1024 * 1024; // 1MB
-const KMAIL_STORAGE_OVERAGE_UNIT_BYTES = 10 * 1024 * 1024; // 10MB
-const KMAIL_STORAGE_OVERAGE_GDC_PER_UNIT = 3;
-
 async function _kmailSumAttachmentBytes(env, guid) {
   const token = await _l1AdminToken(env);
   const headers = { 'Authorization': `Bearer ${token}` };
@@ -37637,18 +37740,17 @@ async function _runKmailStorageBillingSweep(env) {
   if (!due.length) return;
 
   const token = await _l1AdminToken(env);
+  const rate = await _planKrwPerUsd(env);
   for (const row of due) {
     try {
       const totalBytes = await _kmailSumAttachmentBytes(env, row.owner_user_guid);
-      const overageBytes = Math.max(0, totalBytes - KMAIL_STORAGE_FREE_BYTES);
-      const overageUnits = Math.ceil(overageBytes / KMAIL_STORAGE_OVERAGE_UNIT_BYTES);
-      const chargeGdc = overageUnits * KMAIL_STORAGE_OVERAGE_GDC_PER_UNIT;
+      const { overBytes: overageBytes, units: overageUnits, krw: chargeGdc } = _kmailStorageCharge(totalBytes, rate);
 
       let billingResult = 'no_overage';
       if (chargeGdc > 0) {
         const charge = await _chargeGdcForAiUsage(env, {
           guid: row.owner_user_guid, krwAmount: chargeGdc * EXCHANGE_RATE_KRW_PER_GDC, serviceId: 'kmail-storage-overage',
-          memo: `K-Mail 저장 용량 월정기 정산 — 무료 1MB 초과 ${Math.round(overageBytes / 1024 / 1024)}MB(${overageUnits}×10MB 단위)`,
+          memo: `K-Mail 저장 용량 월정기 정산 — 무료 1MB 초과 ${Math.round(overageBytes / 1024 / 1024)}MB(${overageUnits}×10MB 단위, 1GB당 월 $1·부가세 포함)`,
         });
         billingResult = charge?.ok ? 'success' : 'insufficient_balance_or_error';
         // 과금 실패해도 데이터를 지우거나 스케줄을 막지 않는다(위 주석
@@ -39023,7 +39125,7 @@ async function _kmailGenerateDigest(env, campaign) {
       if (jsonMatch) classifications = JSON.parse(jsonMatch[0]);
     } catch (e) { /* 분류 파싱 실패 — reply_classification 없이 진행 */ }
   } else {
-    digestText = `[${campaign.subject}] 회신 ${replies.length}건 / 미회신 ${notRepliedCount}건 (DEEPSEEK_API_KEY 미설정으로 AI 요약 생략)`;
+    digestText = `[${campaign.subject}] 회신 ${replies.length}건 / 미회신 ${notRepliedCount}건 (${env.AI_SKIPPED ? 'AI 플랜 또는 GDC 잔액이 없어' : 'DEEPSEEK_API_KEY 미설정으로'} AI 요약 생략)`;
   }
 
   await _writeAiMessage(env, {
@@ -39278,7 +39380,11 @@ async function _kmailSweepDueDigests(env) {
   const data = await res.json().catch(() => ({ items: [] }));
   const due = data.items || [];
   for (const campaign of due) {
-    await _kmailGenerateDigest(env, campaign).catch(e => console.error('[K-Mail Digest] 처리 실패:', campaign.id, e.message));
+    // 메일 요약도 캠페인 소유자의 AI 사용으로 과금한다. 잔액·플랜이 안 되면 AI 없이 건수만 담은 요약을 보낸다.
+    await _metered(env, null, 'kmail-digest', async (menv) => {
+      if (await menv.AI_METER.bind(campaign.owner_user_guid)) { menv.DEEPSEEK_API_KEY = ''; menv.AI_SKIPPED = true; }
+      await _kmailGenerateDigest(menv, campaign);
+    }).catch(e => console.error('[K-Mail Digest] 처리 실패:', campaign.id, e.message));
   }
 }
 
@@ -40399,6 +40505,7 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
 
   // 2) 나머지는 AC-PRO-CORE 가 판단
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
+  { const blocked = await _meterBind(env, auth.guid, corsHeaders); if (blocked) return blocked; }
   let sp;
   try { sp = await _assistLoadAc(env); } catch (e) { return _err(502, 'SP_LOAD_FAILED', 'AC SP 로드 실패: ' + e.message, corsHeaders); }
   const nowKST = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
@@ -40468,6 +40575,7 @@ async function handleKmailChat(request, env, corsHeaders, ctx) {
   const auth = await _kAuth.resolveGuid(env, body, { sigMsg: `kmail-chat:${body.guid}:${body.ts}` });
   if (!auth.ok) return _err(auth.status, auth.code, auth.message, corsHeaders);
   const guid = auth.guid;
+  { const blocked = await _meterBind(env, guid, corsHeaders); if (blocked) return blocked; }
 
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
 
@@ -41736,6 +41844,7 @@ async function handleKaddressChat(request, env, corsHeaders, ctx) {
   const auth = await _kAuth.resolveGuid(env, body, { sigMsg: `kaddress-chat:${body.guid}:${body.ts}` });
   if (!auth.ok) return _err(auth.status, auth.code, auth.message, corsHeaders);
   const guid = auth.guid;
+  { const blocked = await _meterBind(env, guid, corsHeaders); if (blocked) return blocked; }
 
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
 

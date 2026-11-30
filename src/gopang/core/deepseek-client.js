@@ -98,7 +98,9 @@ export async function deepseekChat({
       let errMsg; try { errMsg = JSON.parse(errText)?.error?.message; } catch {}
       throw new Error(errMsg || `DEEPSEEK_HTTP_${res.status}`);
     }
-    return await res.json();
+    const data = await res.json();
+    try { env?.AI_METER?.usage(data?.usage, resolvedModel); } catch { /* 계량 실패가 답변을 막지 않는다 */ }
+    return data;
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('DEEPSEEK_TIMEOUT');
     throw e;

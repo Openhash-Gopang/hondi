@@ -217,7 +217,7 @@ body.embed .scroll-body{max-width:960px;padding-top:12px}
     </div>
 
     <div class="quota-card" id="quota-card" style="display:none">
-      <div class="quota-title">가입 무료 한도 사용 현황</div>
+      <div class="quota-title">AI 플랜 포함 사용량</div>
       <div class="quota-bar-track">
         <div class="quota-bar-fill" id="quota-bar-fill" style="width:0%"></div>
       </div>
@@ -363,7 +363,7 @@ async function loadUsage() {
     // ── 무료 한도 사용 현황 ──
     const quotaData = quotaRes.status === 'fulfilled' ? quotaRes.value : null;
     const spentEl = document.getElementById('spent-value');
-    if (quotaData?.ok) {
+    if (quotaData?.ok && quotaData.limit_krw > 0) {
       spentEl.innerHTML = `${fmt(quotaData.spent_krw)}<span class="unit">원</span>`;
 
       const quotaCard = document.getElementById('quota-card');
@@ -375,22 +375,23 @@ async function loadUsage() {
       fillEl.classList.toggle('warn', pct >= 90);
 
       document.getElementById('quota-text').textContent =
-        `${fmt(quotaData.spent_krw)}원 / ${fmt(quotaData.limit_krw)}원 (가입 무료 한도)`;
+        `${fmt(quotaData.spent_krw)}원 / ${fmt(quotaData.limit_krw)}원 (이번 기간)`;
 
       const estEl = document.getElementById('quota-est');
       if (quotaData.estimated_monthly_krw > 0) {
         let msg = `지금 쓰시는 속도라면 한 달에 대략 <b>${fmt(quotaData.estimated_monthly_krw)}원</b> 정도예요.`;
         if (quotaData.remaining_krw <= 0) {
-          msg += ' 가입 무료 한도를 모두 사용했어요.';
+          msg += ' 이번 기간의 포함 사용량을 모두 썼어요.';
         } else if (quotaData.projected_days_to_limit != null && quotaData.projected_days_to_limit > 0) {
-          msg += ` 이 속도라면 약 <b>${quotaData.projected_days_to_limit}일</b> 후 무료 한도를 다 쓰게 돼요.`;
+          msg += ` 이 속도라면 약 <b>${quotaData.projected_days_to_limit}일</b> 후 포함 사용량을 다 쓰게 돼요.`;
         }
         estEl.innerHTML = msg;
       } else {
         estEl.textContent = '아직 대화를 시작하기 전이에요.';
       }
     } else {
-      spentEl.innerHTML = `0<span class="unit">원</span>`;
+      const used = usageLogRes.status === 'fulfilled' && usageLogRes.value?.ok ? usageLogRes.value.total_billed_krw : 0;
+      spentEl.innerHTML = `${fmt(used || 0)}<span class="unit">원</span>`;
     }
 
     // ── 모델별 상세 내역 ──

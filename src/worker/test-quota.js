@@ -21,7 +21,8 @@
 
 export const FREE_TRIAL_DEFAULT_KRW = 1000;   // 2026-11-15(주피터 지시): 모든 가입자의 무료 한도를 1,000원으로 일괄 변경(500 → 1000). 한도는 계정별로 저장하지 않고 이 값을 매번 읽으므로 기존 가입자에게도 바로 적용된다.
 export const FREE_TRIAL_DEFAULT_HOURS = 720;   // 2026-11-17(주피터 지시): 모든 가입자의 무료 이용 기간을 30일(720시간)로 변경(24 → 48 → 72시간 → 30일). 시작 시각만 계정에 저장하고 길이는 이 값을 매번 읽으므로 기존 가입자에게도 적용된다.
-export const PLAN_DEFAULT_INCLUDED_KRW = { p10: 5000, p100: 50000, p200: 100000 };
+export const PLAN_DEFAULT_INCLUDED_KRW = { p1: 0, p10: 5000, p50: 25000, p100: 50000, p200: 100000 };
+export const STORAGE_TIER = 'p1';    // Openhash+대용량 저장(1GB당 월 $1, 준비 중). AI 사용량은 포함하지 않는다(AI 는 자유 충전과 같이 GDC 에서 차감). 메신저는 무료다.
 export const PLAN_PERIOD_DAYS = 30;
 export const TEST_QUOTA_DEFAULT_KRW = FREE_TRIAL_DEFAULT_KRW;   // 옛 이름(호환)
 
@@ -52,40 +53,22 @@ export function paidActive(state, now) { return !!(state && state.tier && Number
 
 // 저장된 상태 → 판정(순수 함수). 시작 시각이 없으면 지금부터 센다(getStatus·startFree가 곧 저장한다).
 export function evaluate(state, now, cfg) {
-  const spent = Math.max(0, Number(state && state.spent_krw) || 0);
-  const startedAt = (state && Number(state.started_at)) || now;
-  const endsAt = startedAt + cfg.freeMs;
   if (paidActive(state, now)) {                               // 유료 플랜(종량제 포함)
     const pp = paidPeriod(state, now, cfg), inc = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : (Number(cfg.included[state.tier]) || 0);   // inc_krw: 입금 때 정한 포함 사용량(공급가액의 절반). 없으면(관리자 지정·옛 기록) 등급 기본값
     const lim = Math.max(0, Number(state.extra_limit_krw) || 0), on = !!state.extra_on;
+    if (state.tier === STORAGE_TIER) {   // openhash: 이 계정의 1:1 대화에 Openhash 를 적용한다
+      return { status: 'active', phase: 'payg', plan: state.tier, tier: state.tier, openhash: true, paid_until: new Date(Number(state.paid_until)).toISOString(), ended_reason: null };
+    }
     let status = 'active', phase = 'paid';
     if (pp.inc_used >= inc) {
       if (on && pp.extra_used < lim) phase = 'extra'; else status = 'exhausted';
     }
-    return { status, phase, plan: state.tier, tier: state.tier, paid_until: new Date(Number(state.paid_until)).toISOString(),
+    return { status, phase, plan: state.tier, tier: state.tier, openhash: true, paid_until: new Date(Number(state.paid_until)).toISOString(),
       period_ends_at: new Date(pp.ends).toISOString(), included_krw: inc, used_krw: Math.round(pp.inc_used * 100) / 100,
       extra_on: on, extra_limit_krw: lim, extra_used_krw: Math.round(pp.extra_used * 100) / 100, ended_reason: null };
   }
-  const limit = limitOf(state, cfg);
-  const spentOut = spent >= limit;
-  const timeOut = now >= endsAt;
-  const base = {
-    spent_krw: Math.round(spent * 100) / 100,
-    limit_krw: limit,
-    bonus_krw: Math.max(0, Number(state && state.bonus_krw) || 0),
-    remaining_krw: Math.max(0, Math.round((limit - spent) * 100) / 100),
-    free_hours: cfg.freeHours,
-    started_at: new Date(startedAt).toISOString(),
-    free_ends_at: new Date(endsAt).toISOString(),
-    grace_hours: 0,
-    exceeded_at: null,
-    grace_ends_at: null,
-  };
-  if (!spentOut && !timeOut) return { status: 'active', phase: 'trial', plan: (state && state.plan) || null, ended_reason: null, ...base };
-  // 먼저 온 쪽이 끝난 이유다. 둘 다 이미 지났으면 시간이 먼저인지 비용이 먼저인지 알 수 없으므로 저장된 exceeded_at으로 가른다.
-  const exceededAt = (state && Number(state.exceeded_at)) || null;
-  const reason = spentOut && (!timeOut || (exceededAt && exceededAt <= endsAt)) ? 'spent' : 'time';
-  return { status: 'blocked', ended_reason: reason, ...base, exceeded_at: exceededAt ? new Date(exceededAt).toISOString() : null };
+  // 2026-11-30(주피터 지시): 무료 플랜·무료 체험 삭제. 플랜이 없으면 사용한 만큼 GDC(자유 충전)에서 차감한다.
+  return { status: 'active', phase: 'payg', plan: null, openhash: false, ended_reason: null };   // 무료 대화에는 Openhash 를 적용하지 않는다
 }
 
 async function readRaw(kv, guid) {

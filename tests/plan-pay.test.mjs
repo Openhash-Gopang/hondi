@@ -4,13 +4,14 @@ import { planPriceUsd, grantedTier, planKrw, planSupplyKrw, planVatKrw, normName
 
 const BETA = Date.parse('2026-11-06T12:00:00+09:00'), D = 86400000;
 
-test('베타 할인 없이 정가를 받고, 고른 등급을 그대로 지정한다', () => {
-  for (const [t, usd] of [['p10', 10], ['p100', 100], ['p200', 200]]) {
+test('새 가격표: 메신저 $1 · $50(5%) · $100(10%) · $200(20%), AI 포함 사용량은 정가 공급가의 절반', () => {
+  for (const [t, list, usd] of [['p1', 1, 1], ['p50', 50, 47.5], ['p100', 100, 90], ['p200', 200, 160]]) {
     assert.equal(planPriceUsd(t), usd); assert.equal(grantedTier(t), t);
-    const r = makePlanRequest({ guid: 'g', names: ['홍길동'], tier: t, krwPerUsd: 1400, now: BETA });   // 옛 베타 기간 시각에도 할인 없음
-    assert.equal(r.usd, usd); assert.equal(r.grant, t); assert.equal(r.krw, usd * 1540); assert.equal(r.inc_krw, usd * 700, '공급가액의 절반(원가의 2배 가격)');
+    const r = makePlanRequest({ guid: 'g', names: ['홍길동'], tier: t, krwPerUsd: 1400, now: BETA });
+    assert.equal(r.usd, usd); assert.equal(r.grant, t); assert.equal(r.krw, usd * 1540);
+    assert.equal(r.inc_krw, t === 'p1' ? 0 : list * 700, '메신저는 AI 없음, 나머지는 할인 전 공급가의 절반');
   }
-  assert.equal(validTier('p10'), true); assert.equal(validTier('x'), false); assert.equal(validTier('toString'), false);
+  assert.equal(validTier('p10'), false, '$10 플랜은 새로 받지 않는다'); assert.equal(validTier('p50'), true); assert.equal(validTier('x'), false); assert.equal(validTier('toString'), false);
 });
 test('입금액은 환율을 곱해 원 미만 올림, 입금자명은 공백·기호를 없애 비교한다', () => {
   assert.equal(planKrw(20, 1300), 28600, '공급가액 26,000 + 부가세 2,600'); assert.equal(planKrw(20, 1342.37), 29533, '26,848 + 2,685'); assert.equal(planSupplyKrw(20, 1300), 26000); assert.equal(planVatKrw(20, 1300), 2600);
@@ -19,17 +20,17 @@ test('입금액은 환율을 곱해 원 미만 올림, 입금자명은 공백·�
 });
 test('입금 요청 만들기·판정: 금액 차이가 10원 미만이면 통과, 만료·없음·불일치는 사유를 돌려준다', () => {
   const r = makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'p100', krwPerUsd: 1400, now: BETA });
-  assert.equal(r.krw, 154000); assert.equal(r.grant, 'p100'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
-  assert.deepEqual(judgeDeposit(r, 154000, BETA + 1000), { ok: true, reason: 'OK' });
-  assert.equal(judgeDeposit(r, 153999, BETA + 1000).ok, true, '1원 차이는 무시');
-  assert.equal(judgeDeposit(r, 154009, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 153991, BETA + 1000).ok, true, '9원 차이까지 통과');
-  assert.equal(judgeDeposit(r, 153990, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 154010, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
-  assert.equal(judgeDeposit(r, 308000, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
-  assert.equal(judgeDeposit(r, 154000, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
+  assert.equal(r.krw, 138600); assert.equal(r.grant, 'p100'); assert.deepEqual(r.names, ['홍길동']); assert.equal(r.code, undefined, '전화번호 매칭키는 쓰지 않는다'); assert.equal(r.expires, BETA + PLAN_REQ_TTL_MS);
+  assert.deepEqual(judgeDeposit(r, 138600, BETA + 1000), { ok: true, reason: 'OK' });
+  assert.equal(judgeDeposit(r, 138599, BETA + 1000).ok, true, '1원 차이는 무시');
+  assert.equal(judgeDeposit(r, 138609, BETA + 1000).ok, true); assert.equal(judgeDeposit(r, 138591, BETA + 1000).ok, true, '9원 차이까지 통과');
+  assert.equal(judgeDeposit(r, 138590, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH'); assert.equal(judgeDeposit(r, 138610, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH', '10원 차이는 불일치');
+  assert.equal(judgeDeposit(r, 277200, BETA + 1000).reason, 'PLAN_AMOUNT_MISMATCH');         // 초과 입금도 자동 처리하지 않는다
+  assert.equal(judgeDeposit(r, 138600, BETA + PLAN_REQ_TTL_MS + 1).reason, 'PLAN_REQUEST_EXPIRED');
   assert.equal(judgeDeposit(null, 30800).reason, 'NO_PLAN_REQUEST');
   assert.equal(makePlanRequest({ guid: 'g1', names: ['홍길동'], tier: 'bad', krwPerUsd: 1400 }), null);
-  assert.equal(makePlanRequest({ guid: '', names: ['홍길동'], tier: 'p10', krwPerUsd: 1400 }), null);
-  assert.equal(makePlanRequest({ guid: 'g1', names: [], tier: 'p10', krwPerUsd: 1400 }), null, '이름이 없으면 요청을 만들지 않는다');
+  assert.equal(makePlanRequest({ guid: '', names: ['홍길동'], tier: 'p50', krwPerUsd: 1400 }), null);
+  assert.equal(makePlanRequest({ guid: 'g1', names: [], tier: 'p50', krwPerUsd: 1400 }), null, '이름이 없으면 요청을 만들지 않는다');
 });
 test('만료일: 같은 등급이 유효하면 이어 붙이고, 만료됐거나 등급이 다르면 지금부터 30일', () => {
   assert.equal(nextPaidUntil(null, 'p200', BETA), BETA + 30 * D);

@@ -228,9 +228,10 @@ async function callLLM({ provider, apiKey, model, systemPrompt, userMessage }) {
   }
 }
 
-async function translate(text, fromLang, toLang, apiKey) {
+async function translate(text, fromLang, toLang, apiKey, env) {
   if (!text || fromLang === toLang) return text;
   return deepseekChatText({
+    env,
     apiKey,
     messages: [{
       role: 'user',
@@ -361,6 +362,9 @@ async function handleAiChat(request, env, corsHeaders, deps) {
   if (callerRecord.pubkey_ed25519 && callerRecord.pubkey_ed25519 !== pubkey) {
     return _err(401, 'PUBKEY_MISMATCH', '등록된 공개키와 일치하지 않습니다', corsHeaders);
   }
+  // 과금 대상은 서명 키가 계정에 고정된 호출자만(아니면 남의 계정에 과금될 수 있다)
+  if (!callerRecord.pubkey_ed25519) return _err(401, 'LOGIN_REQUIRED', '나비웹에 로그인한 뒤 이용해 주세요.', corsHeaders);
+  { const blocked = await deps._meterBind?.(env, guid, corsHeaders); if (blocked) return blocked; }
 
   try {
     let session = await _l1FindSession(env, deps, session_id);
@@ -410,7 +414,7 @@ async function handleAiChat(request, env, corsHeaders, deps) {
           sender_guid: guid,
           receiver_guid: target_guid,
           content_original: message,
-          content_translated: await translate(message, caller_lang, 'ko', env.DEEPSEEK_API_KEY),
+          content_translated: await translate(message, caller_lang, 'ko', env.DEEPSEEK_API_KEY, env),
           lang_from: caller_lang,
           lang_to: 'ko',
           content_type: 'text',
@@ -424,7 +428,7 @@ async function handleAiChat(request, env, corsHeaders, deps) {
       }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
-    const msgKo = caller_lang === 'ko' ? message : await translate(message, caller_lang, 'ko', env.DEEPSEEK_API_KEY);
+    const msgKo = caller_lang === 'ko' ? message : await translate(message, caller_lang, 'ko', env.DEEPSEEK_API_KEY, env);
 
     let targetProfile, sellerProducts;
     try {
@@ -455,7 +459,7 @@ async function handleAiChat(request, env, corsHeaders, deps) {
       return _err(502, 'LLM_ERROR', `AI 응답 실패: ${e.message}`, corsHeaders);
     }
 
-    const responseLang = caller_lang === 'ko' ? responseKo : await translate(responseKo, 'ko', caller_lang, env.DEEPSEEK_API_KEY);
+    const responseLang = caller_lang === 'ko' ? responseKo : await translate(responseKo, 'ko', caller_lang, env.DEEPSEEK_API_KEY, env);
 
     // ★ 2단계 — 번역 전(responseKo)에서 추출한다. translate()가 LLM을
     // 한 번 더 거치는 과정이라 [ORDER_DRAFT: ...] 안의 JSON 구조가

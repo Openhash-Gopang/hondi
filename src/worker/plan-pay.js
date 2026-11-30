@@ -7,8 +7,24 @@
 //      → 플랜 요금은 GDC로 충전하지 않는다(B안). 금액이 다르면 자동 처리하지 않고 관리자에게 보이게 남긴다.
 //   · 2026-11-30(주피터 지시): 베타 할인을 없앴다. 기본 $10 · 서류 $100 · 프로 $200 정가를 받고, 고른 등급을 그대로 지정한다.
 //     이미 만들어 둔 입금 요청(48시간)은 저장된 금액·등급(grant) 그대로 처리한다.
-export const PLAN_LIST_USD = { p10: 10, p100: 100, p200: 200 };
+//   · 2026-11-30(주피터 지시, 새 가격표): 메신저 $1(AI 없음) · $50(5% 할인) · $100(10%) · $200(20%). $10 플랜과 무료 플랜은 없앴다.
+//     AI 플랜의 포함 사용량은 할인 전 정가 기준 공급가액의 절반이다(할인은 가격만 낮춘다).
+//   · 2026-11-30(주피터 지시, 변경): 메신저는 무료다. p1 은 「Openhash+대용량 저장」(1GB당 월 $1)으로 바꾸고, 저장 기능이 준비될 때까지 신청을 받지 않는다.
+//     K-Mail 첨부 저장 초과분도 같은 가격(1GB당 월 $1, 부가세 별도)으로 맞춘다.
+export const PLAN_LIST_USD = { p1: 1, p50: 50, p100: 100, p200: 200 };
+export const PLAN_DISCOUNT_PCT = { p1: 0, p50: 5, p100: 10, p200: 20 };
 export const PLAN_DAYS = 30;
+export const PLAN_NOT_READY = ['p1'];   // 아직 신청을 받지 않는 플랜
+export const STORAGE_USD_PER_GB_MONTH = 1;
+export const KMAIL_STORAGE_FREE_BYTES = 1024 * 1024;               // 1MB 까지 무료
+export const KMAIL_STORAGE_UNIT_BYTES = 10 * 1024 * 1024;          // 초과분은 10MB 단위로 올림
+// K-Mail 첨부 저장의 한 달 청구액(원 = GDC, 부가세 포함): 초과 단위 수 × 10MB 를 1GB당 가격으로 환산해 원 단위로 올린다.
+export function kmailStorageCharge(totalBytes, krwPerUsd) {
+  const over = Math.max(0, (Number(totalBytes) || 0) - KMAIL_STORAGE_FREE_BYTES);
+  const units = Math.ceil(over / KMAIL_STORAGE_UNIT_BYTES);
+  const krw = units > 0 ? Math.ceil(units * planKrw(STORAGE_USD_PER_GB_MONTH, krwPerUsd) * KMAIL_STORAGE_UNIT_BYTES / (1024 * 1024 * 1024)) : 0;
+  return { overBytes: over, units, krw };
+}
 // 2026-11-30(주피터 지시): 플랜 이용료(부가세 제외)는 AI 사용 원가의 2배다 — 결제한 공급가액의 절반을 그 플랜의 월 포함 사용량(원가)으로 준다.
 export const PLAN_COST_MULTIPLE = 2;
 export const planIncludedKrw = (supplyKrw) => Math.floor(Number(supplyKrw) / PLAN_COST_MULTIPLE);
@@ -17,7 +33,7 @@ export const PLAN_REQ_TTL_MS = 48 * 3600 * 1000;
 export const DEFAULT_KRW_PER_USD = 1400;           // 환율을 못 가져올 때의 대체값(env PLAN_KRW_PER_USD로 바꿀 수 있다)
 
 export const validTier = (t) => Object.prototype.hasOwnProperty.call(PLAN_LIST_USD, t);
-export const planPriceUsd = (tier) => PLAN_LIST_USD[tier];
+export const planPriceUsd = (tier) => Math.round(PLAN_LIST_USD[tier] * (100 - PLAN_DISCOUNT_PCT[tier])) / 100;
 export const grantedTier = (tier) => tier;
 // 부가세 별도(2026-11-22, 주피터 지시): 공급가액 = 달러 가격 × 환율(올림), 입금액 = 공급가액 + 부가세 10%(반올림).
 export const VAT_RATE = 0.1;
@@ -36,7 +52,7 @@ export function makePlanRequest({ guid, names, tier, krwPerUsd, now = Date.now()
   const cands = nameCandidates(...(Array.isArray(names) ? names : [names]));
   if (!guid || !cands.length) return null;
   const usd = planPriceUsd(tier);
-  return { guid, names: cands, tier, grant: grantedTier(tier), usd, supply_krw: planSupplyKrw(usd, krwPerUsd), vat_krw: planVatKrw(usd, krwPerUsd), krw: planKrw(usd, krwPerUsd), inc_krw: planIncludedKrw(planSupplyKrw(usd, krwPerUsd)), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
+  return { guid, names: cands, tier, grant: grantedTier(tier), usd, supply_krw: planSupplyKrw(usd, krwPerUsd), vat_krw: planVatKrw(usd, krwPerUsd), krw: planKrw(usd, krwPerUsd), inc_krw: tier === 'p1' ? 0 : planIncludedKrw(planSupplyKrw(PLAN_LIST_USD[tier], krwPerUsd)), rate: Number(krwPerUsd), created: now, expires: now + PLAN_REQ_TTL_MS };
 }
 
 // 입금 알림 금액 ↔ 입금 요청 비교. 차이가 10원 미만이면 통과한다(분할·초과 입금은 자동 처리하지 않는다).
