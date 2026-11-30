@@ -14961,6 +14961,7 @@ export default {
       return handleCounterpartIndex(request, env, corsHeaders, ctx);
     if (pathname === '/friends/find' && request.method === 'POST')
       return handleFriendFind(request, env, corsHeaders);
+    if (pathname.startsWith('/invite/')) return handleP2pInvite(pathname.slice(8), request, env, corsHeaders);
     if (pathname === '/friends/invite-notify' && request.method === 'POST')
       return handleFriendInviteNotify(request, env, corsHeaders);
     if (pathname === '/friends/match' && request.method === 'POST') return handleFriendMatch(request, env, corsHeaders);
@@ -29668,6 +29669,105 @@ async function handleFriendInviteNotify(request, env, corsHeaders) {
     await _sendPushToGuid(env, to, { title: '나비웹 대화 요청', body: `${name}님이 대화를 시도했습니다.`, tag: `p2p-invite-${who.guid}`, url: '/webapp.html' });
   } catch (e) { return new Response(JSON.stringify({ ok: true, pushed: false }), { status: 200, headers: corsHeaders }); }
   return new Response(JSON.stringify({ ok: true, pushed: true }), { status: 200, headers: corsHeaders });
+}
+
+// ── 대화 초대(p2p_pending_invites) — 2026-11-30: 앱은 L1 을 직접 부르지 않고 /invite/* 를 거친다 ─────────────
+//  · 보낸 사람은 로그인 증명으로 정하고, 안내 문구는 서버가 보낸 사람의 프로필로 만든다(앱이 보낸 문구·이름은 쓰지 않는다).
+//  · 받은 초대는 본인 것만 돌려주고, 읽음 처리도 본인 것만 한다.
+const L1_INVITES_PATH = '/api/collections/p2p_pending_invites/records';
+const INVITE_LEAVE_PER_HOUR = 20;
+let _inviteHealthCache = null;
+async function _inviteSender(env, guid, cache) {
+  if (cache && cache.has(guid)) return cache.get(guid);
+  let p = null;
+  try { p = await _l1FindProfileByGuid(env, guid); } catch (e) { /* 이름을 확인하지 못함 */ }
+  const v = { handle: String(p?.handle || ''), name: String(p?.nickname || String(p?.handle || '').replace(/^tid-/, '') || '확인되지 않은 사용자') };
+  if (cache) cache.set(guid, v);
+  return v;
+}
+async function handleP2pInvite(action, request, env, corsHeaders) {
+  const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...corsHeaders, 'Cache-Control': 'no-store' } });
+  // GET /invite/health — 서버가 관리자 권한으로 초대 저장소를 읽는지만 알려 준다(내용은 돌려주지 않는다). 60초 재사용.
+  if (action === 'health') {
+    if (request.method !== 'GET') return _err(405, 'METHOD_NOT_ALLOWED', '', corsHeaders);
+    let c = _inviteHealthCache;
+    if (!c || c.until < Date.now() || c.env !== env) {
+      let storeRead = false;
+      try {
+        const token = await _l1AdminToken(env);
+        const r = await fetch(`${L1_DEFAULT}${L1_INVITES_PATH}?perPage=1&fields=id&_ts=${Date.now()}`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+        storeRead = r.ok;
+      } catch (e) { console.warn('[Invite] 상태 확인 실패:', e && e.message); }
+      c = _inviteHealthCache = { env, storeRead, until: Date.now() + 60000 };
+    }
+    return reply({ ok: c.storeRead, access: 'server' });
+  }
+  if (!['leave', 'poll', 'ack'].includes(action)) return _err(404, 'NOT_FOUND', '', corsHeaders);
+  if (request.method !== 'POST') return _err(405, 'METHOD_NOT_ALLOWED', '', corsHeaders);
+  const body = await request.json().catch(() => null) || {};
+  const who = await _signalCaller(env, body);
+  if (!who.ok) return _err(who.status, who.code, who.message, corsHeaders);
+  const safe = (v) => typeof v === 'string' && v.length > 0 && v.length <= 200 && !/['"\\]/.test(v);
+  if (!safe(who.guid)) return _err(400, 'BAD_ACCOUNT', '계정 식별값을 확인할 수 없습니다', corsHeaders);
+
+  try {
+    const auth = { Authorization: 'Bearer ' + await _l1AdminToken(env) };
+    const base = `${L1_DEFAULT}${L1_INVITES_PATH}`;
+    const list = async (filter, perPage) => {
+      const r = await fetch(`${base}?filter=${encodeURIComponent(filter)}&sort=created&perPage=${perPage}`, { headers: auth, cache: 'no-store' });
+      if (!r.ok) throw new Error(`L1 invite list ${r.status}`);
+      return (await r.json()).items || [];
+    };
+
+    if (action === 'leave') {
+      const to = body.to_guid;
+      if (!safe(to) || to === who.guid) return _err(400, 'MISSING_FIELD', 'to_guid 필요', corsHeaders);
+      if (env.AI_SETUP_SEALS_KV) {
+        const key = `invleave:${who.guid}:${Math.floor(Date.now() / 3600000)}`;
+        try {
+          const n = Number(await env.AI_SETUP_SEALS_KV.get(key)) || 0;
+          if (n >= INVITE_LEAVE_PER_HOUR) return _err(429, 'RATE_LIMITED', '초대가 너무 많습니다', corsHeaders);
+          await env.AI_SETUP_SEALS_KV.put(key, String(n + 1), { expirationTtl: 3700 });
+        } catch (e) { /* 기록 실패는 저장을 막지 않는다 */ }
+      }
+      if (!await _l1FindProfileByGuid(env, to)) return _err(404, 'PEER_NOT_FOUND', '상대를 찾을 수 없습니다', corsHeaders);
+      // 아직 읽지 않은 같은 초대가 있으면 더 쌓지 않는다
+      if ((await list(`from_guid='${who.guid}' && to_guid='${to}' && status='pending'`, 1)).length) return reply({ ok: true, duplicate: true });
+      const me = await _inviteSender(env, who.guid);
+      const r = await fetch(base, {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from_guid: who.guid, from_handle: me.handle, from_nickname: me.name, to_guid: to, message: `${me.name}님이 대화를 시도했습니다.`, status: 'pending' }),
+      });
+      if (!r.ok) throw new Error(`L1 invite create ${r.status}`);
+      return reply({ ok: true });
+    }
+
+    if (action === 'poll') {
+      const cache = new Map();
+      const items = [];
+      for (const rec of await list(`to_guid='${who.guid}' && status='pending'`, 20)) {
+        const from = safe(rec.from_guid) ? await _inviteSender(env, rec.from_guid, cache) : { name: '확인되지 않은 사용자' };
+        items.push({ id: rec.id, created: rec.created, message: `${from.name}님이 대화를 시도했습니다.` });
+      }
+      return reply({ ok: true, items });
+    }
+
+    // ack — 본인 앞의 초대만 읽음 처리
+    const ids = (Array.isArray(body.ids) ? body.ids : []).slice(0, 20).filter(v => typeof v === 'string' && /^[A-Za-z0-9]{1,40}$/.test(v));
+    let seen = 0;
+    for (const id of ids) {
+      const g = await fetch(`${base}/${id}`, { headers: auth, cache: 'no-store' });
+      if (!g.ok) continue;
+      const rec = await g.json().catch(() => null);
+      if (!rec || rec.to_guid !== who.guid) continue;
+      const p = await fetch(`${base}/${id}`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'seen' }) });
+      if (p.ok) seen++;
+    }
+    return reply({ ok: true, seen });
+  } catch (e) {
+    console.warn('[Invite] 처리 실패:', action, e && e.message);
+    return _err(502, 'L1_ERROR', '잠시 후 다시 시도해 주세요', corsHeaders);
+  }
 }
 
 // body: { phone_verify_token, action: 'get' | 'set', name_findable?, mail_findable?, phone_findable? } — 이름·이메일 ID·전화번호로 찾히는 것을 각각 허용/차단한다.

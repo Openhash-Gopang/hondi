@@ -1361,24 +1361,9 @@ export function _recordOutgoingP2PMsg(text, ts) {
 window._closeP2P = _closeP2P;
 
 // ── "상대방 AI 비서에게 메시지 남기기" (2026-07-02 신설, 3단계) ─────────
-// L1(hanlim)에 새로 만든 p2p_pending_invites 컬렉션에 기록한다.
-// pdv_records와 동일한 신뢰 모델(공개 create/list — 이 앱 전체가 그렇듯
-// 실제 PocketBase 계정 인증이 아니라 guid 자체를 식별자로 쓰기 때문에,
-// 다른 L1 컬렉션들과 다른 잣대를 적용할 이유가 없다)을 따른다.
+// 2026-11-30: L1 을 직접 부르지 않고 서버(/invite/*)를 거친다. 보낸 사람과 안내 문구는 서버가 로그인 증명으로 정한다.
 async function _leaveInviteForPeerAI(targetUser) {
-  const myName = _USER?.nickname || _USER?.handle || '누군가';
-  const res = await fetch(L1_P2P_INVITES_URL, {
-    method:  'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      from_guid:     _USER.ipv6,
-      from_handle:   _USER.handle || '',
-      from_nickname: myName,
-      to_guid:       targetUser.guid,
-      message:       `${myName}님이 대화를 시도했습니다.`,
-      status:        'pending',
-    }),
-  });
+  const res = await signalPost('/invite/leave', _USER?.ipv6, { to_guid: targetUser.guid });
   if (!res.ok) throw new Error(`invite 저장 실패: HTTP ${res.status}`);
   // 상대가 앱을 닫아 둔 경우를 위해 웹푸시로 즉시 알린다(실패해도 초대 저장은 유효).
   notifyInvite(targetUser.guid).catch(() => {});
@@ -1392,21 +1377,12 @@ async function _leaveInviteForPeerAI(targetUser) {
 export async function checkPendingInvites(myGuid) {
   if (!myGuid) return;
   try {
-    const filter = encodeURIComponent(`to_guid='${myGuid}' && status='pending'`);
-    const res = await fetch(`${L1_P2P_INVITES_URL}?filter=${filter}&sort=created&perPage=20`);
+    const res = await signalPost('/invite/poll', myGuid, {});
     if (!res.ok) return;
-    const data = await res.json();
-    const items = data.items || [];
-    for (const inv of items) {
-      appendBubble('system', `💬 ${inv.message || (inv.from_nickname + '님이 대화를 시도했습니다.')}`);
-      // 다시 알리지 않도록 seen 처리 (실패해도 치명적이지 않음 — 다음
-      // 접속 때 한 번 더 보이는 정도)
-      fetch(`${L1_P2P_INVITES_URL}/${inv.id}`, {
-        method:  'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ status: 'seen' }),
-      }).catch(() => {});
-    }
+    const items = res.data.items || [];
+    for (const inv of items) appendBubble('system', `💬 ${inv.message}`);
+    // 다시 알리지 않도록 읽음 처리 (실패해도 치명적이지 않음 — 다음 접속 때 한 번 더 보이는 정도)
+    if (items.length) signalPost('/invite/ack', myGuid, { ids: items.map(i => i.id) }).catch(() => {});
   } catch (e) {
     console.warn('[P2P] 받은 초대 확인 실패 (무시):', e.message);
   }
