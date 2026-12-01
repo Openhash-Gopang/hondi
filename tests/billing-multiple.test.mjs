@@ -14,14 +14,12 @@ test('GDC 차감 배수는 2.2배(부가세 포함 충전금 → 공급가 기�
     assert.ok(line.includes('GDC_COST_MULTIPLIER') && !/[:=] *(5|10)\b/.test(line), line);
   }
 });
-test('입금으로 적용한 플랜의 포함 사용량은 입금 때 정한 값, 없으면 등급 기본값', async () => {
+test('입금으로 적용한 플랜은 입금 때 정한 사용량을 잔액에 더하고, 금액 없는 연장은 그대로 둔다', async () => {
   const kv = mem(), cfg = quotaConfig({}), now = Date.parse('2026-12-01T00:00:00+09:00'), until = now + 30 * 86400000;
   await setPaid(kv, 'g', 'p100', until, now, 66776);
   assert.equal((await getStatus(kv, 'g', now, cfg)).included_krw, 66776);
-  await addSpend(kv, 'g', 66776, now, cfg);
-  assert.equal((await getStatus(kv, 'g', now, cfg)).status, 'exhausted');
   await setPaid(kv, 'g', 'p100', until + 1000, now);          // 관리자 기간 연장(금액 없음) — 유지
-  assert.equal((await getStatus(kv, 'g', now, cfg)).included_krw, 66776);
-  await setPaid(kv, 'g', 'p10', until, now);                  // 관리자가 등급 변경 — 기본값
-  assert.equal((await getStatus(kv, 'g', now, cfg)).included_krw, 5000);
+  assert.equal((await getStatus(kv, 'g', now, cfg)).credit_krw, 66776);
+  await setPaid(kv, 'g', 'p10', until, now);                  // 관리자가 등급 변경 — 남은 잔액에 기본값을 더한다
+  assert.equal((await getStatus(kv, 'g', now, cfg)).credit_krw, 66776 + 5000);
 });

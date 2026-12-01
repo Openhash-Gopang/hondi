@@ -4,7 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quotaConfig, evaluate, getStatus, startFree, setPlan, addSpend, blockedMessage, setPaid, setExtra, addExtraSpend, exhaustedMessage, addBonus, peek, limitOf } from '../src/worker/test-quota.js';
+import { quotaConfig, evaluate, getStatus, startFree, setPlan, addSpend, blockedMessage, setPaid, consumeCredit, creditOf, addBonus, peek, limitOf } from '../src/worker/test-quota.js';
 import { migrateTestData, mergeKmailSettings, MIGRATION_TARGETS } from '../src/worker/test-migrate.js';
 
 const H = 3600 * 1000;
@@ -42,9 +42,9 @@ test('저장 플랜(p1): AI 는 GDC 차감(payg), 대화 Openhash 는 적용. AI
   assert.deepEqual([late.phase, late.openhash], ['payg', false]);
   await setPaid(kv, 'm2', 'p50', t0 + 30 * 24 * H, t0, 100);
   assert.equal((await getStatus(kv, 'm2', t0 + H, CFG)).openhash, true);
-  await addSpend(kv, 'm2', 1000, t0 + H, CFG);   // 포함 사용량을 다 써도 가입 기간에는 적용
+  await consumeCredit(kv, 'm2', 100000, t0 + H, CFG);   // 잔액을 다 써도 가입 기간에는 적용되고, AI 는 GDC 에서 차감(payg)
   const used = await getStatus(kv, 'm2', t0 + 2 * H, CFG);
-  assert.deepEqual([used.status, used.openhash], ['exhausted', true]);
+  assert.deepEqual([used.status, used.phase, used.openhash], ['active', 'payg', true]);
 });
 
 test('addSpend: 0원·음수·KV 없음은 아무 일도 하지 않는다(차단 쪽으로 실패하지 않는다)', async () => {
@@ -74,40 +74,60 @@ test('blockedMessage: 끝난 이유(비용/시간)에 맞는 문구와 유료 �
 });
 
 
-test('유료 플랜: 포함 사용량 → 추가 사용량(켠 경우, 월 한도까지) → 소진, 기간이 지나면 다시 채워진다', async () => {
+test('플랜 잔액: 만료 없이 이월되고, 입금할 때마다 더해지며, 모자라면 남은 만큼만 처리한다(멈추지 않는다)', async () => {
   const kv = fakeKv(); const t0 = 1_700_000_000_000; const D = 24 * H;
-  assert.equal(CFG.included.p10, 5000); assert.equal(CFG.included.p100, 50000); assert.equal(CFG.included.p200, 100000);
-  await setPaid(kv, 'u1', 'p10', t0 + 30 * D, t0);
-  let ev = await getStatus(kv, 'u1', t0 + H, CFG);
-  assert.equal(ev.status, 'active'); assert.equal(ev.phase, 'paid'); assert.equal(ev.included_krw, 5000);
-  ev = await addSpend(kv, 'u1', 4990, t0 + 2 * H, CFG); assert.equal(ev.phase, 'paid');
-  ev = await addSpend(kv, 'u1', 20, t0 + 3 * H, CFG);                                   // 포함 사용량을 넘김
-  assert.equal(ev.status, 'exhausted');                                                 // 추가 사용량이 꺼져 있으면 멈춘다
-  assert.match(exhaustedMessage(ev), /추가 사용량/);
-  await setExtra(kv, 'u1', true, 3000, t0 + 4 * H);
-  ev = await getStatus(kv, 'u1', t0 + 4 * H, CFG); assert.equal(ev.status, 'active'); assert.equal(ev.phase, 'extra');
-  ev = await addExtraSpend(kv, 'u1', 2000, t0 + 5 * H, CFG); assert.equal(ev.phase, 'extra'); assert.equal(ev.extra_used_krw, 2000);
-  ev = await addExtraSpend(kv, 'u1', 1000, t0 + 6 * H, CFG); assert.equal(ev.status, 'exhausted'); assert.equal(ev.extra_limit_krw, 3000);   // 월 한도 도달
-  await setExtra(kv, 'u1', false, undefined, t0 + 7 * H);
-  assert.equal(JSON.parse(kv.m.get('hondi:test_quota:u1')).extra_limit_krw, 3000);      // 끄기만 해도 한도값은 남는다
-  ev = await getStatus(kv, 'u1', t0 + 31 * D, CFG);                                      // 만료(30일)가 지나면 유료 상태가 아니다
-  assert.equal(ev.tier, undefined);
-  await setPaid(kv, 'u1', 'p10', t0 + 90 * D, t0 + 31 * D);                              // 같은 등급 갱신: 기간 시작은 유지(이미 31일 지나 새 기간으로 굴러감)
+  await setPaid(kv, 'u1', 'p100', t0 + 30 * D, t0, 5000);
+  assert.equal(await consumeCredit(kv, 'u1', 4000, t0 + H, CFG), 4000);
+  let ev = await getStatus(kv, 'u1', t0 + 31 * D, CFG);                      // 기간이 끝나도 잔액은 남는다
+  assert.deepEqual([ev.status, ev.phase, ev.tier, ev.openhash, ev.credit_krw], ['active', 'paid', null, false, 1000]);
+  await setPaid(kv, 'u1', 'p200', t0 + 61 * D, t0 + 31 * D, 8000);           // 다른 플랜으로 입금해도 남은 잔액에 더한다
   ev = await getStatus(kv, 'u1', t0 + 31 * D, CFG);
-  assert.equal(ev.used_krw, 0, '새 기간에는 사용분이 0');
+  assert.deepEqual([ev.credit_krw, ev.included_krw, ev.used_krw, ev.tier], [9000, 9000, 0, 'p200']);
+  await setPaid(kv, 'u1', 'p200', t0 + 91 * D, t0 + 32 * D, 8000);           // 같은 플랜 연장 입금도 더한다
+  assert.equal((await getStatus(kv, 'u1', t0 + 32 * D, CFG)).credit_krw, 17000);
+  assert.equal(await consumeCredit(kv, 'u1', 17010, t0 + 33 * D, CFG), 17000);   // 모자라는 10원은 호출한 쪽이 GDC 에서 차감
+  ev = await getStatus(kv, 'u1', t0 + 33 * D, CFG);
+  assert.deepEqual([ev.status, ev.phase, ev.credit_krw], ['active', 'payg', 0]);
+  assert.equal(await consumeCredit(kv, 'u1', 5, t0 + 34 * D, CFG), 0);
+  assert.equal(await consumeCredit(kv, 'nobody', 5, t0, CFG), 0);
 });
 
-test('유료 플랜: 같은 등급 갱신은 이번 기간 사용분을 유지하고, 등급이 바뀌면 새로 시작한다', async () => {
+test('플랜 잔액: 같은 정산 키는 한 번만 빼고, 정액 요금은 전액일 때만 잔액에서 처리한다', async () => {
   const kv = fakeKv(); const t0 = 1_700_000_000_000; const D = 24 * H;
-  await setPaid(kv, 'u2', 'p100', t0 + 30 * D, t0); await addSpend(kv, 'u2', 1234, t0 + H, CFG);
-  await setPaid(kv, 'u2', 'p100', t0 + 60 * D, t0 + 2 * H);
-  assert.equal((await getStatus(kv, 'u2', t0 + 3 * H, CFG)).used_krw, 1234);
-  await setPaid(kv, 'u2', 'p200', t0 + 60 * D, t0 + 4 * H);
-  const ev = await getStatus(kv, 'u2', t0 + 5 * H, CFG);
-  assert.equal(ev.used_krw, 0); assert.equal(ev.included_krw, 100000);
+  await setPaid(kv, 'u3', 'p100', t0 + 30 * D, t0, 100);
+  assert.equal(await consumeCredit(kv, 'u3', 150, t0, CFG, null, true), 0);
+  assert.equal(await consumeCredit(kv, 'u3', 60, t0, CFG, 'k1'), 60);
+  assert.equal(await consumeCredit(kv, 'u3', 60, t0, CFG, 'k1'), 60);
+  assert.equal(await consumeCredit(kv, 'u3', 60, t0, CFG, 'k2'), 40);
+  assert.equal(await consumeCredit(kv, 'u3', 60, t0, CFG, 'k2'), 40);
+  assert.equal((await getStatus(kv, 'u3', t0, CFG)).phase, 'payg');
+});
+
+test('옛 기록(30일마다 다시 채우던 방식)은 남은 양과 미리 입금해 둔 기간만큼 잔액으로 바꾼다', async () => {
+  const t0 = 1_700_000_000_000; const D = 24 * H;
+  const base = { started_at: t0, tier: 'p100', inc_krw: 1000, inc_used: 300, period_start: t0, extra_on: false };
+  assert.equal(creditOf({ ...base, paid_until: t0 + 30 * D }, t0 + D, CFG), 700);        // 이용 중
+  assert.equal(creditOf({ ...base, paid_until: t0 + 60 * D }, t0 + D, CFG), 1700);       // 다음 기간까지 입금
+  assert.equal(creditOf({ ...base, paid_until: t0 + 60 * D }, t0 + 31 * D, CFG), 1000);  // 새 기간은 지난 사용분과 무관
+  assert.equal(creditOf({ ...base, paid_until: t0 + 30 * D }, t0 + 90 * D, CFG), 700);   // 끝난 입금 플랜의 남은 양
+  assert.equal(creditOf({ ...base, inc_krw: undefined, paid_until: t0 + 30 * D }, t0 + 90 * D, CFG), 0);   // 입금 없이 지정했던 끝난 기록
+  const kv = fakeKv();
+  await kv.put('hondi:test_quota:old', JSON.stringify({ ...base, paid_until: t0 + 30 * D }));
+  assert.equal(await consumeCredit(kv, 'old', 200, t0 + D, CFG), 200);
+  const st = JSON.parse(kv.m.get('hondi:test_quota:old'));
+  assert.equal(st.credit_krw, 500); assert.equal('inc_used' in st, false); assert.equal('extra_on' in st, false);
+});
+
+test('관리자 지정: 새로 가입시키면 등급 기본값을 더하고, 기간 연장은 더하지 않으며, 해제하면 잔액이 없어진다', async () => {
+  const kv = fakeKv(); const t0 = 1_700_000_000_000; const D = 24 * H;
+  await setPaid(kv, 'u2', 'p100', t0 + 30 * D, t0, 0, CFG);
+  const first = (await getStatus(kv, 'u2', t0 + H, CFG)).credit_krw;
+  assert.equal(first, CFG.included.p100);
+  await setPaid(kv, 'u2', 'p100', t0 + 60 * D, t0 + 2 * H, 0, CFG);
+  assert.equal((await getStatus(kv, 'u2', t0 + 3 * H, CFG)).credit_krw, first);
   await setPaid(kv, 'u2', null, 0, t0 + 6 * H);
-  assert.notEqual((await getStatus(kv, 'u2', t0 + 7 * H, CFG)).phase, 'paid');
-  assert.equal(await addExtraSpend(kv, 'nobody', 5, t0, CFG), null);                    // 유료가 아니면 아무 일도 하지 않는다
+  const ev = await getStatus(kv, 'u2', t0 + 7 * H, CFG);
+  assert.deepEqual([ev.phase, ev.tier ?? null, ev.credit_krw ?? 0], ['payg', null, 0]);
   assert.equal(quotaConfig({ PLAN_INCLUDED_KRW: '{"p10":7000}' }).included.p10, 7000);
   assert.equal(quotaConfig({ PLAN_INCLUDED_KRW: 'oops' }).included.p10, 5000);
 });
