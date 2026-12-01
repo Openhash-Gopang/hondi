@@ -25,7 +25,7 @@ import { referralCode as _refCode, isReferralCode as _isRefCode, inviteText as _
 import { computeChargeGdc as _computeChargeGdc } from './src/worker/charge-plans.js';
 import { makePlanRequest as _planMakeRequest, matchPlanRequest as _planMatchRequest, distinctKrw as _planDistinctKrw, nameCandidates as _planNameCandidates, nextPaidUntil as _planNextPaidUntil, validTier as _planValidTier, planPriceUsd as _planPriceUsd, PLAN_LIST_USD, PLAN_DISCOUNT_PCT, PLAN_COST_MULTIPLE as _PLAN_COST_MULTIPLE, DEFAULT_KRW_PER_USD as _PLAN_DEFAULT_RATE, PLAN_NOT_READY, kmailStorageCharge as _kmailStorageCharge } from './src/worker/plan-pay.js';
 import { depositorNameCandidates as _depNameCands, nameFilter as _depNameFilter, pickGuidsByName as _depPickGuids, depositTime as _depTime, depositBalance as _depBalance, sameDeposit as _sameDeposit } from './src/worker/deposit-name.js';
-import { quotaConfig as _testQuotaConfig, getStatus as _testQuotaGetStatus, startFree as _testQuotaStartFree, resetFree as _testQuotaResetFree, setPlan as _testQuotaSetPlan, setPaid as _testQuotaSetPaid, setExtra as _testQuotaSetExtra, addExtraSpend as _testQuotaAddExtra, exhaustedMessage as _planExhaustedMessage, addSpend as _testQuotaAddSpend, blockedMessage as _testQuotaBlockedMessage, addBonus as _testQuotaAddBonus, peek as _testQuotaPeek } from './src/worker/test-quota.js';
+import { quotaConfig as _testQuotaConfig, getStatus as _testQuotaGetStatus, startFree as _testQuotaStartFree, resetFree as _testQuotaResetFree, setPlan as _testQuotaSetPlan, setPaid as _testQuotaSetPaid, consumeCredit as _testQuotaConsumeCredit, blockedMessage as _testQuotaBlockedMessage, addBonus as _testQuotaAddBonus, peek as _testQuotaPeek } from './src/worker/test-quota.js';
 import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailSettings } from './src/worker/test-migrate.js';
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
@@ -2487,7 +2487,7 @@ async function _isTestGuidUncached(env, guid) {
 }
 // 이 계정의 사용분을 GDC에서 차감하지 않고 무료로 처리해야 하는가(2026-11-06 개정).
 //   무료 테스트 모드가 켜져 있으면 모든 계정(유료·무료 불문)이 전화 인증 뒤 "100원 소진 또는 24시간 중 먼저"까지 무료다.
-//   무료 기간이 끝나면 false — 정식 계정은 GDC 잔액으로 이어 쓰고, 테스트 계정은 _testQuotaBlockedResponse가 막는다.
+//   무료 기간이 끝나면 false — 정식 계정은 GDC 잔액으로 이어 쓰고, 플랜 잔액을 다 쓴 계정도 막지 않고 GDC 에서 차감한다.
 const _freeTrialMem = new Map();
 async function _planStatus(env, guid) { return _freeTrialStatus(env, guid); }
 async function _freeTrialStatus(env, guid) {   // 무료 이용 상태(15초 메모리 캐시). 알 수 없으면 null — 막지 않는 쪽으로 실패
@@ -2500,44 +2500,32 @@ async function _freeTrialStatus(env, guid) {   // 무료 이용 상태(15초 메
   _freeTrialMem.set(guid, { v, t: Date.now() });
   return v;
 }
-// GDC 를 차감하지 않는 경우(2026-11-30: 무료 체험 삭제): 관리자 면제, 또는 유료 플랜의 포함 사용량이 남아 있을 때.
+// GDC 를 차감하지 않는 경우(2026-11-30: 무료 체험 삭제): 관리자 면제, 또는 플랜 잔액이 남아 있을 때.
 // 플랜 상태를 읽지 못하면 차감한다. env.GDC_FREE_TEST 는 더 이상 읽지 않는다.
 async function _gdcFreeFor(env, guid) {
   if (await _ownerUnlimited(env, guid)) return true; // 👑 관리자 면제
   const ev = await _planStatus(env, guid);
   return !!ev && ev.status === 'active' && ev.phase === 'paid';
 }
-// 정액 요금(판결문·정부 수수료·K-Mail 초과분)은 플랜의 남은 포함 사용량이 요금 전액 이상일 때만 플랜에서 처리한다.
+// 정액 요금(판결문·정부 수수료·K-Mail 초과분)은 플랜 잔액이 요금 전액 이상일 때만 플랜에서 처리한다.
 // 남은 양보다 큰 요금이 플랜에 통째로 흡수되지 않게 하기 위해서다.
 async function _planCovers(env, guid, krw) {
   if (await _ownerUnlimited(env, guid)) return true;
   if (!(await _gdcFreeFor(env, guid))) return false;
   const ev = await _planStatus(env, guid);
-  return (Number(ev?.included_krw) || 0) - (Number(ev?.used_krw) || 0) >= krw;
+  return (Number(ev?.credit_krw) || 0) >= krw;
 }
-// 플랜에서 처리한 사용분을 이번 기간 사용량에 누적한다
-async function _testQuotaAdd(env, guid, krw, dedupKey = null) {
-  if (await _ownerUnlimited(env, guid)) return; // 👑 관리자 면제 — 무료 이용 한도에 누적하지 않는다
-  if (!(Number(krw) > 0)) return;
-  // 같은 정산 키(settlementKey)는 한 번만 센다 — 백그라운드 작업이 취소돼 10분 스윕이 같은 건을 다시 정산해도 중복 누적되지 않는다
-  await _testQuotaAddSpend(env.AI_SETUP_SEALS_KV, guid, krw, Date.now(), _testQuotaConfig(env), dedupKey);
-  _freeTrialMem.delete(guid);
+// 사용분을 플랜 잔액에서 빼고, 잔액으로 처리한 금액(0 ~ krw)을 돌려준다. 모자라는 부분은 GDC 에서 바로 차감한다.
+// 같은 정산 키(settlementKey)는 한 번만 뺀다 — 백그라운드 작업이 취소돼 10분 스윕이 같은 건을 다시 정산해도 중복 차감되지 않는다
+async function _planConsume(env, guid, krw, dedupKey = null, allOrNothing = false) {
+  if (!(Number(krw) > 0) || !env.AI_SETUP_SEALS_KV) return 0;
+  let covered = 0;
+  try { covered = await _testQuotaConsumeCredit(env.AI_SETUP_SEALS_KV, guid, krw, Date.now(), _testQuotaConfig(env), dedupKey, allOrNothing); } catch (e) { covered = 0; } // 읽지 못하면 GDC 에서 차감한다
+  if (covered > 0) _freeTrialMem.delete(guid);
+  return covered;
 }
-// 유예가 끝난 테스트 계정이면 402 응답을, 아니면 null
-async function _testQuotaBlockedResponse(env, guid, corsHeaders) {
-  if (!env.AI_SETUP_SEALS_KV) return null;
-  const ev = await _freeTrialStatus(env, guid);
-  if (!ev) return null;
-  if (ev.status === 'exhausted') {   // 유료 플랜의 이번 기간 사용량 소진(추가 사용량 꺼짐/한도 도달)
-    return new Response(JSON.stringify({ error: 'PLAN_USAGE_EXHAUSTED', message: _planExhaustedMessage(ev), period_ends_at: ev.period_ends_at, extra_on: ev.extra_on, plan: ev.tier }), { status: 402, headers: corsHeaders });
-  }
-  return null;
-}
-
 async function _gdcFreeQuotaGate(env, guid, corsHeaders, meta) {
   if (await _ownerUnlimited(env, guid)) return null; // 👑 관리자 면제
-  const _tqBlock = await _testQuotaBlockedResponse(env, guid, corsHeaders); // 🧪 유예가 끝난 테스트 계정은 여기서 막는다
-  if (_tqBlock) return _tqBlock;
   if (await _gdcFreeFor(env, guid)) return null; // 🧪 GDC 무료 테스트 모드
   if (!guid || !FREE_QUOTA_ENFORCEMENT_ENABLED) return null;
   const kv = env.AI_SETUP_SEALS_KV;
@@ -2588,14 +2576,20 @@ async function _gdcFreeQuotaGate(env, guid, corsHeaders, meta) {
 // 게이트가 잔액을 다시 확인하므로, 이 차감이 실패해 잔액이 실제보다
 // 높게 남아있어도 무제한으로 새지는 않는다(다음 정산 대사에서 걸러짐).
 async function _chargeGdcForAiUsage(env, {
-  guid, krwAmount, serviceId, model, hitTokens, missTokens, outTokens, costKRW, memo, settlementKey,
+  guid, krwAmount, serviceId, model, hitTokens, missTokens, outTokens, costKRW, memo, settlementKey, planApplied = false,
 }) {
   if (!guid || !(krwAmount > 0)) return null;
-  // 🧪 GDC 무료 테스트 모드 — 실제 차감 없이 성공으로 돌려준다(관리자 수동 차감 제외).
-  if (serviceId !== 'admin-correction' && (costKRW > 0 ? await _gdcFreeFor(env, guid) : await _planCovers(env, guid, krwAmount))) {
-    await _testQuotaAdd(env, guid, (costKRW > 0 ? costKRW : krwAmount), settlementKey); // 테스트 계정 한도에 누적(AI 사용 원가 기준 — 원가가 없으면 청구액)
-    console.log(JSON.stringify({ tag: 'GDC_FREE_TEST_SKIP_CHARGE', guid, krwAmount, serviceId: serviceId || 'hondi-chat', ts: new Date().toISOString() }));
-    return { ok: true, test_free: true, charged_gdc: 0 };
+  // 관리자 면제 계정은 차감하지 않고, 그 밖에는 플랜 잔액부터 쓴다(관리자 수동 차감 제외).
+  if (serviceId !== 'admin-correction' && !planApplied) {
+    if (await _ownerUnlimited(env, guid)) return { ok: true, test_free: true, charged_gdc: 0 };
+    const isUsage = costKRW > 0;                      // AI 사용분(원가 있음)은 잔액만큼 나눠 처리하고, 정액 요금은 전액일 때만 잔액에서 처리한다
+    const base = isUsage ? costKRW : krwAmount;
+    const covered = await _planConsume(env, guid, base, settlementKey, !isUsage);
+    if (covered >= base - 0.005) {
+      console.log(JSON.stringify({ tag: 'PLAN_CREDIT_USED', guid, krwAmount, covered, serviceId: serviceId || 'hondi-chat', ts: new Date().toISOString() }));
+      return { ok: true, test_free: true, plan_covered: true, charged_gdc: 0 };
+    }
+    if (covered > 0) krwAmount = krwAmount * (base - covered) / base;   // 잔액이 모자라면 남은 부분만 GDC 에서 바로 차감
   }
   const txHash = settlementKey || ('aicharge-' + (crypto.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2))));
   try {
@@ -2624,10 +2618,6 @@ async function _chargeGdcForAiUsage(env, {
       tag: 'AI_CHARGE_OK', guid, krwAmount, chargedGdc: data.charged_gdc, balanceAfter: data.balance_after,
       ts: new Date().toISOString(),
     }));
-    try {   // 유료 플랜의 추가 사용량 단계였다면 이번 차감액을 월 한도에 누적한다
-      const _ev = await _freeTrialStatus(env, guid);
-      if (_ev && _ev.phase === 'extra') { await _testQuotaAddExtra(env.AI_SETUP_SEALS_KV, guid, Number(data.charged_gdc) > 0 ? Number(data.charged_gdc) : krwAmount, Date.now(), _testQuotaConfig(env)); _freeTrialMem.delete(guid); }
-    } catch (e) { /* 누적 실패는 무시 — 한도가 약간 늦게 걸리는 쪽으로만 틀린다 */ }
     return data;
   } catch (e) {
     console.warn('[AiCharge] L1 호출 실패:', e.message);
@@ -2643,10 +2633,12 @@ async function _chargeGdcForAiUsage(env, {
 // 평생 100원 무료"라는 약속이 요청 경계와 무관하게 정확히 지켜진다.
 async function _settleAiUsage(env, guid, bill, meta = {}, ctx = null, settlementKey = null) {
   if (!guid || !bill) return;
-  if (await _gdcFreeFor(env, guid)) { // 🧪 GDC 무료 테스트 모드 — 차감·무료한도 소진 모두 생략
-    await _testQuotaAdd(env, guid, (bill.apiCostKRW > 0 ? bill.apiCostKRW : bill.billedKRW), settlementKey); // 단, 테스트 계정 한도에는 AI 사용 원가 기준으로 누적한다
-    return;
-  }
+  if (await _ownerUnlimited(env, guid)) return; // 👑 관리자 면제
+  // 플랜 잔액부터 쓴다. 전부 처리되면 끝, 모자라면 남은 비율만 아래에서 GDC 로 차감한다.
+  const planBase = bill.apiCostKRW > 0 ? bill.apiCostKRW : bill.billedKRW;
+  const planCovered = await _planConsume(env, guid, planBase, settlementKey);
+  if (planCovered >= planBase - 0.005) return;
+  if (planCovered > 0) bill = { ...bill, billedKRW: bill.billedKRW * (planBase - planCovered) / planBase };
   const kv = env.AI_SETUP_SEALS_KV;
   let spentBefore = 0;
   if (kv) {
@@ -2698,7 +2690,7 @@ async function _settleAiUsage(env, guid, bill, meta = {}, ctx = null, settlement
       guid, krwAmount: paidPortion,
       serviceId: meta.serviceId, model: meta.model,
       hitTokens: meta.hitTokens, missTokens: meta.missTokens, outTokens: meta.outTokens,
-      costKRW: bill.apiCostKRW, memo: meta.memo, settlementKey,
+      costKRW: bill.apiCostKRW, memo: meta.memo, settlementKey, planApplied: true,
     });
     // (2026-07-23 신설: GDC 저잔액 충전 권고 알림 — SP-GDC-CHARGE-v1_0 §3.
     //  실제 차감 직후 balance_after(GDC)를 그대로 재사용 — 별도 잔액 재조회 불필요.)
@@ -3104,13 +3096,13 @@ async function handleFreeQuotaStatus(request, env, corsHeaders) {
   //   한도 FREE_QUOTA_KRW_LIMIT=0)를 읽어 "0원 / 0원"으로 보였고, 채팅 차단·안내창이 쓰는 실제 무료
   //   한도(src/worker/test-quota.js, 기본 1,000원)와 어긋났다. 같은 값(한도·사용분)을 보여 준다.
   //   읽기만 한다(getStatus는 무료 시간 시계를 시작시키므로 쓰지 않는다).
-  // 2026-11-30(주피터 지시): 무료 한도를 없앴다. 유료 AI 플랜이면 이번 기간의 포함 사용량·사용분을, 그 밖에는 0을 돌려준다.
+  // 2026-11-30(주피터 지시): 무료 한도를 없앴다. 플랜 잔액이 있으면 마지막 입금 때의 잔액·그 뒤 사용분을, 그 밖에는 0을 돌려준다.
   let FREE_LIMIT_KRW = 0, spent = 0, since = null;
   const _ev = await _planStatus(env, guid);
   if (_ev && _ev.phase !== 'payg') {
     FREE_LIMIT_KRW = Number(_ev.included_krw) || 0;
     spent = Number(_ev.used_krw) || 0;
-    if (_ev.period_ends_at) since = new Date(Date.parse(_ev.period_ends_at) - 30 * 86400000).toISOString();
+    since = _ev.credit_since || null;
   }
 
   let daysElapsed = 0, dailyAvgKrw = 0, estimatedMonthlyKrw = 0;
@@ -14337,7 +14329,6 @@ export default {
     // /auth/test-mode · /auth/test-enter(테스트 아이디 입장)는 2026-11-15 폐지(주피터 지시). 처리 함수는 남기되 경로는 열지 않는다.
     if (pathname === '/auth/test-quota')         return handleTestQuota(request, env, corsHeaders);
     if (pathname === '/auth/free-plan')          return handleFreePlan(request, env, corsHeaders);
-    if (pathname === '/auth/extra-usage')        return handleExtraUsage(request, env, corsHeaders);
     if (pathname === '/auth/openhash-plan')      return handleOpenhashPlan(request, env, corsHeaders);
     if (pathname === '/admin/quota-reset')       return handleAdminQuotaReset(request, env, corsHeaders);
     if (pathname === '/admin/free-quota-bonus')  return handleAdminFreeQuotaBonus(request, env, corsHeaders);
@@ -18849,7 +18840,7 @@ async function _planDepositTry(env, text, amount, notificationKey, depositedAt =
   const cfg = _testQuotaConfig(env), now = Date.now();
   const cur = await _testQuotaGetStatus(kv, req.guid, now, cfg);
   const until = _planNextPaidUntil(cur && cur.tier ? { tier: cur.tier, paid_until: Date.parse(cur.paid_until) } : null, req.grant, now);
-  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now, req.inc_krw);
+  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now, req.inc_krw, cfg);
   _freeTrialMem.delete(req.guid);
   if (notificationKey) await kv.put(doneKey, '1', { expirationTtl: 30 * 86400 });
   await kv.delete(req._key);
@@ -21857,30 +21848,9 @@ async function handleFreePlan(request, env, corsHeaders) {
   return new Response(JSON.stringify({ ok: true, plan: ev.plan || null, status: ev.status, phase: ev.phase || 'paid', free_ends_at: ev.free_ends_at }), { status: 200, headers: corsHeaders });
 }
 
-// POST /auth/extra-usage { phone_verify_token, enabled, limit_krw? } — 추가 사용량(종량제) 켜기/끄기와 월 한도(원)(2026-11-06).
-//  · 유료 플랜의 포함 사용량을 다 쓴 뒤, 켜 둔 경우에만 직접 정한 월 한도까지 GDC 잔액에서 사용분만큼 차감해 이어 쓴다.
-//  · 응답은 현재 상태(포함 사용량·사용분·추가 사용분 포함).
-async function handleExtraUsage(request, env, corsHeaders) {
-  if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
-  const body = await request.json().catch(() => ({})) || {};
-  const r = await _resolveGuidFromPhoneVerifyToken(env, body.phone_verify_token);
-  if (!r.ok) { const m = mapPhoneAuthError(r); return _err(m.status, m.code, m.message, corsHeaders); }
-  if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', '잠시 후 다시 시도해 주세요', corsHeaders);
-  const cur = await _testQuotaGetStatus(env.AI_SETUP_SEALS_KV, r.guid, Date.now(), _testQuotaConfig(env));
-  if (!cur.tier) return _err(400, 'NO_PAID_PLAN', '유료 플랜을 이용 중일 때만 추가 사용량을 설정할 수 있습니다.', corsHeaders);
-  const on = body.enabled === true || body.enabled === 'true';
-  const lim = body.limit_krw === undefined ? undefined : Number(body.limit_krw);
-  if (lim !== undefined && !(lim >= 0)) return _err(400, 'BAD_LIMIT', 'limit_krw는 0 이상의 숫자여야 합니다', corsHeaders);
-  if (on && lim === undefined && !(cur.extra_limit_krw > 0)) return _err(400, 'LIMIT_REQUIRED', '추가 사용량을 켜려면 월 한도를 정해 주세요', corsHeaders);
-  await _testQuotaSetExtra(env.AI_SETUP_SEALS_KV, r.guid, on, lim, Date.now());
-  _freeTrialMem.delete(r.guid);
-  const ev = await _testQuotaGetStatus(env.AI_SETUP_SEALS_KV, r.guid, Date.now(), _testQuotaConfig(env));
-  return new Response(JSON.stringify({ ok: true, ...ev }), { status: 200, headers: corsHeaders });
-}
-
 // POST /admin/plan-set { guid, tier: 'p10'|'p100'|'p200'|'none', days? } — 입금 확인 뒤 유료 플랜 지정·해제(관리자 Bearer 필요).
 //  · 입금한 금액에 해당하는 등급을 지정한다(기본 $10 · 서류 $100 · 프로 $200 정가, 2026-11-30 베타 할인 삭제).
-//  · days 기본 30. 같은 등급을 다시 지정하면 기간 시작은 유지되고 만료일만 늘어난다(이번 기간 사용량은 유지).
+//  · days 기본 30. 새로 가입시키면 등급 기본 사용량을 잔액에 더하고, 같은 등급의 기간 연장은 잔액을 그대로 둔다. 'none' 은 해제하고 잔액을 없앤다.
 async function handleAdminPlanSet(request, env, corsHeaders) {
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
   if (!(await _requireAdmin(request, env))) return _err(401, 'UNAUTHORIZED', '관리자 인증 필요', corsHeaders);
@@ -21892,7 +21862,7 @@ async function handleAdminPlanSet(request, env, corsHeaders) {
   if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', 'KV 없음', corsHeaders);
   const days = Math.max(1, Math.min(400, Math.floor(Number(body?.days) || 30)));
   const now = Date.now();
-  await _testQuotaSetPaid(env.AI_SETUP_SEALS_KV, guid, tier, now + days * 86400000, now);
+  await _testQuotaSetPaid(env.AI_SETUP_SEALS_KV, guid, tier, now + days * 86400000, now, 0, _testQuotaConfig(env));
   _freeTrialMem.delete(guid);
   const ev = await _testQuotaGetStatus(env.AI_SETUP_SEALS_KV, guid, now, _testQuotaConfig(env));
   return new Response(JSON.stringify({ ok: true, guid, ...ev }), { status: 200, headers: corsHeaders });

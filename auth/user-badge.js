@@ -189,6 +189,7 @@
     back.appendChild(box); doc.body.appendChild(back);
   }
   function showLowBanner(msg) {
+    if (global.NaviStore && global.NaviStore.inApp) return;   // 안드로이드 앱에서는 결제 안내를 띄우지 않는다
     if (doc.getElementById('hondi-low-banner')) return;
     var b = el('div'); b.id = 'hondi-low-banner'; b.setAttribute('role', 'alert');
     b.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483000;max-width:min(560px,92vw);background:#323232;color:#fff;padding:12px 16px;border-radius:4px;font-size:14px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center';
@@ -216,10 +217,10 @@
         showLowBanner('무료 이용 시간이 약 ' + Math.max(1, Math.ceil(hoursLeft)) + '시간 남았습니다. 끊기지 않게 미리 플랜을 고르거나 GDC를 충전해 주세요.');
       }
     } else if (q.phase === 'paid' && q.included_krw > 0) {
-      var pr = q.used_krw / q.included_krw, pkey = 'hondi_warn_paid_' + (q.period_ends_at || '');
+      var pr = q.used_krw / q.included_krw, pkey = 'hondi_warn_paid_' + (q.credit_since || '');
       if (pr >= 0.8 && !seenFlag(pkey)) {
         setFlag(pkey);
-        showLowBanner('이번 기간 플랜 포함 사용량의 80% 이상을 사용했습니다. 부족해지기 전에 추가 사용량을 켜거나 GDC를 충전해 주세요.');
+        showLowBanner('플랜 사용량의 80% 이상을 사용했습니다. 다 쓰면 GDC 잔액에서 이어서 차감되니 잔액을 확인해 주세요.');
       }
     }
   }

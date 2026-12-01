@@ -5,10 +5,10 @@
 //   · 무료 이용은 AI 사용 비용(AI 사용 원가) 1,000원을 다 쓰거나 인증 후 30일(720시간)이 지나는 것 중 먼저 오는 때 끝난다.
 //   · 끝난 뒤: 테스트 계정은 사용이 중단되고(유료 회원 전환 안내), 정식 계정은 GDC 잔액으로 계속 쓴다(워커가 판단).
 //   · [무료 플랜 삭제 2026-11-14] 무료 기간이 끝난 뒤 이어 쓰는 "무료 플랜"(10원 소진마다 5시간 쉼)은 없앴다. 이제 무료 기간 뒤에는 유료 플랜이나 GDC 결제로 이어진다.
-//   · [유료 플랜·종량제] 유료 플랜(p10/p100/p200)은 한 달(30일) 기간마다 플랜별 포함 사용량(AI 사용 비용, 원)까지 GDC 차감 없이 쓴다.
-//     포함 사용량을 다 쓰면 사용자가 "추가 사용량"을 켜 둔 경우에 한해, 직접 정한 월 한도까지 GDC 잔액에서 사용분만큼 차감해 이어 쓴다
-//     (Claude의 추가 사용량 구매와 같은 방식). 꺼져 있거나 월 한도에 닿으면 다음 기간까지 멈춘다.
-//     [2026-11-30] 입금으로 적용한 플랜은 결제한 공급가액(부가세 제외)의 절반이 포함 사용량이다(state.inc_krw, 원가의 2배 가격).
+//   · [유료 플랜 — 2026-12-01 주피터 지시: 순수 종량제] 플랜 입금은 할인된 값으로 사 두는 AI 사용 잔액이다. 입금할 때마다
+//     포함 사용량(결제한 공급가액의 절반 — AI 사용 원가 기준, state.inc_krw)을 잔액(state.credit_krw)에 더한다. 남은 잔액은 기간과
+//     관계없이 이월되며, 다 쓰면 멈추지 않고 바로 GDC 잔액에서 사용분만큼 차감한다("추가 사용량" 설정·월 한도는 없앴다).
+//     30일 기간(paid_until)은 플랜 가입 상태(1:1 대화 Openhash 등)에만 쓴다.
 //     관리자 지정·옛 기록의 등급 기본값은 env PLAN_INCLUDED_KRW(JSON, 예 {"p10":5000,"p100":50000,"p200":100000})로 바꾼다.
 //   · 차단돼도 정식 아이디로 전환(데이터 이동)과 한도 조회는 계속 허용한다.
 //   · 한도·시간은 환경 변수 FREE_TRIAL_KRW(기본 1000)·FREE_TRIAL_HOURS(기본 720)로 바꿀 수 있다.
@@ -41,34 +41,52 @@ export function quotaConfig(env) {
   return { included: inc, periodMs: PLAN_PERIOD_DAYS * 86400000, limitKrw: lim > 0 ? lim : FREE_TRIAL_DEFAULT_KRW, freeHours: h, freeMs: h * 3600 * 1000, graceHours: 0, graceMs: 0 };
 }
 
-// 유료 플랜의 현재 기간(30일 단위로 굴러간다): 기간이 바뀌면 포함·추가 사용분이 0으로 돌아간다
-function paidPeriod(state, now, cfg) {
-  const ps = Number(state.period_start) || now;
-  const n = Math.max(0, Math.floor((now - ps) / cfg.periodMs));
-  const start = ps + n * cfg.periodMs;
-  const same = n === 0;
-  return { start, ends: start + cfg.periodMs, inc_used: same ? (Number(state.inc_used) || 0) : 0, extra_used: same ? (Number(state.extra_used) || 0) : 0 };
-}
 export function paidActive(state, now) { return !!(state && state.tier && Number(state.paid_until) > now); }
 
-// 저장된 상태 → 판정(순수 함수). 시작 시각이 없으면 지금부터 센다(getStatus·startFree가 곧 저장한다).
-export function evaluate(state, now, cfg) {
-  if (paidActive(state, now)) {                               // 유료 플랜(종량제 포함)
-    const pp = paidPeriod(state, now, cfg), inc = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : (Number(cfg.included[state.tier]) || 0);   // inc_krw: 입금 때 정한 포함 사용량(공급가액의 절반). 없으면(관리자 지정·옛 기록) 등급 기본값
-    const lim = Math.max(0, Number(state.extra_limit_krw) || 0), on = !!state.extra_on;
-    if (state.tier === STORAGE_TIER) {   // openhash: 이 계정의 1:1 대화에 Openhash 를 적용한다
-      return { status: 'active', phase: 'payg', plan: state.tier, tier: state.tier, openhash: true, paid_until: new Date(Number(state.paid_until)).toISOString(), ended_reason: null };
-    }
-    let status = 'active', phase = 'paid';
-    if (pp.inc_used >= inc) {
-      if (on && pp.extra_used < lim) phase = 'extra'; else status = 'exhausted';
-    }
-    return { status, phase, plan: state.tier, tier: state.tier, openhash: true, paid_until: new Date(Number(state.paid_until)).toISOString(),
-      period_ends_at: new Date(pp.ends).toISOString(), included_krw: inc, used_krw: Math.round(pp.inc_used * 100) / 100,
-      extra_on: on, extra_limit_krw: lim, extra_used_krw: Math.round(pp.extra_used * 100) / 100, ended_reason: null };
+const round2 = (n) => Math.round(n * 100) / 100;
+
+// 남은 플랜 잔액(AI 사용 원가, 원). credit_krw 가 없는 옛 기록(30일마다 다시 채우던 방식)은 여기서 환산한다:
+//   이용 중이면 이번 기간의 남은 양 + 이미 입금해 둔 다음 기간들, 기간이 끝났으면 입금으로 적용한 마지막 기간의 남은 양.
+export function creditOf(state, now, cfg) {
+  if (!state) return 0;
+  if (state.credit_krw !== undefined) return Math.max(0, Number(state.credit_krw) || 0);
+  if (!state.tier || state.tier === STORAGE_TIER) return 0;
+  const active = paidActive(state, now), paidInc = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : 0;
+  const inc = paidInc || (Number(cfg.included[state.tier]) || 0);
+  if (!active && !paidInc) return 0;                       // 끝난 관리자 지정분(입금 없음)은 되살리지 않는다
+  const used = Number(state.inc_used) || 0, until = Number(state.paid_until) || 0;
+  const ps = Number(state.period_start) || now, len = cfg.periodMs;
+  const at = active ? now : until - 1;
+  const n = Math.max(0, Math.floor((at - ps) / len));
+  let left = Math.max(0, inc - (n === 0 ? used : 0));
+  if (active) left += inc * Math.max(0, Math.round((until - (ps + (n + 1) * len)) / len));
+  return round2(left);
+}
+// 옛 기록을 잔액 방식으로 바꾼다(저장하기 전에 부른다)
+function toCredit(st, now, cfg) {
+  if (st.credit_krw === undefined) {
+    const left = creditOf(st, now, cfg);
+    const inc = Number(st.inc_krw) > 0 ? Number(st.inc_krw) : (Number(cfg.included[st.tier]) || 0);
+    st.credit_krw = left;
+    st.credit_base = Math.max(left, st.tier && st.tier !== STORAGE_TIER ? inc : 0);
+    st.credit_since = Number(st.period_start) || now;
   }
-  // 2026-11-30(주피터 지시): 무료 플랜·무료 체험 삭제. 플랜이 없으면 사용한 만큼 GDC(자유 충전)에서 차감한다.
-  return { status: 'active', phase: 'payg', plan: null, openhash: false, ended_reason: null };   // 무료 대화에는 Openhash 를 적용하지 않는다
+  delete st.inc_used; delete st.extra_used; delete st.extra_on; delete st.extra_limit_krw; delete st.period_start;
+  return st;
+}
+
+// 저장된 상태 → 판정(순수 함수). phase: 'paid'(플랜 잔액에서 사용) | 'payg'(GDC 에서 차감). 멈춤 상태는 없다.
+export function evaluate(state, now, cfg) {
+  const active = paidActive(state, now), left = creditOf(state, now, cfg);
+  // 2026-11-30(주피터 지시): 무료 플랜·무료 체험 삭제. 플랜 잔액이 없으면 사용한 만큼 GDC(자유 충전)에서 차감한다.
+  if (!active && !(left > 0)) return { status: 'active', phase: 'payg', plan: null, openhash: false, ended_reason: null };   // 무료 대화에는 Openhash 를 적용하지 않는다
+  const legacyBase = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : (Number(cfg.included[state.tier]) || 0);
+  const base = Math.max(left, state.credit_base !== undefined ? Number(state.credit_base) || 0 : (state.tier === STORAGE_TIER ? 0 : legacyBase));
+  const since = Number(state.credit_since) || Number(state.period_start) || 0;
+  return { status: 'active', phase: left > 0 ? 'paid' : 'payg', plan: active ? state.tier : null, tier: active ? state.tier : null,
+    openhash: active, paid_until: active ? new Date(Number(state.paid_until)).toISOString() : null,   // Openhash 는 플랜 가입 기간의 1:1 대화에 적용
+    credit_krw: round2(left), included_krw: round2(base), used_krw: round2(base - left),
+    credit_since: since ? new Date(since).toISOString() : null, ended_reason: null };
 }
 
 async function readRaw(kv, guid) {
@@ -112,43 +130,48 @@ export async function setPlan(kv, guid, plan, now) {
   return st;
 }
 
-// 유료 플랜 지정(입금 확인 뒤 관리자가 호출). tier가 null이면 해제. 같은 등급을 갱신하면 기간 시작은 유지, 등급이 바뀌거나 처음이면 지금부터.
-export async function setPaid(kv, guid, tier, paidUntil, now, includedKrw) {
+// 유료 플랜 지정(입금 확인 또는 관리자). tier 가 null 이면 해제하고 잔액도 없앤다(관리자 정정·환불).
+//   입금(includedKrw > 0)이면 그만큼 잔액에 더한다. 금액 없이 지정(관리자)하면 새로 가입시킬 때만 등급 기본값을 더하고, 기간 연장에는 더하지 않는다.
+export async function setPaid(kv, guid, tier, paidUntil, now, includedKrw, cfg = quotaConfig({})) {
   if (!kv || !guid) return null;
   const st = (await readRaw(kv, guid)) || { spent_krw: 0, exceeded_at: null };
   if (!Number(st.started_at)) st.started_at = now;
-  if (!tier) { delete st.tier; delete st.paid_until; delete st.inc_krw; }
+  toCredit(st, now, cfg);
+  if (!tier) { delete st.tier; delete st.paid_until; delete st.inc_krw; st.credit_krw = 0; st.credit_base = 0; }
   else {
+    const renew = paidActive(st, now) && st.tier === tier;
     if (st.tier !== tier) delete st.inc_krw;
-    if (Number(includedKrw) > 0) st.inc_krw = Math.floor(Number(includedKrw));
-    if (st.tier !== tier || !Number(st.period_start)) { st.period_start = now; st.inc_used = 0; st.extra_used = 0; }
+    const paid = Number(includedKrw) > 0 ? Math.floor(Number(includedKrw)) : 0;
+    if (paid) st.inc_krw = paid;
+    const grant = tier === STORAGE_TIER ? 0 : (paid || (renew ? 0 : Number(cfg.included[tier]) || 0));
+    if (grant > 0) { st.credit_krw = round2(st.credit_krw + grant); st.credit_base = st.credit_krw; st.credit_since = now; }
     st.tier = tier; st.paid_until = paidUntil;
   }
   await writeRaw(kv, guid, st);
   return st;
 }
 
-// 추가 사용량(종량제) 설정: 켜기/끄기와 월 한도(원). 한도는 0 이상의 정수로 정리한다.
-export async function setExtra(kv, guid, on, limitKrw, now) {
-  if (!kv || !guid) return null;
-  const st = (await readRaw(kv, guid)) || { spent_krw: 0, exceeded_at: null };
-  if (!Number(st.started_at)) st.started_at = now;
-  st.extra_on = !!on;
-  if (limitKrw !== undefined && limitKrw !== null) st.extra_limit_krw = Math.max(0, Math.min(10_000_000, Math.floor(Number(limitKrw) || 0)));
-  await writeRaw(kv, guid, st);
-  return st;
-}
-
-// 추가 사용량 누적(GDC에서 실제 차감한 뒤 호출). 유료 플랜의 추가 사용 단계가 아니면 아무것도 하지 않는다.
-export async function addExtraSpend(kv, guid, krw, now, cfg) {
-  const add = Number(krw);
-  if (!kv || !(add > 0)) return null;
+// 사용분을 플랜 잔액에서 뺀다. 돌려주는 값 covered = 잔액으로 처리한 원가(0 ~ krw). 모자라는 부분은 호출한 쪽이 GDC 에서 차감한다.
+//   allOrNothing: 정액 요금은 잔액이 요금 전액 이상일 때만 잔액에서 처리한다.
+//   dedupKey(정산 키): 같은 정산을 다시 실행하면 잔액을 또 빼지 않고 처음 결과를 돌려준다.
+export async function consumeCredit(kv, guid, krw, now, cfg, dedupKey = null, allOrNothing = false) {
+  const want = Number(krw);
+  if (!kv || !guid || !(want > 0)) return 0;
   const st = await readRaw(kv, guid);
-  if (!st || !paidActive(st, now)) return null;
-  const pp = paidPeriod(st, now, cfg);
-  st.period_start = pp.start; st.inc_used = pp.inc_used; st.extra_used = pp.extra_used + add;
+  if (!st) return 0;
+  if (dedupKey) {
+    const hit = (Array.isArray(st.credit_recent) ? st.credit_recent : []).find(x => x[0] === dedupKey);
+    if (hit) return hit[1];
+  }
+  const left = creditOf(st, now, cfg);
+  if (!(left > 0) || (allOrNothing && left < want)) return 0;
+  toCredit(st, now, cfg);
+  const covered = Math.min(left, want);
+  const rest = left - covered;
+  st.credit_krw = rest < 0.005 ? 0 : Math.round(rest * 10000) / 10000;
+  if (dedupKey) st.credit_recent = (Array.isArray(st.credit_recent) ? st.credit_recent : []).concat([[dedupKey, covered]]).slice(-30);
   await writeRaw(kv, guid, st);
-  return evaluate(st, now, cfg);
+  return covered;
 }
 
 // 읽기 전용 판정(쓰기 없음) — 관리자 시험 실행(dry-run)용. 저장된 상태가 없으면 null.
@@ -197,24 +220,10 @@ export async function addSpend(kv, guid, krw, now, cfg, dedupKey = null) {
     recent.push(dedupKey);
     st.recent = recent.slice(-30);
   }
-  if (paidActive(st, now) && evaluate(st, now, cfg).phase === 'paid') {      // 유료 플랜: 포함 사용량에 쌓는다
-    const pp = paidPeriod(st, now, cfg);
-    st.period_start = pp.start; st.extra_used = pp.extra_used;
-    st.inc_used = pp.inc_used + add;
-    await writeRaw(kv, guid, st);
-    return evaluate(st, now, cfg);
-  }
   st.spent_krw = (Number(st.spent_krw) || 0) + add;
   if (st.spent_krw >= limitOf(st, cfg) && !st.exceeded_at) st.exceeded_at = now;
   await writeRaw(kv, guid, st);
   return evaluate(st, now, cfg);
-}
-
-export function exhaustedMessage(ev) {
-  let at = '';
-  try { at = new Date(ev.period_ends_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' }); } catch (e) { /* 날짜 표기 실패는 문구만 줄인다 */ }
-  const why = ev && ev.extra_on ? '추가 사용량 한도까지 모두 사용했습니다.' : '이번 기간의 플랜 사용량을 모두 사용했습니다.';
-  return `${why}${at ? ` ${at}에 사용량이 다시 채워집니다.` : ''} 지금 이어서 쓰려면 플랜 화면에서 추가 사용량 구매를 켜거나(월 한도는 직접 정합니다) 상위 플랜으로 올려 주세요.`;
 }
 
 export function blockedMessage(ev) {

@@ -57,11 +57,11 @@ test('GDC_FREE_TEST 설정은 과금 판단에 더 이상 쓰지 않는다', () 
 test('정액 요금은 플랜의 남은 사용량이 요금 이상일 때만 플랜에서 처리한다', async () => {
   const { readFileSync } = await import('node:fs');
   const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
-  assert.match(w, /costKRW > 0 \? await _gdcFreeFor\(env, guid\) : await _planCovers\(env, guid, krwAmount\)/);
-  const src = w.slice(w.indexOf('async function _planCovers'), w.indexOf('// 플랜에서 처리한 사용분을'));
+  assert.match(w, /_planConsume\(env, guid, base, settlementKey, !isUsage\)/);   // 정액 요금은 전액일 때만
+  const src = w.slice(w.indexOf('async function _planCovers'), w.indexOf('// 사용분을 플랜 잔액에서 빼고'));
   const run = (owner, free, ev) => new Function('_ownerUnlimited', '_gdcFreeFor', '_planStatus', src + 'return _planCovers;')(async () => owner, async () => free, async () => ev)({}, 'g', 1000);
   assert.equal(await run(true, false, null), true);
   assert.equal(await run(false, false, null), false);
-  assert.equal(await run(false, true, { included_krw: 5000, used_krw: 4500 }), false);
-  assert.equal(await run(false, true, { included_krw: 5000, used_krw: 4000 }), true);
+  assert.equal(await run(false, true, { credit_krw: 500 }), false);
+  assert.equal(await run(false, true, { credit_krw: 1000 }), true);
 });

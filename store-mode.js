@@ -18,9 +18,9 @@
   var QUOTA_TEXT = '이용 한도를 모두 사용했습니다.';
   var HOME = '/webapp.html';
 
-  var BLOCKED_PATH = /^\/(pay-code|receive-payment|usage|billing_tab_section)(\.html)?\/?$/i;
-  // PC 소개 화면(요금·충전 설명 포함). 로고 등으로 가게 되면 안내 없이 앱 홈으로 보낸다.
-  var PC_PATH = /^\/desktop(\.html)?\/?$/i;
+  var BLOCKED_PATH = /^\/(pay-code|receive-payment|usage|billing_tab_section|pricing)(\.html)?\/?$/i;
+  // PC 소개·사용 설명 화면(요금·충전 설명 포함). 로고 등으로 가게 되면 안내 없이 앱 홈으로 보낸다.
+  var PC_PATH = /^\/(desktop|manual)(\.html)?\/?$/i;
   var BLOCKED_HOST = /^gdc\.(naviweb\.kr|hondi\.net)$/i;
   var BLOCKED_API = /\/(wallet\/gdc-transfer|biz\/charge-info|biz\/charge-request|biz\/charge-self-report|biz\/plan-request)\/?$/;
   var LLM_API = /\/(deepseek|llm\/relay|chat\/completions)\/?$/;

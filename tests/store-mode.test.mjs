@@ -51,7 +51,7 @@ test('앱 표식·referrer·같은 탭의 이전 판별로 앱 모드가 된다'
 });
 
 test('결제 화면 직접 주소와 PC 소개 화면은 앱 홈으로 돌려보낸다', () => {
-  for (const p of ['/pay-code.html', '/receive-payment', '/usage.html', '/billing_tab_section.html', '/desktop.html#mail', '/desktop']) {
+  for (const p of ['/pay-code.html', '/receive-payment', '/usage.html', '/billing_tab_section.html', '/desktop.html#mail', '/desktop', '/pricing.html', '/pricing', '/manual.html', '/manual']) {
     assert.equal(load('https://app.naviweb.kr' + p, { store: { nv_store_app: '1' } }).calls.replaced, '/webapp.html', p);
   }
   assert.equal(load('https://naviweb.kr/profile.html?app=play').calls.replaced, null);
