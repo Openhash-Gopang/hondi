@@ -59,9 +59,9 @@ test('정액 요금은 플랜의 남은 사용량이 요금 이상일 때만 플
   const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(w, /_planConsume\(env, guid, base, settlementKey, !isUsage\)/);   // 정액 요금은 전액일 때만
   const src = w.slice(w.indexOf('async function _planCovers'), w.indexOf('// 사용분을 플랜 잔액에서 빼고'));
-  const run = (owner, free, ev) => new Function('_ownerUnlimited', '_gdcFreeFor', '_planStatus', src + 'return _planCovers;')(async () => owner, async () => free, async () => ev)({}, 'g', 1000);
+  const run = (owner, free, ev) => new Function('_ownerUnlimited', '_gdcFreeFor', '_planStatus', '_billingMultiplier', src + 'return _planCovers;')(async () => owner, async () => free, async () => ev, () => 2.2)({}, 'g', 1000);
   assert.equal(await run(true, false, null), true);
   assert.equal(await run(false, false, null), false);
-  assert.equal(await run(false, true, { credit_krw: 500 }), false);
-  assert.equal(await run(false, true, { credit_krw: 1000 }), true);
+  assert.equal(await run(false, true, { credit_krw: 454 }), false);   // 요금 1,000원 = 잔액 454.5…원(÷2.2)
+  assert.equal(await run(false, true, { credit_krw: 455 }), true);
 });

@@ -115,7 +115,7 @@ test('옛 기록(30일마다 다시 채우던 방식)은 남은 양과 미리 �
   await kv.put('hondi:test_quota:old', JSON.stringify({ ...base, paid_until: t0 + 30 * D }));
   assert.equal(await consumeCredit(kv, 'old', 200, t0 + D, CFG), 200);
   const st = JSON.parse(kv.m.get('hondi:test_quota:old'));
-  assert.equal(st.credit_krw, 500); assert.equal('inc_used' in st, false); assert.equal('extra_on' in st, false);
+  assert.deepEqual(st.lots.map(l => [l.left, l.paid]), [[500, null]]); assert.equal('inc_used' in st, false); assert.equal('extra_on' in st, false);
 });
 
 test('관리자 지정: 새로 가입시키면 등급 기본값을 더하고, 기간 연장은 더하지 않으며, 해제하면 잔액이 없어진다', async () => {
@@ -130,6 +130,37 @@ test('관리자 지정: 새로 가입시키면 등급 기본값을 더하고, �
   assert.deepEqual([ev.phase, ev.tier ?? null, ev.credit_krw ?? 0], ['payg', null, 0]);
   assert.equal(quotaConfig({ PLAN_INCLUDED_KRW: '{"p10":7000}' }).included.p10, 7000);
   assert.equal(quotaConfig({ PLAN_INCLUDED_KRW: 'oops' }).included.p10, 5000);
+});
+
+test('유효기간 3년 · 선입선출 · 환불: 이월된 이전 입금분도 남은 비율만큼 환불액을 계산한다', async () => {
+  const kv = fakeKv(); const D = 24 * H; const t0 = Date.parse('2026-12-01T00:00:00Z'), t1 = Date.parse('2027-06-01T00:00:00Z');
+  await setPaid(kv, 'r', 'p100', t0 + 30 * D, t0, 1000, CFG, 1980);
+  await setPaid(kv, 'r', 'p200', t1 + 30 * D, t1, 2000, CFG, 3520);
+  await consumeCredit(kv, 'r', 400, t1 + H, CFG);                                       // 먼저 입금한 것에서 뺀다
+  let ev = await getStatus(kv, 'r', t1 + 2 * H, CFG);
+  assert.deepEqual(ev.lots.map(l => [l.left_krw, l.paid_krw, l.refund_krw]), [[600, 1980, 1188], [2000, 3520, 3520]]);
+  assert.deepEqual([ev.credit_krw, ev.refund_krw, ev.refund_needs_check], [2600, 4708, false]);
+  assert.equal(ev.credit_expires_at, '2029-12-01T00:00:00.000Z');
+  const exp = Date.parse('2029-12-01T00:00:00Z');
+  assert.equal((await getStatus(kv, 'r', exp - 1, CFG)).credit_krw, 2600);
+  ev = await getStatus(kv, 'r', exp, CFG);                                              // 3년이 지난 입금분은 쓰지도 환불하지도 않는다
+  assert.deepEqual([ev.credit_krw, ev.refund_krw, ev.included_krw, ev.used_krw], [2000, 3520, 2400, 400]);   // 만료분 600 은 사용분으로 치지 않는다
+  assert.equal(await consumeCredit(kv, 'r', 100, exp + 1, CFG), 100);
+  ev = await getStatus(kv, 'r', exp + 2, CFG);
+  assert.deepEqual([ev.credit_krw, ev.included_krw, ev.used_krw, ev.lots.length], [1900, 2400, 500, 1]);
+  assert.equal((await getStatus(kv, 'r', Date.parse('2030-06-01T00:00:00Z'), CFG)).phase, 'payg');
+});
+
+test('환불액: 금액 없는 관리자 지정분은 0, 낸 금액 기록이 없는 옛 입금분은 확인 필요로 표시한다', async () => {
+  const kv = fakeKv(); const t0 = 1_700_000_000_000;
+  await setPaid(kv, 'a', 'p100', t0 + 1000, t0, 0, CFG);
+  let ev = await getStatus(kv, 'a', t0, CFG);
+  assert.deepEqual([ev.refund_krw, ev.refund_needs_check], [0, false]);
+  await kv.put('hondi:test_quota:b', JSON.stringify({ started_at: t0, tier: 'p100', paid_until: t0 + 1000, credit_krw: 700, credit_base: 1000, credit_since: t0 }));   // 직전 배포 형식
+  ev = await getStatus(kv, 'b', t0, CFG);
+  assert.deepEqual([ev.credit_krw, ev.included_krw, ev.refund_krw, ev.refund_needs_check], [700, 1000, 0, true]);
+  assert.equal(await consumeCredit(kv, 'b', 100, t0, CFG), 100);
+  assert.equal((await getStatus(kv, 'b', t0, CFG)).credit_krw, 600);
 });
 
 // ── 데이터 이동 ────────────────────────────────────────────
