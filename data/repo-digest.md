@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-01 08:48 KST · 기준 커밋 b504c3b4
+- 갱신: 2026-12-01 09:06 KST · 기준 커밋 5a66f3d2
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-01 Merge pull request #1352 from Openhash-Gopang/feat/plan-credit-carryover-20261201
+- 2026-12-01 플랜 사용량 이월 + 소진 후 GDC 바로 차감, 앱에서 PC 요금·설명 화면 차단
 - 2026-12-01 Merge pull request #1351 from Openhash-Gopang/fix/store-mode-402-text-20261201
 - 2026-12-01 앱 모드: 한도 초과(402) 응답의 안내 문장을 상태 문장으로 바꿈
 - 2026-12-01 Merge pull request #1350 from Openhash-Gopang/feat/play-consumption-only-20261201
@@ -42,8 +44,6 @@
 - 2026-11-30 대화 초대 저장·조회를 서버 경유로 통일
 - 2026-11-30 Merge pull request #1333 from Openhash-Gopang/feat/login-billing-plans-20261130-1025
 - 2026-11-30 요금: 새 요금표와 사용량 집계, 무료 메신저, 서버 호출 서비스는 로그인 후 이용
-- 2026-11-30 Merge pull request #1332 from Openhash-Gopang/chore/signal-collection-rules-0945
-- 2026-11-30 대화 신호 컬렉션 규칙 갱신 (서버 전용)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
