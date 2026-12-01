@@ -9,6 +9,8 @@
 //     포함 사용량(결제한 공급가액의 절반 — AI 사용 원가 기준, state.inc_krw)을 잔액(state.credit_krw)에 더한다. 남은 잔액은 기간과
 //     관계없이 이월되며, 다 쓰면 멈추지 않고 바로 GDC 잔액에서 사용분만큼 차감한다("추가 사용량" 설정·월 한도는 없앴다).
 //     30일 기간(paid_until)은 플랜 가입 상태(1:1 대화 Openhash 등)에만 쓴다.
+//     [2026-12-01 추가] 잔액은 입금분(state.lots)별로 보관한다. GDC 와 같이 입금일부터 3년까지 유효하고 먼저 입금한 것부터 쓴다.
+//     환불은 이월된 이전 입금분을 포함해 입금분마다 "낸 금액 × 남은 사용량 ÷ 받은 사용량"이다(유효기간이 지난 것은 제외).
 //     관리자 지정·옛 기록의 등급 기본값은 env PLAN_INCLUDED_KRW(JSON, 예 {"p10":5000,"p100":50000,"p200":100000})로 바꾼다.
 //   · 차단돼도 정식 아이디로 전환(데이터 이동)과 한도 조회는 계속 허용한다.
 //   · 한도·시간은 환경 변수 FREE_TRIAL_KRW(기본 1000)·FREE_TRIAL_HOURS(기본 720)로 바꿀 수 있다.
@@ -45,9 +47,13 @@ export function paidActive(state, now) { return !!(state && state.tier && Number
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// 남은 플랜 잔액(AI 사용 원가, 원). credit_krw 가 없는 옛 기록(30일마다 다시 채우던 방식)은 여기서 환산한다:
+export const CREDIT_VALID_YEARS = 3;                     // GDC 와 같은 유효기간(최장 3년)
+export function creditExpiry(at) { const d = new Date(at); d.setUTCFullYear(d.getUTCFullYear() + CREDIT_VALID_YEARS); return d.getTime(); }
+const round4 = (n) => Math.round(n * 10000) / 10000;
+
+// 입금분(lots)이 없는 옛 기록의 남은 잔액. credit_krw 가 있으면 그 값, 30일마다 다시 채우던 기록은 여기서 환산한다:
 //   이용 중이면 이번 기간의 남은 양 + 이미 입금해 둔 다음 기간들, 기간이 끝났으면 입금으로 적용한 마지막 기간의 남은 양.
-export function creditOf(state, now, cfg) {
+function legacyCredit(state, now, cfg) {
   if (!state) return 0;
   if (state.credit_krw !== undefined) return Math.max(0, Number(state.credit_krw) || 0);
   if (!state.tier || state.tier === STORAGE_TIER) return 0;
@@ -62,16 +68,30 @@ export function creditOf(state, now, cfg) {
   if (active) left += inc * Math.max(0, Math.round((until - (ps + (n + 1) * len)) / len));
   return round2(left);
 }
-// 옛 기록을 잔액 방식으로 바꾼다(저장하기 전에 부른다)
+// 입금분 목록(먼저 입금한 순). 한 입금분 = { at, exp, granted, left, paid }. paid 는 낸 금액(원, 부가세 포함) — 모르면 null, 관리자 지정분은 0.
+function lotsOf(state, now, cfg) {
+  if (!state) return [];
+  if (Array.isArray(state.lots)) return state.lots;
+  const left = legacyCredit(state, now, cfg);
+  if (!(left > 0)) return [];
+  const at = Number(state.credit_since) || Number(state.period_start) || now;
+  return [{ at, exp: creditExpiry(at), granted: Math.max(left, Number(state.credit_base) || Number(state.inc_krw) || 0), left, paid: null }];
+}
+const liveLots = (state, now, cfg) => lotsOf(state, now, cfg).filter(l => l.exp > now && l.left > 0);
+export function creditOf(state, now, cfg) { return round4(liveLots(state, now, cfg).reduce((s, l) => s + l.left, 0)); }
+// 남은 사용량이 있는데 유효기간이 지난 양 — "마지막 입금 뒤 사용분"에 섞이지 않게 기준값에서 뺀다
+const expiredLeft = (state, now, cfg) => lotsOf(state, now, cfg).reduce((s, l) => s + (l.exp <= now ? l.left : 0), 0);
+export function lotRefundKrw(l) { return l.paid === null || l.paid === undefined ? null : (l.granted > 0 ? Math.floor(l.paid * Math.min(1, l.left / l.granted)) : 0); }
+
+// 옛 기록을 입금분 방식으로 바꾸고, 다 쓴 것·유효기간이 지난 것은 지운다(저장하기 전에 부른다)
 function toCredit(st, now, cfg) {
-  if (st.credit_krw === undefined) {
-    const left = creditOf(st, now, cfg);
-    const inc = Number(st.inc_krw) > 0 ? Number(st.inc_krw) : (Number(cfg.included[st.tier]) || 0);
-    st.credit_krw = left;
-    st.credit_base = Math.max(left, st.tier && st.tier !== STORAGE_TIER ? inc : 0);
-    st.credit_since = Number(st.period_start) || now;
-  }
-  delete st.inc_used; delete st.extra_used; delete st.extra_on; delete st.extra_limit_krw; delete st.period_start;
+  const lots = lotsOf(st, now, cfg), gone = expiredLeft(st, now, cfg);
+  if (!Array.isArray(st.lots)) {
+    st.credit_base = lots.length ? lots[0].granted : 0;
+    st.credit_since = lots.length ? lots[0].at : (Number(st.period_start) || now);
+  } else if (gone > 0) st.credit_base = Math.max(0, round4((Number(st.credit_base) || 0) - gone));
+  st.lots = lots.filter(l => l.exp > now && l.left > 0);
+  delete st.credit_krw; delete st.inc_used; delete st.extra_used; delete st.extra_on; delete st.extra_limit_krw; delete st.period_start;
   return st;
 }
 
@@ -80,13 +100,18 @@ export function evaluate(state, now, cfg) {
   const active = paidActive(state, now), left = creditOf(state, now, cfg);
   // 2026-11-30(주피터 지시): 무료 플랜·무료 체험 삭제. 플랜 잔액이 없으면 사용한 만큼 GDC(자유 충전)에서 차감한다.
   if (!active && !(left > 0)) return { status: 'active', phase: 'payg', plan: null, openhash: false, ended_reason: null };   // 무료 대화에는 Openhash 를 적용하지 않는다
-  const legacyBase = Number(state.inc_krw) > 0 ? Number(state.inc_krw) : (Number(cfg.included[state.tier]) || 0);
-  const base = Math.max(left, state.credit_base !== undefined ? Number(state.credit_base) || 0 : (state.tier === STORAGE_TIER ? 0 : legacyBase));
+  const lots = liveLots(state, now, cfg);
+  const stored = Array.isArray(state.lots) ? (Number(state.credit_base) || 0) - expiredLeft(state, now, cfg) : (lots.length ? lots[0].granted : 0);
+  const base = Math.max(left, stored);
   const since = Number(state.credit_since) || Number(state.period_start) || 0;
+  const iso = (ms) => new Date(ms).toISOString();
   return { status: 'active', phase: left > 0 ? 'paid' : 'payg', plan: active ? state.tier : null, tier: active ? state.tier : null,
-    openhash: active, paid_until: active ? new Date(Number(state.paid_until)).toISOString() : null,   // Openhash 는 플랜 가입 기간의 1:1 대화에 적용
+    openhash: active, paid_until: active ? iso(Number(state.paid_until)) : null,   // Openhash 는 플랜 가입 기간의 1:1 대화에 적용
     credit_krw: round2(left), included_krw: round2(base), used_krw: round2(base - left),
-    credit_since: since ? new Date(since).toISOString() : null, ended_reason: null };
+    credit_since: since ? iso(since) : null, credit_expires_at: lots.length ? iso(Math.min(...lots.map(l => l.exp))) : null,   // 가장 먼저 만료되는 입금분
+    refund_krw: lots.reduce((s, l) => s + (lotRefundKrw(l) || 0), 0), refund_needs_check: lots.some(l => lotRefundKrw(l) === null),
+    lots: lots.map(l => ({ deposited_at: iso(l.at), expires_at: iso(l.exp), granted_krw: round2(l.granted), left_krw: round2(l.left), paid_krw: l.paid, refund_krw: lotRefundKrw(l) })),
+    ended_reason: null };
 }
 
 async function readRaw(kv, guid) {
@@ -132,19 +157,23 @@ export async function setPlan(kv, guid, plan, now) {
 
 // 유료 플랜 지정(입금 확인 또는 관리자). tier 가 null 이면 해제하고 잔액도 없앤다(관리자 정정·환불).
 //   입금(includedKrw > 0)이면 그만큼 잔액에 더한다. 금액 없이 지정(관리자)하면 새로 가입시킬 때만 등급 기본값을 더하고, 기간 연장에는 더하지 않는다.
-export async function setPaid(kv, guid, tier, paidUntil, now, includedKrw, cfg = quotaConfig({})) {
+export async function setPaid(kv, guid, tier, paidUntil, now, includedKrw, cfg = quotaConfig({}), paidKrw = null) {
   if (!kv || !guid) return null;
   const st = (await readRaw(kv, guid)) || { spent_krw: 0, exceeded_at: null };
   if (!Number(st.started_at)) st.started_at = now;
   toCredit(st, now, cfg);
-  if (!tier) { delete st.tier; delete st.paid_until; delete st.inc_krw; st.credit_krw = 0; st.credit_base = 0; }
+  if (!tier) { delete st.tier; delete st.paid_until; delete st.inc_krw; st.lots = []; st.credit_base = 0; }
   else {
     const renew = paidActive(st, now) && st.tier === tier;
     if (st.tier !== tier) delete st.inc_krw;
     const paid = Number(includedKrw) > 0 ? Math.floor(Number(includedKrw)) : 0;
     if (paid) st.inc_krw = paid;
     const grant = tier === STORAGE_TIER ? 0 : (paid || (renew ? 0 : Number(cfg.included[tier]) || 0));
-    if (grant > 0) { st.credit_krw = round2(st.credit_krw + grant); st.credit_base = st.credit_krw; st.credit_since = now; }
+    if (grant > 0) {
+      const paidMoney = paid ? (Number(paidKrw) > 0 ? Math.floor(Number(paidKrw)) : null) : 0;   // 금액 없는 관리자 지정분은 환불액 0
+      st.lots.push({ at: now, exp: creditExpiry(now), granted: grant, left: grant, paid: paidMoney });
+      st.credit_base = creditOf(st, now, cfg); st.credit_since = now;
+    }
     st.tier = tier; st.paid_until = paidUntil;
   }
   await writeRaw(kv, guid, st);
@@ -167,8 +196,14 @@ export async function consumeCredit(kv, guid, krw, now, cfg, dedupKey = null, al
   if (!(left > 0) || (allOrNothing && left < want)) return 0;
   toCredit(st, now, cfg);
   const covered = Math.min(left, want);
-  const rest = left - covered;
-  st.credit_krw = rest < 0.005 ? 0 : Math.round(rest * 10000) / 10000;
+  let need = covered;
+  for (const l of st.lots) {                     // 선입선출: 먼저 입금한 것부터
+    const take = Math.min(l.left, need);
+    l.left = round4(l.left - take); need -= take;
+    if (l.left < 0.005) l.left = 0;
+    if (!(need > 0)) break;
+  }
+  st.lots = st.lots.filter(l => l.left > 0);
   if (dedupKey) st.credit_recent = (Array.isArray(st.credit_recent) ? st.credit_recent : []).concat([[dedupKey, covered]]).slice(-30);
   await writeRaw(kv, guid, st);
   return covered;

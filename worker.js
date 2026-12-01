@@ -2513,8 +2513,10 @@ async function _planCovers(env, guid, krw) {
   if (await _ownerUnlimited(env, guid)) return true;
   if (!(await _gdcFreeFor(env, guid))) return false;
   const ev = await _planStatus(env, guid);
-  return (Number(ev?.credit_krw) || 0) >= krw;
+  return (Number(ev?.credit_krw) || 0) >= _planUnits(krw);
 }
+// 플랜 잔액은 AI 사용 원가 단위다. 정액 요금(GDC 금액)은 AI 사용과 같은 비율(÷ GDC_COST_MULTIPLIER)로 바꿔 빼야 GDC 로 낼 때와 같은 기준이 된다.
+function _planUnits(gdcKrw) { return Number(gdcKrw) / _billingMultiplier(); }
 // 사용분을 플랜 잔액에서 빼고, 잔액으로 처리한 금액(0 ~ krw)을 돌려준다. 모자라는 부분은 GDC 에서 바로 차감한다.
 // 같은 정산 키(settlementKey)는 한 번만 뺀다 — 백그라운드 작업이 취소돼 10분 스윕이 같은 건을 다시 정산해도 중복 차감되지 않는다
 async function _planConsume(env, guid, krw, dedupKey = null, allOrNothing = false) {
@@ -2583,7 +2585,7 @@ async function _chargeGdcForAiUsage(env, {
   if (serviceId !== 'admin-correction' && !planApplied) {
     if (await _ownerUnlimited(env, guid)) return { ok: true, test_free: true, charged_gdc: 0 };
     const isUsage = costKRW > 0;                      // AI 사용분(원가 있음)은 잔액만큼 나눠 처리하고, 정액 요금은 전액일 때만 잔액에서 처리한다
-    const base = isUsage ? costKRW : krwAmount;
+    const base = isUsage ? costKRW : _planUnits(krwAmount);
     const covered = await _planConsume(env, guid, base, settlementKey, !isUsage);
     if (covered >= base - 0.005) {
       console.log(JSON.stringify({ tag: 'PLAN_CREDIT_USED', guid, krwAmount, covered, serviceId: serviceId || 'hondi-chat', ts: new Date().toISOString() }));
@@ -2635,7 +2637,7 @@ async function _settleAiUsage(env, guid, bill, meta = {}, ctx = null, settlement
   if (!guid || !bill) return;
   if (await _ownerUnlimited(env, guid)) return; // 👑 관리자 면제
   // 플랜 잔액부터 쓴다. 전부 처리되면 끝, 모자라면 남은 비율만 아래에서 GDC 로 차감한다.
-  const planBase = bill.apiCostKRW > 0 ? bill.apiCostKRW : bill.billedKRW;
+  const planBase = bill.apiCostKRW > 0 ? bill.apiCostKRW : _planUnits(bill.billedKRW);
   const planCovered = await _planConsume(env, guid, planBase, settlementKey);
   if (planCovered >= planBase - 0.005) return;
   if (planCovered > 0) bill = { ...bill, billedKRW: bill.billedKRW * (planBase - planCovered) / planBase };
@@ -18840,7 +18842,7 @@ async function _planDepositTry(env, text, amount, notificationKey, depositedAt =
   const cfg = _testQuotaConfig(env), now = Date.now();
   const cur = await _testQuotaGetStatus(kv, req.guid, now, cfg);
   const until = _planNextPaidUntil(cur && cur.tier ? { tier: cur.tier, paid_until: Date.parse(cur.paid_until) } : null, req.grant, now);
-  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now, req.inc_krw, cfg);
+  await _testQuotaSetPaid(kv, req.guid, req.grant, until, now, req.inc_krw, cfg, Number(amount));
   _freeTrialMem.delete(req.guid);
   if (notificationKey) await kv.put(doneKey, '1', { expirationTtl: 30 * 86400 });
   await kv.delete(req._key);
@@ -21848,7 +21850,7 @@ async function handleFreePlan(request, env, corsHeaders) {
   return new Response(JSON.stringify({ ok: true, plan: ev.plan || null, status: ev.status, phase: ev.phase || 'paid', free_ends_at: ev.free_ends_at }), { status: 200, headers: corsHeaders });
 }
 
-// POST /admin/plan-set { guid, tier: 'p10'|'p100'|'p200'|'none', days? } — 입금 확인 뒤 유료 플랜 지정·해제(관리자 Bearer 필요).
+// POST /admin/plan-set { guid, tier: 'p10'|'p100'|'p200'|'none'|'view', days? } — 입금 확인 뒤 유료 플랜 지정·해제(관리자 Bearer 필요).
 //  · 입금한 금액에 해당하는 등급을 지정한다(기본 $10 · 서류 $100 · 프로 $200 정가, 2026-11-30 베타 할인 삭제).
 //  · days 기본 30. 새로 가입시키면 등급 기본 사용량을 잔액에 더하고, 같은 등급의 기간 연장은 잔액을 그대로 둔다. 'none' 은 해제하고 잔액을 없앤다.
 async function handleAdminPlanSet(request, env, corsHeaders) {
@@ -21858,6 +21860,11 @@ async function handleAdminPlanSet(request, env, corsHeaders) {
   const guid = String(body?.guid || '').trim();
   const tier = body?.tier === 'none' ? null : String(body?.tier || '');
   if (!guid) return _err(400, 'MISSING_FIELD', 'guid 필수', corsHeaders);
+  if (tier === 'view') {   // 변경 없이 조회만 — 환불 처리 때 입금분별 남은 사용량·환불액을 확인한다
+    if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', 'KV 없음', corsHeaders);
+    const cur = await _testQuotaGetStatus(env.AI_SETUP_SEALS_KV, guid, Date.now(), _testQuotaConfig(env));
+    return new Response(JSON.stringify({ ok: true, guid, ...cur }), { status: 200, headers: corsHeaders });
+  }
   if (tier !== null && !['p1', 'p10', 'p50', 'p100', 'p200'].includes(tier)) return _err(400, 'BAD_TIER', "tier는 p1, p10, p50, p100, p200, none 중 하나여야 합니다", corsHeaders);
   if (!env.AI_SETUP_SEALS_KV) return _err(503, 'KV_NOT_BOUND', 'KV 없음', corsHeaders);
   const days = Math.max(1, Math.min(400, Math.floor(Number(body?.days) || 30)));
