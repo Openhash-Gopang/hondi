@@ -1,6 +1,6 @@
 # 정부 AI SP 갱신 공유 다이제스트 (자동 생성 — 직접 고치지 않는다)
 
-생성 기준일 2026-11-11 · 최근 90일 갱신 6건 · 원장 data/sp-update-log/log.jsonl · 절차 docs/GOV-SP-UPDATE-SHARING_v1_0.md
+생성 기준일 2026-12-01 · 최근 90일 갱신 6건 · 원장 data/sp-update-log/log.jsonl · 절차 docs/GOV-SP-UPDATE-SHARING_v1_0.md
 
 이 문서는 **모든 정부 AI가 공유하는 갱신 기록**이다. 각 줄은 `갱신id · 일자 · 대상 · 트리거 · 이유 → 바뀐 것 · 검증수준 · 태그`. 내 소관과 같은 법령·기관 태그의 최신 기록이 있으면 SP 본문보다 이쪽을 우선해 참고하되, 검증수준이 `unverified`/`partial`이면 확정 사실처럼 말하지 않고 공식 출처로 확인한다.
 
