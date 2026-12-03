@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-04 06:51 KST · 기준 커밋 a5fe8666
+- 갱신: 2026-12-04 07:01 KST · 기준 커밋 78af41dd
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-04 Merge pull request #1359 from Openhash-Gopang/feat/kseries-exec-mode-20261204
+- 2026-12-04 K-Compose 단계별 exec_mode(api|helper) + K-Execute 분배, /kmail/assist 단계 실행
 - 2026-12-04 Merge pull request #1358 from Openhash-Gopang/fix/kseries-internal-tags-20261204
 - 2026-12-04 K-Series: 내부 태그(PROCEDURE_MAP_LOOKUP·*_AWAIT_USER) 숨김, 본문 없는 K-Compose 는 목표 확인으로
 - 2026-12-04 Merge pull request #1357 from Openhash-Gopang/feat/assist-force-intent-20261204
@@ -42,8 +44,6 @@
 - 2026-11-30 GOV_TASK 접수·수수료 승인에 로그인 확인 적용
 - 2026-11-30 Merge pull request #1338 from Openhash-Gopang/chore/pdv-report-auth-1411
 - 2026-11-30 PDV 보고에 로그인 확인 적용
-- 2026-11-30 Merge pull request #1337 from Openhash-Gopang/chore/pdv-collection-rules-1411
-- 2026-11-30 PDV 기록 컬렉션 규칙 갱신
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
