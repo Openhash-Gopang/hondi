@@ -190,3 +190,13 @@ test('worker.js: force_intent 요청은 AC 를 거치지 않고 K-Series 를 먼
   assert.ok(i < w.indexOf('const quick = (body.noQuick || docSnap)'));
   assert.match(w.slice(i, i + 1200), /_assistRunKSeries\(env, \{ universal: universalF/);
 });
+
+test('stripOrch: 절차 조회·사용자 대기 같은 내부 태그를 지운다', () => {
+  assert.equal(stripOrch('[PROCEDURE_MAP_LOOKUP: goal=상표 출원]\n\n[KCOMPOSE_AWAIT_USER: reason=절차 확인 후 진행]'), '');
+  assert.equal(stripOrch('계획입니다. [KINTENT_AWAIT_USER: reason=x]'), '계획입니다.');
+});
+test('worker.js: K-Compose 가 본문 없이 끝나면 목표 확인 단계로 돌려보낸다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(w, /if \(!plan\.trim\(\)\) return \{ reply: '「' \+ query \+ '」\(으\)로 이해했습니다\./);
+});
