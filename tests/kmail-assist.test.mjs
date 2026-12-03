@@ -181,3 +181,12 @@ test('worker.js: AC 답의 CALL_KINTENT 를 받아 K-Series 를 부르고 문서
   assert.match(w, /_kSeriesLoadSp\(env, key\)/);
   assert.ok(!/_assistRunKSeries[^\n]*HANDOFF_TO_KEXECUTE/.test(w));
 });
+
+test('worker.js: force_intent 요청은 AC 를 거치지 않고 K-Series 를 먼저 부르며 서류가 열린 요청은 제외한다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  const i = w.indexOf('body.force_intent === true && !docSnap');
+  assert.ok(i > 0);
+  assert.ok(i < w.indexOf('const quick = (body.noQuick || docSnap)'));
+  assert.match(w.slice(i, i + 1200), /_assistRunKSeries\(env, \{ universal: universalF/);
+});
