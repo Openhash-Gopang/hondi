@@ -233,3 +233,56 @@ export function docEditFromReply(text, doc, userText) {
   if (!keys.length && /[A-Za-z]/.test(kpart.replace(/\*/g, '')) && !named.length) return null;   // 모르는 키만 → 수정하지 않음
   return { type: 'doc_edit', instruction: u.replace(/[\r\n]+/g, ' ').trim().slice(0, 500), keys, explicit: named.filter(k => !keys.length || keys.includes(k)), rev: doc.rev, label: '서류 수정' };
 }
+
+// ── K-Series 진입(2026-12-04, 주피터 지시) ───────────────────────────────
+// AC-PRO-CORE 가 "여러 기관·여러 절차가 얽힌 요청"에 내는 [CALL_KINTENT: query=…] 를 서버가 받아 K-Intent → K-Compose 까지 잇는다.
+// 이 화면은 SP 를 바꿔 끼우는 옛 릴레이(call-ai.js)가 없으므로 서버가 한 요청 안에서 순서대로 부른다. K-Execute 는 사용자 승인 뒤에만 시작한다(여기서 부르지 않는다).
+// 철자 변형(CALL_INTENT)·query= 없는 형태도 받는다 — 태그를 낸 것 자체가 "지금 발화를 넘기겠다"는 뜻이므로 원 발화로 대신한다(call-ai.js 2026-08-06 수정과 같은 이유).
+const KINTENT_RE = /\[\s*CALL_K?INTENT\s*(?::\s*query\s*=\s*([^\]]*))?\]/i;
+const HANDOFF_COMPOSE_RE = /\[\s*HANDOFF_TO_KCOMPOSE\s*:([^\]]*)\]/i;
+const HANDOFF_EXECUTE_RE = /\[\s*HANDOFF_TO_KEXECUTE\b/i;
+export const INTENT_QUERY_MAX = 300;
+
+/** AC 답에 K-Intent 호출 태그가 있으면 { query } (없으면 null). 주민등록번호·카드번호처럼 보이는 값이 있으면 그 부분을 지운다. */
+export function kintentFromReply(text, userText) {
+  const m = KINTENT_RE.exec(String(text || ''));
+  if (!m) return null;
+  const clean = (v) => docClean(v, INTENT_QUERY_MAX).replace(DOC_RRN_RE, ' ').replace(DOC_CARD_RE, ' ').replace(/\s+/g, ' ').trim();
+  const query = clean(m[1]) || clean(userText);
+  return query ? { query } : null;
+}
+
+/** K-Intent 답에서 다음 단계를 읽는다 → { next: 'compose'|'execute'|'none', goal }. */
+export function handoffFromReply(text) {
+  const s = String(text || '');
+  const c = HANDOFF_COMPOSE_RE.exec(s);
+  if (c) return { next: 'compose', goal: docClean(c[1], 1500) };
+  if (HANDOFF_EXECUTE_RE.test(s)) return { next: 'execute', goal: '' };
+  return { next: 'none', goal: '' };
+}
+
+/** 오케스트레이션 내부 태그를 사용자에게 보이는 본문에서 지운다(중첩 대괄호가 있는 HANDOFF 본문 포함). */
+export function stripOrch(text) {
+  let s = String(text || '');
+  for (const name of ['HANDOFF_TO_KCOMPOSE', 'HANDOFF_TO_KEXECUTE', 'HANDOFF_TO_KDELIVER', 'PROJECT_STATE_SAVE']) {
+    for (;;) {
+      const i = s.search(new RegExp('\\[\\s*' + name + '\\b'));
+      if (i < 0) break;
+      let depth = 0, j = i;
+      for (; j < s.length; j++) { if (s[j] === '[') depth++; else if (s[j] === ']' && --depth === 0) break; }
+      s = s.slice(0, i) + s.slice(j + 1);
+    }
+  }
+  return stripTags(s.replace(KINTENT_RE, ''));
+}
+
+/** 화면이 받는 경로. stage = 'intent'(목표 확인 중) | 'compose'(절차 계획까지 만듦). K-Execute 는 사용자 승인 뒤에 따로 시작한다. */
+export function intentRoute(stage, goal) {
+  return { type: 'intent', stage: stage === 'compose' ? 'compose' : 'intent', goal: docClean(goal, 500), label: '목표 정리' };
+}
+
+/** 이 요청에서 K-Intent 를 부를지: AC 가 태그를 냈고, 같은 목표가 이미 K-Intent 를 거치지 않았을 때만(R7). */
+export function shouldCallKIntent(reply, body, userText) {
+  if (body && body.intent_done === true) return null;
+  return kintentFromReply(reply, userText);
+}

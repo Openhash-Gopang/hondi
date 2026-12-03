@@ -30,7 +30,7 @@ import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailS
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
-import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit } from './src/worker/kmail-assist.js';
+import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
 import { validateMailRecipients as _kmailValidateRecipients } from './src/worker/kmail-recipients.js';
@@ -40792,10 +40792,48 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
     });
   } catch (e) { return _err(502, 'AI_CALL_FAILED', 'AI 호출 실패: ' + e.message, corsHeaders); }
   if (!reply) return _err(502, 'AI_EMPTY_REPLY', 'AI 응답이 비어있습니다', corsHeaders);
+  // K-Series 진입 — AC 가 [CALL_KINTENT: query=…] 를 냈으면 K-Intent → (K-Compose) 까지 이어 부른다. K-Execute 는 사용자 승인 뒤에만(2026-12-04).
+  if (!docSnap) {
+    const ki = _assistKIntent(reply, body, last);
+    if (ki) {
+      try {
+        const out = await _assistRunKSeries(env, { universal, query: ki.query, nowKST });
+        return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      } catch (e) { console.warn('[kmail-assist] K-Series 실패 — AC 답으로 대체:', e && e.message); }
+    }
+  }
   const editRoute = docSnap ? _assistDocEdit(reply, docSnap, last) : null;
   const agentRoute = body.helper === true ? _assistAgentTask(reply) : null;   // 2026-11-26: 화면이 도우미 연결을 알린 때만
   const route = editRoute || agentRoute || _assistFinalize(_assistRoute(reply), last, { asked });
   return new Response(JSON.stringify({ ok: true, reply: route.type === 'ask' ? '' : _assistStrip(reply), route, via: 'ac' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+}
+
+// K-Intent(SP-19) → K-Compose(SP-20) 순차 호출. 각 단계는 SP 본문을 system 으로, 내부 위임 신호를 user 로 보낸다(call-ai.js 의 _forwardSwitchSP 와 같은 입력).
+// 실패하면 던진다 — 호출부가 AC 의 원래 답으로 대체한다.
+const _kSeriesSpCache = {};
+async function _kSeriesLoadSp(env, key) {
+  const c = _kSeriesSpCache[key]; const now = Date.now();
+  if (c && now - c.at < 10 * 60 * 1000) return c.sp;
+  const sp = await _fetchByManifestKeyFromGithub(key);
+  _kSeriesSpCache[key] = { sp, at: now };
+  return sp;
+}
+async function _assistRunKSeries(env, { universal, query, nowKST }) {
+  const call = async (key, userMsg) => {
+    const sp = await _kSeriesLoadSp(env, key);
+    return deepseekChatText({
+      env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'),
+      messages: [...(universal ? [{ role: 'system', content: universal }] : []), { role: 'system', content: sp + '\n\n현재 시각(KST): ' + nowKST }, { role: 'user', content: userMsg }],
+      max_tokens: 3000, temperature: 0.2, timeoutMs: 45000, fallbackText: '',
+    });
+  };
+  const r1 = await call('SP-19_kintent', '[INTERNAL: AC→K-Intent 위임 — 사용자에게 보이지 않는 내부 신호입니다. 다음 발화를 목표로 구조화하세요: "' + query + '"]');
+  if (!r1) throw new Error('K-Intent 빈 응답');
+  const h1 = _assistHandoff(r1);
+  if (h1.next !== 'compose' || !h1.goal) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
+  const r2 = await call('SP-20_kcompose', '[INTERNAL: K-Intent→K-Compose 위임 — 아래 목표를 이어받아 진행하세요: ' + h1.goal + ']');
+  if (!r2) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
+  return { reply: _assistStripOrch(r2), route: _assistIntentRoute('compose', query) };
 }
 
 async function handleKmailChat(request, env, corsHeaders, ctx) {
