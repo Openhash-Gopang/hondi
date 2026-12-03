@@ -40844,7 +40844,10 @@ async function _assistRunKSeries(env, { universal, query, nowKST }) {
   if (h1.next !== 'compose' || !h1.goal) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
   const r2 = await call('SP-20_kcompose', '[INTERNAL: K-Intent→K-Compose 위임 — 아래 목표를 이어받아 진행하세요: ' + h1.goal + ']');
   if (!r2) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
-  return { reply: _assistStripOrch(r2), route: _assistIntentRoute('compose', query) };
+  const plan = _assistStripOrch(r2);
+  // K-Compose 가 절차 조회(procedure_maps) 결과를 기다리며 본문 없이 끝난 경우 — 이 화면은 그 조회를 실행하지 않으므로 목표 확인 단계로 돌려보낸다
+  if (!plan.trim()) return { reply: '「' + query + '」(으)로 이해했습니다. 절차를 확인한 뒤 진행할까요?', route: _assistIntentRoute('intent', query) };
+  return { reply: plan, route: _assistIntentRoute('compose', query) };
 }
 
 async function handleKmailChat(request, env, corsHeaders, ctx) {

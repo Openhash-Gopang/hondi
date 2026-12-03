@@ -273,6 +273,8 @@ export function stripOrch(text) {
       s = s.slice(0, i) + s.slice(j + 1);
     }
   }
+  // 도구 요청·대기 표시 같은 내부 태그(PROCEDURE_MAP_LOOKUP, *_AWAIT_USER 등)도 사용자에게 보이지 않게 지운다 — 라이브 확인에서 K-Compose 답에 그대로 노출됐다(2026-12-04)
+  s = s.replace(/\[\s*(?:PROCEDURE_MAP_LOOKUP|[A-Z]+_AWAIT_USER)\b[^\]]*\]/g, '');
   return stripTags(s.replace(KINTENT_RE, ''));
 }
 
