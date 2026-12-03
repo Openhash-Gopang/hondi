@@ -40767,6 +40767,17 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   // 1) 명확한 발화는 규칙으로 즉시 — LLM 호출 없음
   const asked = Math.max(0, Math.min(9, parseInt(body.asked, 10) || 0));   // 클라이언트가 센 되묻기 횟수 — 상한(2)은 여기서 강제
   const docSnap = _assistDocSnap(body.doc);   // 열린 서류의 칸 스냅샷(서버가 다시 걸러 민감 값 제외)
+  // 새 과제(일머리 SP와 상의해 만들기)처럼 입구가 정해 둔 요청 — AC 를 거치지 않고 K-Intent 부터 순서대로(2026-12-04, 주피터 지시). 서류가 열린 요청은 제외.
+  if (body.force_intent === true && !docSnap) {
+    if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
+    { const blocked = await _meterBind(env, auth.guid, corsHeaders); if (blocked) return blocked; }
+    const universalF = await _fetchUniversalLayers();
+    const nowF = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+    try {
+      const out = await _assistRunKSeries(env, { universal: universalF, query: String(last).slice(0, 300), nowKST: nowF });
+      return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+    } catch (e) { return _err(502, 'KSERIES_FAILED', 'K-Series 호출 실패: ' + ((e && e.message) || e), corsHeaders); }
+  }
   const quick = (body.noQuick || docSnap) ? null : _assistQuick(last, { asked, helper: body.helper === true });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
   if (quick) return new Response(JSON.stringify({ ok: true, reply: '', route: quick, via: 'rule' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 
