@@ -30,7 +30,7 @@ import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailS
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
-import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute } from './src/worker/kmail-assist.js';
+import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
 import { validateMailRecipients as _kmailValidateRecipients } from './src/worker/kmail-recipients.js';
@@ -40767,6 +40767,13 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   // 1) 명확한 발화는 규칙으로 즉시 — LLM 호출 없음
   const asked = Math.max(0, Math.min(9, parseInt(body.asked, 10) || 0));   // 클라이언트가 센 되묻기 횟수 — 상한(2)은 여기서 강제
   const docSnap = _assistDocSnap(body.doc);   // 열린 서류의 칸 스냅샷(서버가 다시 걸러 민감 값 제외)
+  // 승인된 K-Compose 계획의 다음 단계 — LLM 호출 없이 exec_mode 대로 보낸다(helper → 도우미, api → 미연결 안내, 2026-12-04)
+  if (body.kexecute && typeof body.kexecute === 'object' && !docSnap) {
+    const steps = _assistStepsClient(body.kexecute.steps);
+    if (!steps.length) return _err(400, 'MISSING_FIELD', 'kexecute.steps 필수', corsHeaders);
+    const out = _assistDispatchStep(steps, body.kexecute.index);
+    return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kexecute' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+  }
   // 새 과제(일머리 SP와 상의해 만들기)처럼 입구가 정해 둔 요청 — AC 를 거치지 않고 K-Intent 부터 순서대로(2026-12-04, 주피터 지시). 서류가 열린 요청은 제외.
   if (body.force_intent === true && !docSnap) {
     if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
@@ -40847,7 +40854,7 @@ async function _assistRunKSeries(env, { universal, query, nowKST }) {
   const plan = _assistStripOrch(r2);
   // K-Compose 가 절차 조회(procedure_maps) 결과를 기다리며 본문 없이 끝난 경우 — 이 화면은 그 조회를 실행하지 않으므로 목표 확인 단계로 돌려보낸다
   if (!plan.trim()) return { reply: '「' + query + '」(으)로 이해했습니다. 절차를 확인한 뒤 진행할까요?', route: _assistIntentRoute('intent', query) };
-  return { reply: plan, route: _assistIntentRoute('compose', query) };
+  return { reply: plan, route: _assistIntentRoute('compose', query, _assistStepsFrom(r2)) };
 }
 
 async function handleKmailChat(request, env, corsHeaders, ctx) {

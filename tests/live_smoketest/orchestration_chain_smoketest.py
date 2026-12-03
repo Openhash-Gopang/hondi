@@ -60,8 +60,8 @@ MODEL = "deepseek-chat"
 SP_PATHS = {
     "AC": "../../prompts/AC-PRO-CORE_v1_7.txt",
     "KINTENT": "../../prompts/SP-19_kintent_v1.6.txt",
-    "KCOMPOSE": "../../prompts/SP-20_kcompose_v2.1.txt",
-    "KEXECUTE": "../../prompts/SP-22_kexecute_v1.5.txt",
+    "KCOMPOSE": "../../prompts/SP-20_kcompose_v2.2.txt",
+    "KEXECUTE": "../../prompts/SP-22_kexecute_v1.6.txt",
     "KDELIVER": "../../prompts/SP-21_kdeliver_v1.6.txt",
     "KREPORT": "../../prompts/SP-23_kreport_v1.2.txt",
 }
