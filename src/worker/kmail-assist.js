@@ -279,12 +279,73 @@ export function stripOrch(text) {
 }
 
 /** 화면이 받는 경로. stage = 'intent'(목표 확인 중) | 'compose'(절차 계획까지 만듦). K-Execute 는 사용자 승인 뒤에 따로 시작한다. */
-export function intentRoute(stage, goal) {
-  return { type: 'intent', stage: stage === 'compose' ? 'compose' : 'intent', goal: docClean(goal, 500), label: '목표 정리' };
+export function intentRoute(stage, goal, steps) {
+  const r = { type: 'intent', stage: stage === 'compose' ? 'compose' : 'intent', goal: docClean(goal, 500), label: '목표 정리' };
+  if (r.stage === 'compose' && Array.isArray(steps) && steps.length) r.steps = steps;   // 화면이 들고 있다가 승인하면 그대로 돌려보낸다(서버는 상태를 갖지 않는다)
+  return r;
 }
 
 /** 이 요청에서 K-Intent 를 부를지: AC 가 태그를 냈고, 같은 목표가 이미 K-Intent 를 거치지 않았을 때만(R7). */
 export function shouldCallKIntent(reply, body, userText) {
   if (body && body.intent_done === true) return null;
   return kintentFromReply(reply, userText);
+}
+
+// ── K-Compose 계획의 단계 실행(2026-12-04, 주피터 지시) ───────────────────
+// K-Compose(SP-20 v2.2)가 steps 마다 exec_mode(api|helper)를 정해 넘기고, 실행은 그 지정대로 한다:
+//   helper → 나비웹 도우미([AGENT_TASK]) — 이 화면이 route {type:'agent'} 로 도우미에 맡긴다.
+//   api    → CALL_GOVSYS — 이 화면에서는 아직 연결하지 않았다(정부 시스템에 접수되는 부작용이 있어 별도 승인 설계가 필요). 실행하지 않고 알린다.
+// 단일 업무("해 달라는 일")는 이 경로가 아니라 AC 가 바로 도우미를 부른다.
+export const KSTEP_MAX = 20;
+function bracketBody(text, name) {
+  const s = String(text || ''); const i = s.search(new RegExp('\\[\\s*' + name + '\\b'));
+  if (i < 0) return null;
+  let depth = 0, j = i;
+  for (; j < s.length; j++) { if (s[j] === '[') depth++; else if (s[j] === ']' && --depth === 0) break; }
+  return j < s.length ? s.slice(i + 1, j) : null;
+}
+/** 단계 한 개를 걸러 낸다(길이·민감 번호). 버릴 단계면 null. */
+export function cleanStep(raw, seq) {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = (v, n) => docClean(v, n).replace(DOC_RRN_RE, ' ').replace(DOC_CARD_RE, ' ').replace(/\s+/g, ' ').trim();
+  const mode = String(raw.exec_mode || '').toLowerCase();
+  const subGoal = t(raw.sub_goal || raw.goal || raw.name, 250);
+  if (!subGoal) return null;
+  return {
+    seq: Number.isFinite(Number(raw.seq)) ? Number(raw.seq) : seq,
+    exec_mode: mode === 'helper' || mode === 'api' ? mode : '',
+    slot: t(raw.slot || raw.name || subGoal, 60),
+    sub_goal: subGoal,
+    atom_id: t(raw.atom_id, 80), org_id: t(raw.org_id, 80),
+  };
+}
+/** K-Compose 의 [HANDOFF_TO_KEXECUTE: … plan={steps:[…]} …] 에서 단계 배열을 읽는다. 읽지 못하면 []. */
+export function stepsFromHandoff(text) {
+  const body = bracketBody(text, 'HANDOFF_TO_KEXECUTE'); if (!body) return [];
+  const k = body.search(/"?steps"?\s*[:=]\s*\[/); if (k < 0) return [];
+  const a = body.indexOf('[', k); let depth = 0, e = a;
+  for (; e < body.length; e++) { if (body[e] === '[') depth++; else if (body[e] === ']' && --depth === 0) break; }
+  if (e >= body.length) return [];
+  const raw = body.slice(a, e + 1); let arr;
+  try { arr = JSON.parse(raw); } catch {
+    // LLM 이 키에 따옴표를 빼먹거나 작은따옴표를 쓰는 경우를 한 번만 보정한다
+    try { arr = JSON.parse(raw.replace(/'/g, '"').replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')); } catch { return []; }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr.slice(0, KSTEP_MAX).map((r, i) => cleanStep(r, i + 1)).filter(Boolean);
+}
+/** 화면이 돌려보낸 단계 배열을 서버가 다시 거른다. */
+export function stepsFromClient(v) {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, KSTEP_MAX).map((r, i) => cleanStep(r, i + 1)).filter(Boolean);
+}
+/** 다음 단계의 경로. helper → 도우미 호출, api → 실행하지 않고 알림(CALL_GOVSYS 미연결). */
+export function dispatchStep(steps, index) {
+  const total = steps.length, i = Math.max(0, Math.min(total - 1, parseInt(index, 10) || 0));
+  const st = steps[i]; if (!st) return { reply: '실행할 단계가 없습니다.', route: { type: 'assistant' } };
+  const kstep = { index: i, total, mode: st.exec_mode || 'api', next: i + 1 < total };
+  if (st.exec_mode === 'helper') {
+    return { reply: (i + 1) + '/' + total + ' 단계: ' + st.sub_goal + ' — 도우미에 맡기겠습니다.', route: { type: 'agent', slot: st.slot, goal: st.sub_goal, label: '도우미 실행', kstep } };
+  }
+  return { reply: (i + 1) + '/' + total + ' 단계(' + st.sub_goal + ')는 정부 시스템 연동(CALL_GOVSYS)으로 실행하는 단계인데, 이 화면에서는 아직 연결되지 않았습니다. 실행한 작업은 없습니다.', route: { type: 'kstep', ...kstep, sub_goal: st.sub_goal } };
 }

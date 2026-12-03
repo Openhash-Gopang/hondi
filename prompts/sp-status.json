@@ -575,7 +575,7 @@
       ]
     },
     {
-      "file": "prompts/SP-22_kexecute_v1.5.txt",
+      "file": "prompts/SP-22_kexecute_v1.6.txt",
       "name": "K-Execute (나비 오케스트레이션 실행 에이전트)",
       "cat": "kservice-kexecute",
       "cat_label": "K-서비스 · K-실행",
@@ -623,7 +623,7 @@
       ]
     },
     {
-      "file": "prompts/SP-20_kcompose_v2.1.txt",
+      "file": "prompts/SP-20_kcompose_v2.2.txt",
       "name": "K-Compose (나비 기관·절차 조합 결정 에이전트)",
       "cat": "kservice-kcompose",
       "cat_label": "K-서비스 · K-작성(문서작성)",

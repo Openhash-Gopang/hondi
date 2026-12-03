@@ -200,3 +200,28 @@ test('worker.js: K-Compose 가 본문 없이 끝나면 목표 확인 단계로 �
   const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(w, /if \(!plan\.trim\(\)\) return \{ reply: '「' \+ query \+ '」\(으\)로 이해했습니다\./);
 });
+
+import { stepsFromHandoff, stepsFromClient, dispatchStep, intentRoute as _ir } from '../src/worker/kmail-assist.js';
+test('stepsFromHandoff: exec_mode 단계 배열을 읽는다', () => {
+  const t = '계획입니다 [HANDOFF_TO_KEXECUTE: goal=폐업, plan={"steps":[{"seq":1,"sub_goal":"사업자 폐업신고","exec_mode":"helper","slot":"폐업신고서"},{"seq":2,"sub_goal":"4대보험 상실","exec_mode":"api","atom_id":"A1"}]}, eligibility_gate={}]';
+  const s = stepsFromHandoff(t);
+  assert.equal(s.length, 2); assert.equal(s[0].exec_mode, 'helper'); assert.equal(s[1].exec_mode, 'api');
+});
+test('stepsFromHandoff: 읽지 못하면 빈 배열, 민감 번호는 제거', () => {
+  assert.deepEqual(stepsFromHandoff('태그 없음'), []);
+  const s = stepsFromClient([{ sub_goal: '주민번호 900101-1234567 확인', exec_mode: 'x' }]);
+  assert.ok(!/900101/.test(s[0].sub_goal)); assert.equal(s[0].exec_mode, '');
+});
+test('dispatchStep: helper → agent 경로, api → 미연결 안내(실행 없음)', () => {
+  const steps = stepsFromClient([{ sub_goal: '폐업신고', exec_mode: 'helper', slot: '폐업신고서' }, { sub_goal: '보험 상실', exec_mode: 'api' }]);
+  const a = dispatchStep(steps, 0); assert.equal(a.route.type, 'agent'); assert.equal(a.route.slot, '폐업신고서'); assert.equal(a.route.kstep.next, true);
+  const b = dispatchStep(steps, 1); assert.equal(b.route.type, 'kstep'); assert.match(b.reply, /실행한 작업은 없습니다/);
+});
+test('intentRoute: compose 단계에만 steps를 싣는다', () => {
+  assert.equal(_ir('intent', 'g', [{}]).steps, undefined);
+  assert.equal(_ir('compose', 'g', [{ seq: 1 }]).steps.length, 1);
+});
+test('stepsFromHandoff: 따옴표 없는 키도 읽는다', () => {
+  const s = stepsFromHandoff("[HANDOFF_TO_KEXECUTE: goal=x, plan={steps: [{seq: 1, sub_goal: '신고', exec_mode: 'helper'}]}, eligibility_gate={}]");
+  assert.equal(s.length, 1); assert.equal(s[0].exec_mode, 'helper');
+});

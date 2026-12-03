@@ -21,7 +21,7 @@ DOCUMENTS_REGISTRY 대조 로직이 이미 담당 — 별도 유닛/통합 테�
 Usage:
   DEEPSEEK_API_KEY=... python3 gov_task_execute_live_smoketest.py \
       --scenarios scenarios_gov_task_execute_integration_20260813.json \
-      --system-prompt ../../prompts/SP-22_kexecute_v1.5.txt \
+      --system-prompt ../../prompts/SP-22_kexecute_v1.6.txt \
       --out ../../results/gov_task_execute_integration
 
 --skip-fixtures(기본 true)면 atom_rows에 아직 없는 픽스처 의존 시나리오
@@ -300,7 +300,7 @@ FIXTURE_DEPENDENT_NOS = {1, 2, 8}  # precondition_note에 픽스처 시드가 �
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenarios", default="scenarios_gov_task_execute_integration_20260813.json")
-    ap.add_argument("--system-prompt", default="../../prompts/SP-22_kexecute_v1.5.txt")
+    ap.add_argument("--system-prompt", default="../../prompts/SP-22_kexecute_v1.6.txt")
     ap.add_argument("--out", default="../../results/gov_task_execute_integration")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--skip-fixtures", dest="skip_fixtures", action="store_true", default=True)

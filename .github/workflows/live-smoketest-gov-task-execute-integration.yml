@@ -8,7 +8,7 @@ on:
         required: false
         default: ""
       system_prompt:
-        description: "System prompt file (blank = prompts/SP-22_kexecute_v1.5.txt)"
+        description: "System prompt file (blank = prompts/SP-22_kexecute_v1.6.txt)"
         required: false
         default: ""
       include_fixtures:
@@ -43,7 +43,7 @@ jobs:
           SCEN="${{ github.event.inputs.scenarios_file }}"
           if [ -z "$SCEN" ]; then SCEN="scenarios_gov_task_execute_integration_20260813.json"; fi
           SP="${{ github.event.inputs.system_prompt }}"
-          if [ -z "$SP" ]; then SP="../../prompts/SP-22_kexecute_v1.5.txt"; fi
+          if [ -z "$SP" ]; then SP="../../prompts/SP-22_kexecute_v1.6.txt"; fi
           BASE=$(basename "$SCEN" .json)
           OUT="../../results/${BASE}"
           echo "scenarios=$SCEN system_prompt=$SP out=$OUT"
