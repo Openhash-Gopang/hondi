@@ -142,3 +142,42 @@ test('도우미 우선: 도우미·기관 사이트를 짚은 지시는 빠른 �
   assert.equal(quickRoute(t).type, 'doc');
   assert.equal(quickRoute('소장 작성해줘', { helper: true }).type, 'doc');
 });
+
+// ── K-Series 진입(2026-12-04) ──
+import { kintentFromReply, handoffFromReply, stripOrch, intentRoute, shouldCallKIntent } from '../src/worker/kmail-assist.js';
+test('CALL_KINTENT: query= 를 읽는다', () => assert.deepEqual(kintentFromReply('[CALL_KINTENT: query=법인 설립과 사업자 등록]', '원 발화'), { query: '법인 설립과 사업자 등록' }));
+test('CALL_KINTENT: 철자 변형·본문 없음은 원 발화로 대신한다', () => {
+  assert.deepEqual(kintentFromReply('[CALL_KINTENT]', '여러 기관 일'), { query: '여러 기관 일' });
+  assert.deepEqual(kintentFromReply('[CALL_INTENT: query=가나다]', 'x'), { query: '가나다' });
+  assert.equal(kintentFromReply('안녕하세요', 'x'), null);
+});
+test('CALL_KINTENT: 주민번호·카드번호는 지운다', () => {
+  const r = kintentFromReply('[CALL_KINTENT: query=상속 900101-1234567 처리]', '');
+  assert.ok(!/\d{6}-?\d{7}/.test(r.query)); assert.match(r.query, /상속/);
+});
+test('R7: 같은 목표가 이미 K-Intent 를 거쳤으면 다시 부르지 않는다', () => {
+  assert.equal(shouldCallKIntent('[CALL_KINTENT: query=a]', { intent_done: true }, 'a'), null);
+  assert.deepEqual(shouldCallKIntent('[CALL_KINTENT: query=a]', {}, 'a'), { query: 'a' });
+});
+test('HANDOFF: K-Compose 로 넘길 목표를 읽고, K-Execute 는 여기서 시작하지 않는다', () => {
+  assert.deepEqual(handoffFromReply('정리했습니다 [HANDOFF_TO_KCOMPOSE: goal=법인 설립; domain=사업]'), { next: 'compose', goal: 'goal=법인 설립; domain=사업' });
+  assert.equal(handoffFromReply('[HANDOFF_TO_KEXECUTE: plan={steps:[1]}]').next, 'execute');
+  assert.equal(handoffFromReply('되묻습니다').next, 'none');
+});
+test('stripOrch: 중첩 대괄호가 있는 HANDOFF 본문과 CALL_KINTENT 를 지운다', () => {
+  const t = stripOrch('계획입니다.\n[HANDOFF_TO_KEXECUTE: plan={steps:[{a:1},{b:2}]}]\n[CALL_KINTENT: query=x]');
+  assert.equal(t, '계획입니다.');
+});
+test('intentRoute: stage 는 intent|compose 만', () => {
+  assert.equal(intentRoute('compose', '목표').stage, 'compose');
+  assert.equal(intentRoute('execute', '목표').stage, 'intent');
+  assert.equal(intentRoute('intent', '목표').type, 'intent');
+});
+test('worker.js: AC 답의 CALL_KINTENT 를 받아 K-Series 를 부르고 문서 모드에서는 부르지 않는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(w, /if \(!docSnap\) \{\s*const ki = _assistKIntent\(reply, body, last\)/);
+  assert.match(w, /_assistRunKSeries\(env, \{ universal, query: ki\.query, nowKST \}\)/);
+  assert.match(w, /_kSeriesLoadSp\(env, key\)/);
+  assert.ok(!/_assistRunKSeries[^\n]*HANDOFF_TO_KEXECUTE/.test(w));
+});
