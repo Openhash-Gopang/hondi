@@ -4,6 +4,7 @@
 
 export const STAGES = ['draft', 'received', 'completed'];
 export const STALE_DAYS = 90;
+export const PROMOTE_MIN_USERS = 3;   // 서로 다른 사용자 몇 명이 같은 최종본을 올리면 자동 승인하는가(조정 가능)
 export const STEP_KINDS = ['발급', '작성', '첨부', '납부', '제출', '확인', '기타'];
 export const DEVIATION_KINDS = ['added', 'removed', 'changed', 'reordered', 'site_changed', 'doc_changed'];
 const PUBLIC_ORG_HOSTS = ['nps.or.kr', 'nhis.or.kr', 'comwel.or.kr', 'kcomwel.or.kr', 'koroad.or.kr', 'kotsa.or.kr', 'ts2020.kr', 'lbsc.kr'];
@@ -96,9 +97,11 @@ export function sanitizeDraft(body, today) {
 export function matchProcedures(rows, query) {
   const stem = taskStem(query);
   if (!stem) return [];
-  const hit = rows.filter((r) => r.approval === 'approved' && (r.task_stem === stem || (r.aliases || []).some((a) => taskStem(a) === stem)));
+  const hit = rows.filter((r) => (r.approval === 'approved' || r.approval === 'trial') && (r.task_stem === stem || (r.aliases || []).some((a) => taskStem(a) === stem)));
+  // 같은 업무·조건에서는 승인된 판이 검증 중인 판보다 앞선다. 같은 종류끼리는 가장 새 판.
+  const rank = (r) => (r.approval === 'approved' ? 1e9 : 0) + r.version;
   const latest = new Map();
-  for (const r of hit) { const k = r.task_stem + '|' + (r.variant || ''); if (!latest.has(k) || latest.get(k).version < r.version) latest.set(k, r); }
+  for (const r of hit) { const k = r.task_stem + '|' + (r.variant || ''); if (!latest.has(k) || rank(latest.get(k)) < rank(r)) latest.set(k, r); }
   return [...latest.values()];
 }
 
@@ -110,6 +113,8 @@ export function publicView(r, nowMs) {
     sources: r.sources || [], stage: r.stage, version: r.version, verified_at: r.verified_at || '',
     // 접수·완료가 확인되지 않았거나 확인한 지 오래된 절차는 쓰기 전에 공식 출처를 다시 확인해야 한다.
     needs_recheck: r.stage === 'draft' || !(age <= STALE_DAYS),
+    // 검증 중: 한 사용자의 경험만 있는 계획서(서로 다른 사용자 여러 명이 같은 결과를 내면 승인된다).
+    trial: r.approval === 'trial',
   };
 }
 
@@ -142,4 +147,19 @@ export function groupDeviations(rows) {
     g.set(k, e);
   }
   return [...g.values()].map((e) => ({ task_stem: e.task_stem, template_version: e.template_version, step_seq: e.step_seq, kind: e.kind, users: e.users.size, notes: e.notes, ids: e.ids })).sort((a, b) => b.users - a.users);
+}
+
+
+// 단계 구조 서명 — 문장은 사람마다 다르므로 순번·주체·사이트·행위 종류만 본다. 같은 서명 = 같은 구조의 절차.
+export function stepsSignature(steps) {
+  return (Array.isArray(steps) ? steps : []).map((s, i) => [s.seq || i + 1, s.actor === 'user' ? 'u' : 'h', String(s.site || '').replace(/\s+/g, ''), s.kind || ''].join(':')).join('|');
+}
+
+// 같은 업무·조건·서명의 검증 중 기록이 서로 다른 사용자 minUsers 명 이상이면 가장 새 판을 승인하고 나머지는 합친다.
+// → null | { keep, merge:[...] }  (rows 는 이미 같은 task_stem·variant·signature 로 거른 trial 기록)
+export function pickPromotion(rows, minUsers = PROMOTE_MIN_USERS) {
+  const trial = (rows || []).filter((r) => r.approval === 'trial');
+  if (new Set(trial.map((r) => r.submitted_by).filter(Boolean)).size < minUsers) return null;
+  const sorted = [...trial].sort((a, b) => b.version - a.version);
+  return { keep: sorted[0], merge: sorted.slice(1) };
 }
