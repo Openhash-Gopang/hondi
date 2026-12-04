@@ -97,38 +97,85 @@ test('차이 API: 로그인 필요, 저장은 해시 표식만, 같은 차이는
   assert.equal((await call('/admin/procedures/deviations/review', { ids: ['abcdefghij12345'], review: 'accepted' })).status, 401);
 });
 
-import { pickPromotion, stepsSignature } from '../src/worker/task-procedure.js';
-test('최종본: 검증 중으로 저장하고, 서로 다른 사용자 3명이 같은 구조를 올리면 자동 승인한다', async () => {
-  const rows = [];
+import { triageChange, sanitizeChange, applyChanges } from '../src/worker/task-change.js';
+const tpl0 = () => ({ id: 'tplaaaaaaaaaa1', task_stem: 'x', version: 1, approval: 'approved', stage: 'completed', variant: '', ...sanitizeDraft({ ...good(), steps: [
+  { seq: 1, actor: 'helper', action: '등본 발급', site: '정부24', kind: '발급', url: 'https://www.gov.kr/a' },
+  { seq: 2, actor: 'helper', action: '신고서 제출', site: '위치정보 포털', kind: '제출', after: [1] }] }, '2026-12-05').record });
+const set = (o) => sanitizeChange({ op: 'set', seq: 1, ...o }).change;
+test('수정 분류: 사이트·공식 주소 변경을 직접 확인했으면 즉시 반영, 의미 없는 변경은 무시, 나머지는 추후 검증', () => {
+  const t = tpl0();
+  assert.equal(triageChange(set({ set: { site: '민원24', url: 'https://www.gov.kr/b' }, observed: true }), t).triage, 'apply');
+  assert.equal(triageChange(set({ set: { site: '민원24' } }), t).triage, 'verify', '직접 확인하지 않았으면 검증');
+  assert.equal(triageChange(set({ set: { url: 'https://evil.com' }, observed: true }), t).triage, 'verify', '비공식 주소는 즉시 반영 불가');
+  assert.equal(triageChange(set({ set: { action: '등본  발급.' } }), t).triage, 'ignore');
+  assert.equal(triageChange(set({ set: { action: '초본 발급' }, decision: 'ignore' }), t).triage, 'verify', '무시를 요청해도 의미가 있으면 검증');
+  assert.equal(triageChange(set({ set: { site: '민원24', url: 'https://www.gov.kr/b' }, observed: true, decision: 'apply' }), t).triage, 'apply');
+  assert.equal(triageChange(set({ set: { site: '민원24' }, decision: 'apply' }), t).triage, 'verify', '즉시 반영을 요청해도 조건 미달이면 검증');
+  assert.equal(triageChange(set({ set: { site: '민원24', url: 'https://www.gov.kr/b' }, observed: true, decision: 'verify' }), t).triage, 'verify', 'SP 가 검증을 고르면 따른다');
+  assert.equal(triageChange(set({ seq: 9, set: { site: 'a' } }), t).triage, 'verify');
+});
+test('수정 적용: 칸만 고치면 순번·선행을 두고, 더하거나 빼면 순번을 다시 매기며, 비공식 주소·개인 자료는 거절', () => {
+  const t = tpl0();
+  const r = applyChanges(t, [set({ set: { site: '민원24', url: 'https://www.gov.kr/b' } })], '2026-12-06');
+  assert.ok(r.ok); assert.equal(r.record.steps[0].site, '민원24'); assert.deepEqual(r.record.steps[1].after, [1]);
+  const r2 = applyChanges(t, [sanitizeChange({ op: 'remove', seq: 1 }).change], '2026-12-06');
+  assert.ok(r2.ok); assert.equal(r2.record.steps.length, 1); assert.equal(r2.record.steps[0].seq, 1);
+  assert.equal(applyChanges(t, [set({ set: { url: 'https://evil.com' } })], 'd').code, 'UNOFFICIAL_URL');
+  assert.equal(applyChanges(t, [set({ set: { site: '010-1234-5678' } })], 'd').code, 'PERSONAL_DATA');
+});
+
+function fakeL1() {
+  const cols = { task_procedures: [], plan_deviations: [] };
+  const match = (row, f) => f.split('&&').every((c) => { const m = c.trim().match(/^\(?(\w+)\s*(=|~)\s*'?([^')]*)'?\)?$/); if (!m) return true; return String(row[m[1]]) === m[3]; });
   const fetchImpl = async (url, opt = {}) => {
-    const m = opt.method || 'GET';
-    if (m === 'POST') { const r = { id: 'rec' + String(rows.length + 1).padStart(10, '0'), ...JSON.parse(opt.body) }; rows.push(r); return Response.json(r); }
-    if (m === 'PATCH') { const id = url.split('/').pop(); Object.assign(rows.find((r) => r.id === id), JSON.parse(opt.body)); return Response.json({}); }
-    return Response.json({ items: [...rows].sort((a, b) => b.version - a.version) });
+    const u = new URL(url), parts = u.pathname.split('/'), name = parts[3], id = parts[5], m = opt.method || 'GET', rows = cols[name];
+    if (m === 'POST') { const r = { id: name.slice(0, 2) + String(rows.length + 1).padStart(13, '0'), ...JSON.parse(opt.body) }; rows.push(r); return Response.json(r); }
+    if (m === 'PATCH') { Object.assign(rows.find((r) => r.id === id), JSON.parse(opt.body)); return Response.json({}); }
+    if (id) { const r = rows.find((x) => x.id === id); return r ? Response.json(r) : new Response('{}', { status: 404 }); }
+    const f = u.searchParams.get('filter') || '';
+    const items = rows.filter((r) => match(r, f.replace(/\(approval='approved' \|\| approval='trial'\) && /, ''))).sort((a, b) => b.version - a.version);
+    return Response.json({ items });
   };
   const h = makeTaskProcedureHandler({ base: 'https://l1', getToken: async () => 't', fetchImpl, requireAdmin: async () => null,
     kAuth: { resolveGuid: async (_e, b) => (b.token ? { ok: true, guid: 'g-' + b.token } : { ok: false, status: 401, code: 'LOGIN_REQUIRED', message: 'x' }) } });
-  const final = async (token, procedure = good()) => { const u = new URL('https://w/procedures/final'); const r = await h.handle(new Request(u, { method: 'POST', body: JSON.stringify({ token, procedure }) }), u, {}, {}); return { status: r.status, ...(await r.json()) }; };
-  assert.equal((await final('')).status, 401);
-  const a = await final('a'); assert.equal(a.approval, 'trial'); assert.equal(a.users, 1);
-  assert.equal(rows[0].stage, 'completed'); assert.ok(rows[0].signature && !JSON.stringify(rows[0]).includes('g-a'));
-  assert.equal((await final('a')).duplicate, true); assert.equal(rows.length, 1, '같은 사용자의 같은 구조는 한 번만 센다');
-  const b = await final('b'); assert.equal(b.approval, 'trial'); assert.equal(b.users, 2);
-  // 검증 중 기록은 검색에 나가되 trial 표시가 붙는다
-  const s = await (await h.handle(new Request('https://w/procedures/search?q=' + encodeURIComponent('위치기반서비스 신고')), new URL('https://w/procedures/search?q=' + encodeURIComponent('위치기반서비스 신고')), {}, {})).json();
-  assert.equal(s.procedures[0].trial, true);
-  const c = await final('c'); assert.equal(c.approval, 'approved'); assert.equal(c.promoted, true);
-  assert.equal(rows.filter((r) => r.approval === 'approved').length, 1);
-  assert.equal(rows.filter((r) => r.approval === 'retired').length, 2, '나머지는 합쳐진다');
-  assert.equal((await final('d')).duplicate, true);   // 이미 승인된 같은 구조는 새 판을 만들지 않는다
-  assert.equal(rows.length, 3);
-  // 다른 구조는 따로 센다
-  const other = { ...good(), steps: [...good().steps, { actor: 'helper', action: '접수증 저장' }] };
-  assert.equal((await final('a', other)).approval, 'trial');
+  const post = async (path, body) => { const u = new URL('https://w' + path); const r = await h.handle(new Request(u, { method: 'POST', body: JSON.stringify(body) }), u, {}, {}); return { http: r.status, ...(await r.json()) }; };
+  return { cols, post, h };
+}
+test('최종본: 템플릿이 없으면 첫 사용자의 최종본이 최초 템플릿이 되고, 이미 있으면 새로 만들지 않는다', async () => {
+  const { cols, post } = fakeL1();
+  assert.equal((await post('/procedures/final', { procedure: good() })).http, 401);
+  const a = await post('/procedures/final', { token: 'a', procedure: good() });
+  assert.equal(a.status, 'template_created'); assert.equal(a.version, 1);
+  assert.equal(cols.task_procedures[0].approval, 'approved'); assert.ok(!JSON.stringify(cols.task_procedures[0]).includes('g-a'));
+  const b = await post('/procedures/final', { token: 'b', procedure: good() });
+  assert.equal(b.status, 'template_exists'); assert.equal(cols.task_procedures.length, 1);
 });
-test('최종본: 승인된 판이 검증 중 판보다 앞서고, 같은 사용자·같은 구조는 한 번만 센다', async () => {
-  const m = matchProcedures([{ approval: 'trial', task_stem: taskStem('위치기반서비스 신고'), version: 5 }, { approval: 'approved', task_stem: taskStem('위치기반서비스 신고'), version: 2 }], '위치기반서비스 신고');
-  assert.equal(m.length, 1); assert.equal(m[0].approval, 'approved');
-  assert.equal(pickPromotion([{ approval: 'trial', submitted_by: 'a', version: 1 }, { approval: 'trial', submitted_by: 'a', version: 2 }], 2), null, '같은 사용자는 한 번');
-  assert.equal(stepsSignature([{ actor: 'user', action: '다른 문장', kind: '확인' }]), stepsSignature([{ actor: 'user', action: '또 다른 문장', kind: '확인' }]), '문장이 달라도 구조가 같으면 같은 서명');
+test('수정: 즉시 반영은 새 판을 만들고, 불분명한 것은 검증으로 두었다가 서로 다른 3명이 같은 수정을 올리면 반영하며, 무시는 저장하지 않는다', async () => {
+  const { cols, post } = fakeL1();
+  const proc = { ...good(), steps: [{ seq: 1, actor: 'helper', action: '등본 발급', site: '정부24', kind: '발급', url: 'https://www.gov.kr/a' }, { seq: 2, actor: 'helper', action: '신고서 제출', site: '위치정보 포털', kind: '제출', after: [1] }] };
+  const created = await post('/procedures/final', { token: 'a', procedure: proc });
+  const tid = created.id;
+  // 무시
+  let r = await post('/procedures/change', { token: 'b', template_id: tid, changes: [{ op: 'set', seq: 1, set: { action: '등본  발급.' } }] });
+  assert.equal(r.results[0].triage, 'ignore'); assert.equal(cols.plan_deviations.length, 0);
+  // 즉시 반영
+  r = await post('/procedures/change', { token: 'b', template_id: tid, changes: [{ op: 'set', seq: 1, set: { site: '민원24', url: 'https://www.gov.kr/b' }, observed: true, reason: '정부24 개편' }] });
+  assert.equal(r.results[0].triage, 'apply'); assert.equal(r.applied.version, 2);
+  const v2 = cols.task_procedures.find((x) => x.version === 2);
+  assert.equal(v2.approval, 'approved'); assert.equal(v2.steps[0].site, '민원24'); assert.equal(v2.reviewed_by, 'auto:sp');
+  assert.equal(cols.task_procedures.find((x) => x.version === 1).steps[0].site, '정부24', '옛 판은 그대로');
+  assert.equal(cols.plan_deviations.at(-1).triage, 'apply');
+  // 추후 검증 — 같은 사용자는 한 번만, 서로 다른 3명이면 반영
+  const v2id = v2.id, ch = { op: 'set', seq: 2, set: { action: '신고서를 작성해 제출한다' }, reason: '문구가 더 정확함' };
+  r = await post('/procedures/change', { token: 'c', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].users, 1);
+  r = await post('/procedures/change', { token: 'c', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].duplicate, true);
+  r = await post('/procedures/change', { token: 'd', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].users, 2);
+  assert.equal(cols.task_procedures.length, 2);
+  r = await post('/procedures/change', { token: 'e', template_id: v2id, changes: [ch] });
+  assert.equal(r.results[0].promoted, true); assert.equal(r.applied.version, 3);
+  assert.equal(cols.task_procedures.find((x) => x.version === 3).steps[1].action, '신고서를 작성해 제출한다');
+  assert.ok(cols.plan_deviations.filter((x) => x.triage === 'verify').every((x) => x.review === 'merged'));
+  // 개인 자료
+  r = await post('/procedures/change', { token: 'f', template_id: v2id, changes: [{ op: 'set', seq: 1, set: { action: '010-1234-5678 로 연락' } }] });
+  assert.equal(r.results[0].code, 'PERSONAL_DATA');
 });

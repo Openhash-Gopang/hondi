@@ -2,13 +2,15 @@
 //   GET  /procedures/search?q=위치기반서비스 신고     승인된 절차만. 없으면 {status:'miss'}
 //   POST /procedures/plan                           로그인 사용자. 승인된 절차가 있으면 돌려주고, 없으면 웹 검색으로 계획을 수립한다(저장하지 않는다)
 //   POST /procedures/draft                          로그인 사용자(phone_verify_token 또는 서명). 항상 초안·검토 대기로 새 판을 만든다(덮어쓰기 없음)
-//   POST /procedures/final                          로그인 사용자. 일을 마친 뒤 나비가 올리는 최종본 — 검증 중(trial)으로 저장, 서로 다른 사용자 3명이 같은 구조를 올리면 자동 승인
+//   POST /procedures/final                          로그인 사용자. 일을 마친 뒤 나비가 올리는 최종본 — 템플릿이 없으면 이것이 최초 템플릿(제1판)이 된다
+//   POST /procedures/change                         로그인 사용자. 템플릿을 이용하다 생긴 수정 — 과제 SP 가 즉시 반영·추후 검증·무시를 정한다(서버가 위험한 쪽은 막는다)
 //   POST /procedures/deviation                      로그인 사용자. 계획과 실제의 차이 한 건(개인 자료 없이)을 검토 대기로 남긴다. 같은 사용자의 같은 차이는 한 번만 센다
 //   GET  /admin/procedures?approval=pending         관리자 Bearer
 //   GET  /admin/procedures/deviations?review=pending 관리자 Bearer. 같은 차이를 서로 다른 사용자 수로 묶어 돌려준다
 //   POST /admin/procedures/review                   관리자 Bearer. { id, approval, stage?, note? }
 import { establishProcedure, taskInput } from './procedure-plan.js';
-import { sanitizeDraft, sanitizeDeviation, groupDeviations, matchProcedures, publicView, taskStem, findPersonalData, stepsSignature, pickPromotion, PROMOTE_MIN_USERS, STAGES } from './task-procedure.js';
+import { sanitizeDraft, sanitizeDeviation, groupDeviations, matchProcedures, publicView, taskStem, findPersonalData, PROMOTE_MIN_USERS, STAGES } from './task-procedure.js';
+import { sanitizeChange, triageChange, applyChanges, changeKey, changeKind } from './task-change.js';
 
 const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
 const err = (status, code, message, cors) => json({ ok: false, code, message }, status, cors);
@@ -81,9 +83,9 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
     return json({ ok: true, id: saved.id, version: record.version, stage: 'draft', approval: 'pending' }, 200, cors);
   }
 
-  // 일을 마친 뒤 나비(일머리 SP)가 올리는 최종본. 관리자 로그인 없이 서버가 저장하고, 승인은 기준으로 자동 처리한다.
-  //  - 항상 검증 중(trial)으로 새 판을 만든다. 같은 사용자가 같은 구조를 다시 올리면 한 번만 센다.
-  //  - 서로 다른 사용자 promoteMin 명이 같은 구조를 올리면 가장 새 판을 approved 로 올리고 나머지는 retired(합침)로 둔다.
+  // 일을 마친 뒤 나비(일머리 SP)가 올리는 최종본. 관리자 로그인 없이 서버가 저장한다.
+  //  - 같은 업무·조건에 템플릿이 아직 없으면, 이 최종본이 최초 템플릿(제1판)이 된다.
+  //  - 이미 템플릿이 있으면 새로 만들지 않는다. 고칠 점은 /procedures/change 로 올린다(SP 가 즉시 반영·추후 검증·무시를 정한다).
   async function final(request, env, cors) {
     const body = await request.json().catch(() => null);
     if (!body) return err(400, 'INVALID_JSON', 'JSON body 필수', cors);
@@ -92,26 +94,77 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
     const made = sanitizeDraft(body.procedure, new Date(now()).toISOString().slice(0, 10));
     if (!made.ok) return err(400, made.code, made.message, cors);
     const by = (await sha256Hex('task-procedure:' + auth.guid)).slice(0, 32);
-    const sig = (await sha256Hex(stepsSignature(made.record.steps))).slice(0, 32);
-    const key = `task_stem='${quote(made.record.task_stem)}' && variant='${quote(made.record.variant)}'`;
-    const all = await list(key, 200);
-    const sameStructure = all.filter((r) => r.signature === sig);
-    if (sameStructure.some((r) => r.approval === 'approved')) return json({ ok: true, duplicate: true, status: 'already_approved' }, 200, cors);   // 이미 승인된 같은 구조 — 새 판을 만들지 않는다
-    if (sameStructure.some((r) => r.submitted_by === by && ['trial', 'pending'].includes(r.approval))) return json({ ok: true, duplicate: true, status: 'already_counted' }, 200, cors);
-    const mineTrial = all.filter((r) => r.submitted_by === by && r.approval === 'trial');
-    if (mineTrial.length >= MAX_PENDING_PER_USER) return err(429, 'TOO_MANY_PENDING', '검증 중인 최종본이 너무 많습니다', cors);
-    const record = { ...made.record, stage: 'completed', approval: 'trial', version: (all[0]?.version || 0) + 1, submitted_by: by, signature: sig,
-      review_note: '사용자가 일을 마친 뒤 나비가 올린 최종본(검증 중)' };
+    const all = await list(`task_stem='${quote(made.record.task_stem)}' && variant='${quote(made.record.variant)}'`, 200);
+    const have = all.find((r) => r.approval === 'approved');
+    if (have) return json({ ok: true, status: 'template_exists', id: have.id, version: have.version }, 200, cors);
+    const record = { ...made.record, stage: 'completed', approval: 'approved', version: (all[0]?.version || 0) + 1, submitted_by: by,
+      reviewed_by: 'auto', review_note: '첫 사용자가 일을 마친 뒤 나비(과제 SP)가 올린 최종본으로 만든 최초 템플릿' };
     const res = await fetchImpl(col, { method: 'POST', headers: await headers(), body: JSON.stringify(record) });
     if (!res.ok) return err(502, 'SAVE_FAILED', '저장하지 못했습니다', cors);
-    const saved = await res.json();
-    const promo = pickPromotion([...sameStructure.filter((r) => r.approval === 'trial'), saved], promoteMin);
-    if (!promo) return json({ ok: true, id: saved.id, version: record.version, approval: 'trial', users: new Set([...sameStructure.filter((r) => r.approval === 'trial').map((r) => r.submitted_by), by]).size, need: promoteMin }, 200, cors);
-    const h = await headers();
-    const up = await fetchImpl(`${col}/${promo.keep.id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ approval: 'approved', stage: 'completed', reviewed_by: 'auto', review_note: `서로 다른 사용자 ${promoteMin}명 이상이 같은 구조의 최종본을 올려 자동 승인` }) });
-    if (!up.ok) return json({ ok: true, id: saved.id, version: record.version, approval: 'trial', promote_failed: true }, 200, cors);
-    for (const r of promo.merge) await fetchImpl(`${col}/${r.id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ approval: 'retired', reviewed_by: 'auto', review_note: `제${promo.keep.version}판에 합침` }) });
-    return json({ ok: true, id: promo.keep.id, version: promo.keep.version, approval: 'approved', promoted: true }, 200, cors);
+    return json({ ok: true, status: 'template_created', id: (await res.json()).id, version: record.version }, 200, cors);
+  }
+
+  // 템플릿을 이용하다가 생긴 수정 사항. 각 건을 과제 SP 가 정한 결정(apply·verify·ignore)에 서버 제한을 걸어 처리한다.
+  //  ignore → 저장하지 않음 / verify → plan_deviations 에 남기고 서로 다른 사용자 promoteMin 명이 같은 수정을 보고하면 반영
+  //  apply  → 새 판(제N+1판)을 만들어 승인(옛 판은 그대로 남는다. 관리자는 retired 로 되돌릴 수 있다)
+  async function change(request, env, cors) {
+    const body = await request.json().catch(() => null);
+    if (!body) return err(400, 'INVALID_JSON', 'JSON body 필수', cors);
+    const auth = await kAuth.resolveGuid(env, body, { sigMsg: `procedure-change:${body.guid}:${body.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const id = String(body.template_id || '');
+    if (!/^[A-Za-z0-9]{10,20}$/.test(id)) return err(400, 'INVALID_ID', 'template_id 가 필요합니다', cors);
+    const rawList = Array.isArray(body.changes) ? body.changes.slice(0, 10) : [];
+    if (!rawList.length) return err(400, 'MISSING_CHANGES', 'changes 가 필요합니다', cors);
+    const tr = await fetchImpl(`${col}/${id}`, { headers: await headers() });
+    if (!tr.ok) return err(404, 'NO_TEMPLATE', '템플릿을 찾지 못했습니다', cors);
+    const tpl = await tr.json();
+    if (tpl.approval !== 'approved') return err(409, 'NOT_APPROVED', '승인된 템플릿에 대해서만 수정을 올릴 수 있습니다', cors);
+    const by = (await sha256Hex('task-procedure:' + auth.guid)).slice(0, 32);
+    const dh = await headers();
+    const today = new Date(now()).toISOString().slice(0, 10);
+    const results = [], applyNow = [];
+    for (const raw of rawList) {
+      const s = sanitizeChange(raw);
+      if (!s.ok) { results.push({ ok: false, code: s.code }); continue; }
+      const c = s.change;
+      const pii = findPersonalData({ set: c.set, step: c.step, reason: c.reason });
+      if (pii) { results.push({ ok: false, code: 'PERSONAL_DATA' }); continue; }
+      const t = triageChange(c, tpl);
+      if (t.triage === 'ignore') { results.push({ triage: 'ignore', reason: t.reason }); continue; }
+      if (t.triage === 'apply') { applyNow.push(c); results.push({ triage: 'apply', reason: t.reason }); continue; }
+      const key = (await sha256Hex(changeKey(c))).slice(0, 32);
+      const dup = await fetchImpl(`${dcol}?perPage=1&filter=${encodeURIComponent(`submitted_by='${by}' && task_stem='${quote(tpl.task_stem)}' && template_version=${tpl.version} && patch_key='${key}'`)}`, { headers: dh });
+      if (dup.ok && ((await dup.json()).items || []).length) { results.push({ triage: 'verify', duplicate: true }); continue; }   // 같은 사용자의 같은 수정은 한 번만 센다
+      const rec = { task_stem: tpl.task_stem, template_id: tpl.id, template_version: tpl.version, step_seq: c.seq || c.after_seq || 0, kind: changeKind(c), site: String(c.set?.site || c.step?.site || '').slice(0, 60),
+        note: (c.reason || t.reason || '수정').slice(0, 300), review: 'pending', submitted_by: by, triage: 'verify', patch: c, patch_key: key };
+      const res = await fetchImpl(dcol, { method: 'POST', headers: dh, body: JSON.stringify(rec) });
+      if (!res.ok) { results.push({ ok: false, code: 'SAVE_FAILED' }); continue; }
+      const mine = await res.json();
+      // 서로 다른 사용자 promoteMin 명이 같은 수정을 보고했는가
+      const same = await fetchImpl(`${dcol}?perPage=100&filter=${encodeURIComponent(`task_stem='${quote(tpl.task_stem)}' && template_version=${tpl.version} && patch_key='${key}' && review='pending'`)}`, { headers: dh });
+      const rows = same.ok ? ((await same.json()).items || []) : [mine];
+      const users = new Set(rows.map((r) => r.submitted_by));
+      if (users.size >= promoteMin) { applyNow.push({ ...c, _promote: rows.map((r) => r.id) }); results.push({ triage: 'verify', users: users.size, promoted: true }); }
+      else results.push({ triage: 'verify', users: users.size, need: promoteMin });
+    }
+    let applied = null;
+    if (applyNow.length) {
+      const made = applyChanges(tpl, applyNow.map(({ _promote, ...c }) => c), today);
+      if (!made.ok) { for (const r of results) if (r.triage === 'apply') { r.triage = 'verify'; r.reason = made.message; } }
+      else {
+        const latest = (await list(`task_stem='${quote(tpl.task_stem)}' && variant='${quote(tpl.variant || '')}'`, 1))[0];
+        const rec = { ...made.record, stage: tpl.stage, approval: 'approved', version: (latest?.version || tpl.version) + 1, submitted_by: tpl.submitted_by || by, reviewed_by: 'auto:sp',
+          review_note: ('수정 반영: ' + applyNow.map((c) => `${c.op}${c.seq ? ' ' + c.seq + '단계' : ''}`).join(', ')).slice(0, 500) };
+        const res = await fetchImpl(col, { method: 'POST', headers: dh, body: JSON.stringify(rec) });
+        if (res.ok) {
+          applied = { id: (await res.json()).id, version: rec.version };
+          for (const c of applyNow) for (const rid of c._promote || []) await fetchImpl(`${dcol}/${rid}`, { method: 'PATCH', headers: dh, body: JSON.stringify({ review: 'merged' }) });
+          for (const c of applyNow.filter((x) => !x._promote)) await fetchImpl(dcol, { method: 'POST', headers: dh, body: JSON.stringify({ task_stem: tpl.task_stem, template_id: tpl.id, template_version: tpl.version, step_seq: c.seq || 0, kind: changeKind(c), site: String(c.set?.site || '').slice(0, 60), note: (c.reason || '즉시 반영').slice(0, 300), review: 'merged', submitted_by: by, triage: 'apply', patch: c, patch_key: (await sha256Hex(changeKey(c))).slice(0, 32) }) });   // 감사 기록
+        } else for (const r of results) if (r.triage === 'apply') { r.triage = 'verify'; r.reason = '새 판을 저장하지 못함'; }
+      }
+    }
+    return json({ ok: true, results, applied }, 200, cors);
   }
 
   async function deviation(request, env, cors) {
@@ -183,6 +236,7 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
         if (p === '/procedures/plan' && m === 'POST') return await plan(request, env, cors);
         if (p === '/procedures/draft' && m === 'POST') return await draft(request, env, cors);
         if (p === '/procedures/final' && m === 'POST') return await final(request, env, cors);
+        if (p === '/procedures/change' && m === 'POST') return await change(request, env, cors);
         if (p === '/procedures/deviation' && m === 'POST') return await deviation(request, env, cors);
         if (p === '/admin/procedures' || p.startsWith('/admin/procedures/')) {
           const admin = await requireAdmin(request, env);
