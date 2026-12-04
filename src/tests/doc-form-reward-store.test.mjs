@@ -112,13 +112,14 @@ describe('화면 배선(정적)', () => {
     assert.match(js, new RegExp('다른 이용자 ' + REWARD_RULES.MIN_RATERS + '명 이상'), '화면의 인원수 = 서버 규칙'); assert.match(js, /\/doc-form\/stats\?keys=/);
     assert.match(js, /GDC 보상이 지급될 수 있습니다/); assert.match(js, /AI가 구성한 서식은 대상이 아닙니다/);
   });
-  it('SP_DOC_FORM v1.3: 카탈로그가 가리키고, 보상 문구는 단정하지 않는다', () => {
+  it('SP_DOC_FORM v1.4: 카탈로그가 가리키고, 보상 문구는 단정하지 않는다', () => {
     const cat = JSON.parse(read('prompts/sp-catalog.json'));
-    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_3.md');
-    const sp = read('prompts/SP_DOC_FORM_v1_3.md');
-    assert.match(sp.split('\n')[0], /v1\.3/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
+    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_4.md');
+    const sp = read('prompts/SP_DOC_FORM_v1_4.md');
+    assert.match(sp.split('\n')[0], /v1\.4/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
     assert.match(sp, /보장되지 않습니다/); assert.match(sp, /받게 됩니다.가 아니라/);
     assert.ok(!/GDC를 받으려면|보상을 받으려면 저장/.test(sp), '보상을 저장의 이유로 내세우지 않는다');
+    assert.match(sp, /서류 목록에 없는 서류/); assert.match(sp, /AI가 구성한 서식 — 공식 양식이 아닙니다/);   // v1.4: 목록·DB 에 없으면 새로 구성하고 DB 추가를 제안한다
   });
   it('worker.js 가 평가·보상 핸들러를 배선하고 지급 경로는 /api/mint 이다', () => {
     const w = read('worker.js');
