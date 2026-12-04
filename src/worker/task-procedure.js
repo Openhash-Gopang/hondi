@@ -150,16 +150,3 @@ export function groupDeviations(rows) {
 }
 
 
-// 단계 구조 서명 — 문장은 사람마다 다르므로 순번·주체·사이트·행위 종류만 본다. 같은 서명 = 같은 구조의 절차.
-export function stepsSignature(steps) {
-  return (Array.isArray(steps) ? steps : []).map((s, i) => [s.seq || i + 1, s.actor === 'user' ? 'u' : 'h', String(s.site || '').replace(/\s+/g, ''), s.kind || ''].join(':')).join('|');
-}
-
-// 같은 업무·조건·서명의 검증 중 기록이 서로 다른 사용자 minUsers 명 이상이면 가장 새 판을 승인하고 나머지는 합친다.
-// → null | { keep, merge:[...] }  (rows 는 이미 같은 task_stem·variant·signature 로 거른 trial 기록)
-export function pickPromotion(rows, minUsers = PROMOTE_MIN_USERS) {
-  const trial = (rows || []).filter((r) => r.approval === 'trial');
-  if (new Set(trial.map((r) => r.submitted_by).filter(Boolean)).size < minUsers) return null;
-  const sorted = [...trial].sort((a, b) => b.version - a.version);
-  return { keep: sorted[0], merge: sorted.slice(1) };
-}
