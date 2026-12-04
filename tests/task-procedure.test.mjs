@@ -125,15 +125,15 @@ test('수정 적용: 칸만 고치면 순번·선행을 두고, 더하거나 빼
 });
 
 function fakeL1() {
-  const cols = { task_procedures: [], plan_deviations: [] };
-  const match = (row, f) => f.split('&&').every((c) => { const m = c.trim().match(/^\(?(\w+)\s*(=|~)\s*'?([^')]*)'?\)?$/); if (!m) return true; return String(row[m[1]]) === m[3]; });
+  const cols = { task_procedures: [], plan_deviations: [], plan_uses: [] }; let n = 0;
+  const match = (row, f) => f.split('&&').every((c) => { const m = c.trim().match(/^\(?(\w+)\s*(=|~)\s*'?([^')]*)'?\)?$/); if (!m) return true; return m[2] === '~' ? String(row[m[1]] ?? '').includes(m[3]) : String(row[m[1]]) === m[3]; });
   const fetchImpl = async (url, opt = {}) => {
     const u = new URL(url), parts = u.pathname.split('/'), name = parts[3], id = parts[5], m = opt.method || 'GET', rows = cols[name];
-    if (m === 'POST') { const r = { id: name.slice(0, 2) + String(rows.length + 1).padStart(13, '0'), ...JSON.parse(opt.body) }; rows.push(r); return Response.json(r); }
+    if (m === 'POST') { const r = { id: name.slice(0, 2) + String(rows.length + 1).padStart(13, '0'), _n: ++n, ...JSON.parse(opt.body) }; rows.push(r); return Response.json(r); }
     if (m === 'PATCH') { Object.assign(rows.find((r) => r.id === id), JSON.parse(opt.body)); return Response.json({}); }
     if (id) { const r = rows.find((x) => x.id === id); return r ? Response.json(r) : new Response('{}', { status: 404 }); }
     const f = u.searchParams.get('filter') || '';
-    const items = rows.filter((r) => match(r, f.replace(/\(approval='approved' \|\| approval='trial'\) && /, ''))).sort((a, b) => b.version - a.version);
+    const items = rows.filter((r) => match(r, f.replace(/\(approval='approved' \|\| approval='trial'\) && /, ''))).sort((a, b) => ((u.searchParams.get('sort') || '').startsWith('-created') ? b._n - a._n : b.version - a.version));
     return Response.json({ items });
   };
   const h = makeTaskProcedureHandler({ base: 'https://l1', getToken: async () => 't', fetchImpl, requireAdmin: async () => null,
@@ -168,7 +168,7 @@ test('수정: 즉시 반영은 새 판을 만들고, 불분명한 것은 검증�
   // 추후 검증 — 같은 사용자는 한 번만, 서로 다른 3명이면 반영
   const v2id = v2.id, ch = { op: 'set', seq: 2, set: { action: '신고서를 작성해 제출한다' }, reason: '문구가 더 정확함' };
   r = await post('/procedures/change', { token: 'c', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].users, 1);
-  r = await post('/procedures/change', { token: 'c', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].duplicate, true);
+  r = await post('/procedures/change', { token: 'c', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].users, 1, '같은 사용자는 한 번만');
   r = await post('/procedures/change', { token: 'd', template_id: v2id, changes: [ch] }); assert.equal(r.results[0].users, 2);
   assert.equal(cols.task_procedures.length, 2);
   r = await post('/procedures/change', { token: 'e', template_id: v2id, changes: [ch] });
@@ -176,6 +176,43 @@ test('수정: 즉시 반영은 새 판을 만들고, 불분명한 것은 검증�
   assert.equal(cols.task_procedures.find((x) => x.version === 3).steps[1].action, '신고서를 작성해 제출한다');
   assert.ok(cols.plan_deviations.filter((x) => x.triage === 'verify').every((x) => x.review === 'merged'));
   // 개인 자료
-  r = await post('/procedures/change', { token: 'f', template_id: v2id, changes: [{ op: 'set', seq: 1, set: { action: '010-1234-5678 로 연락' } }] });
+  r = await post('/procedures/change', { token: 'f', template_id: cols.task_procedures.find((x) => x.version === 3).id, changes: [{ op: 'set', seq: 1, set: { action: '010-1234-5678 로 연락' } }] });
   assert.equal(r.results[0].code, 'PERSONAL_DATA');
+});
+
+test('연속 규칙: 수정 없이 끝낸 이용이나 다른 수정이 끼면 끊기고, 이용 기록은 사용자당 한 판에 한 건이다', async () => {
+  const { cols, post } = fakeL1();
+  const proc = { ...good(), steps: [{ seq: 1, actor: 'helper', action: '등본 발급', site: '정부24', kind: '발급', url: 'https://www.gov.kr/a' }, { seq: 2, actor: 'helper', action: '신고서 제출', site: '위치정보 포털', kind: '제출', after: [1] }] };
+  const tid = (await post('/procedures/final', { token: 'a', procedure: proc })).id;
+  const ch = { op: 'set', seq: 2, set: { action: '신고서를 작성해 제출한다' }, reason: '문구' };
+  assert.equal((await post('/procedures/change', { token: 'c', template_id: tid, changes: [ch] })).results[0].users, 1);
+  assert.equal((await post('/procedures/change', { token: 'd', template_id: tid, changes: [ch] })).results[0].users, 2);
+  assert.equal((await post('/procedures/used', { token: 'x', template_id: tid })).ok, true);   // 수정 없이 끝낸 이용 → 연속이 끊긴다
+  const r = await post('/procedures/change', { token: 'e', template_id: tid, changes: [ch] });
+  assert.equal(r.results[0].users, 1); assert.equal(r.applied, null);
+  assert.equal((await post('/procedures/change', { token: 'f', template_id: tid, changes: [ch] })).results[0].users, 2);
+  const g = await post('/procedures/change', { token: 'g', template_id: tid, changes: [ch] });
+  assert.equal(g.results[0].promoted, true); assert.equal(g.applied.version, 2);
+  assert.equal(cols.plan_uses.filter((u) => u.submitted_by === cols.plan_uses[0].submitted_by).length, 1, '사용자당 한 건');
+  // 같은 사용자가 같은 판을 다시 써도 이용 기록은 늘지 않는다
+  const before = cols.plan_uses.length;
+  await post('/procedures/used', { token: 'x', template_id: cols.task_procedures[1].id });
+  await post('/procedures/used', { token: 'x', template_id: cols.task_procedures[1].id });
+  assert.equal(cols.plan_uses.length, before + 1);
+  // 옛 판에 올리면 새 판이 있다고 알린다
+  const stale = await post('/procedures/change', { token: 'h', template_id: tid, changes: [ch] });
+  assert.equal(stale.http, 409); assert.equal(stale.code, 'STALE_TEMPLATE'); assert.equal(stale.latest_version, 2);
+});
+test('자동 되돌림: 자동 반영된 판을 앞 판의 값으로 되돌리는 수정이 연속 3명에게서 나오면 그 판을 retired 로 돌려 앞 판으로 복귀한다', async () => {
+  const { cols, post } = fakeL1();
+  const proc = { ...good(), steps: [{ seq: 1, actor: 'helper', action: '등본 발급', site: '정부24', kind: '발급', url: 'https://www.gov.kr/a' }, { seq: 2, actor: 'helper', action: '신고서 제출', site: '위치정보 포털', kind: '제출', after: [1] }] };
+  const v1 = (await post('/procedures/final', { token: 'a', procedure: proc })).id;
+  const v2 = (await post('/procedures/change', { token: 'b', template_id: v1, changes: [{ op: 'set', seq: 1, set: { site: '민원24', url: 'https://www.gov.kr/b' }, observed: true }] })).applied.id;
+  const back = { op: 'set', seq: 1, set: { site: '정부24', url: 'https://www.gov.kr/a' }, reason: '다시 정부24로 되돌아감' };
+  await post('/procedures/change', { token: 'c', template_id: v2, changes: [back] });
+  await post('/procedures/change', { token: 'd', template_id: v2, changes: [back] });
+  const r = await post('/procedures/change', { token: 'e', template_id: v2, changes: [back] });
+  assert.deepEqual(r.reverted, { retired_version: 2, back_to: 1 });
+  assert.equal(cols.task_procedures.find((x) => x.version === 2).approval, 'retired');
+  assert.equal(cols.task_procedures.length, 2, '새 판을 만들지 않는다');
 });

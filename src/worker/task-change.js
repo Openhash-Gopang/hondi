@@ -99,3 +99,21 @@ export function changeKind(change) {
   return 'changed';
 }
 export { taskStem };
+
+// 연속 같은 수정 세기 — uses 는 같은 업무·같은 판의 이용 기록을 새것부터 나열한 것. 수정 없이 끝냈거나 다른 수정만 올린 이용이 끼면 거기서 끊긴다.
+// 같은 사용자는 한 번만 센다. → 그 키를 올린 서로 다른 사용자 수(연속)
+export function consecutiveRun(uses, key) {
+  const seen = new Set();
+  for (const u of uses) {
+    if (!(u.keys || []).includes(key)) break;
+    seen.add(u.submitted_by);
+  }
+  return seen.size;
+}
+
+// 방금 반영하려는 수정이 바로 앞 판의 값으로 되돌리는 것인가(자동 되돌림 판정)
+export function isRevert(change, parent) {
+  if (change.op !== 'set' || !parent) return false;
+  const st = (parent.steps || []).find((s, i) => (s.seq || i + 1) === change.seq);
+  return !!st && Object.keys(change.set).every((k) => norm(change.set[k]) === norm(st[k]));
+}
