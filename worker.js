@@ -32,6 +32,7 @@ import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmail
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
+import { taskStem as _tpStem, matchProcedures as _tpMatch } from './src/worker/task-procedure.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
 import { validateMailRecipients as _kmailValidateRecipients } from './src/worker/kmail-recipients.js';
 import { buildContactsNote as _kmailBuildContactsNote, sumRegisteredInMessages as _kmailSumRegistered, summarizeContacts as _kmailSummarizeContacts, buildSummaryContext as _kmailBuildSummaryContext, describeLookupScope as _kmailDescribeLookupScope } from './src/worker/kmail-contacts-summary.js';
@@ -40849,12 +40850,27 @@ async function _assistRunKSeries(env, { universal, query, nowKST }) {
   if (!r1) throw new Error('K-Intent 빈 응답');
   const h1 = _assistHandoff(r1);
   if (h1.next !== 'compose' || !h1.goal) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
-  const r2 = await call('SP-20_kcompose', '[INTERNAL: K-Intent→K-Compose 위임 — 아래 목표를 이어받아 진행하세요: ' + h1.goal + ']');
+  // 계획서 DB(task_procedures) — 같은 목표의 승인된 템플릿이 있으면 그것을 바탕으로 계획서를 쓰게 한다(procedure_maps 조회를 대신한다, 2026-12-05).
+  // 사용자의 목표 원문은 DB 에 보내지 않고, 업무 이름의 줄기(taskStem)로만 찾는다. DB 가 안 되면 템플릿 없이 계속한다.
+  let basis = null;
+  try {
+    const stem = _tpStem(h1.goal);
+    if (stem.length >= 2) {
+      const f = encodeURIComponent(`approval='approved' && (task_stem='${stem.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')`);
+      const res = await fetch(`${L1_DEFAULT}/api/collections/task_procedures/records?perPage=20&sort=-version&filter=${f}`, { headers: { Authorization: 'Bearer ' + await _l1AdminToken(env) }, signal: AbortSignal.timeout(4000) });
+      if (res.ok) { const hit = _tpMatch((await res.json()).items || [], h1.goal)[0]; if (hit) basis = hit; }
+    }
+  } catch { /* 템플릿 없이 진행 */ }
+  const FORMAT = ' 계획서는 단계마다 순번·선행 단계·사이트·행위(발급/작성/첨부/납부/제출/확인)·받는 서류·내는 서류·주체(나비 AI 또는 사람)·exec_mode(api|helper)를 밝혀 표로 일목요연하게 쓰고, HANDOFF_TO_KEXECUTE 의 steps 에도 seq·after·site·kind·docs_in·docs_out·sub_goal·slot·exec_mode 를 넣으세요. 로그인·본인인증·납부·제출 승인은 사람의 몫으로 표시합니다. 개인정보 값은 쓰지 않습니다.';
+  const ref = basis ? ' [참고: 승인된 계획서 템플릿 v' + basis.version + '(확인일 ' + (basis.verified_at || '미상') + ') — 이것을 바탕으로 이 사용자의 상황에 맞게 고쳐 쓰고, 템플릿과 달라지는 부분은 그 이유를 한 줄로 밝히세요. ' + JSON.stringify({ title: basis.title, agency: basis.agency, steps: basis.steps, documents: basis.documents }).slice(0, 4000) + ']' : '';
+  const r2 = await call('SP-20_kcompose', '[INTERNAL: K-Intent→K-Compose 위임 — 아래 목표를 이어받아 진행하세요: ' + h1.goal + ']' + FORMAT + ref);
   if (!r2) return { reply: _assistStripOrch(r1), route: _assistIntentRoute('intent', query) };
   const plan = _assistStripOrch(r2);
   // K-Compose 가 절차 조회(procedure_maps) 결과를 기다리며 본문 없이 끝난 경우 — 이 화면은 그 조회를 실행하지 않으므로 목표 확인 단계로 돌려보낸다
   if (!plan.trim()) return { reply: '「' + query + '」(으)로 이해했습니다. 절차를 확인한 뒤 진행할까요?', route: _assistIntentRoute('intent', query) };
-  return { reply: plan, route: _assistIntentRoute('compose', query, _assistStepsFrom(r2)) };
+  const route = _assistIntentRoute('compose', query, _assistStepsFrom(r2));
+  if (basis) route.basis = { id: basis.id, version: basis.version, title: basis.title };   // 화면이 과제에 붙여 두었다가 차이를 낼 때 쓴다
+  return { reply: plan, route };
 }
 
 async function handleKmailChat(request, env, corsHeaders, ctx) {

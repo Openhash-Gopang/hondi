@@ -317,6 +317,11 @@ export function cleanStep(raw, seq) {
     slot: t(raw.slot || raw.name || subGoal, 60),
     sub_goal: subGoal,
     atom_id: t(raw.atom_id, 80), org_id: t(raw.org_id, 80),
+    // 계획서 단계 필드(2026-12-05)
+    site: t(raw.site, 60), kind: ['발급', '작성', '첨부', '납부', '제출', '확인', '기타'].includes(raw.kind) ? raw.kind : '',
+    after: Array.isArray(raw.after) ? raw.after.filter((n) => Number.isInteger(n) && n >= 1 && n <= KSTEP_MAX).slice(0, 10) : [],
+    docs_in: Array.isArray(raw.docs_in) ? raw.docs_in.slice(0, 10).map((x) => t(x, 100)).filter(Boolean) : [],
+    docs_out: Array.isArray(raw.docs_out) ? raw.docs_out.slice(0, 10).map((x) => t(x, 100)).filter(Boolean) : [],
   };
 }
 /** K-Compose 의 [HANDOFF_TO_KEXECUTE: … plan={steps:[…]} …] 에서 단계 배열을 읽는다. 읽지 못하면 []. */

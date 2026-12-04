@@ -56,3 +56,43 @@ test('API: 초안은 로그인, 승인은 관리자만. 저장 표식에 guid �
   assert.equal((await call('/admin/procedures/review', { id: 'abcdefghij12345', approval: 'approved' })).status, 401);
   assert.equal((await (await call('/procedures/search?q=' + encodeURIComponent('위치기반서비스 신고'))).json()).status, 'miss');
 });
+
+import { sanitizeDeviation, groupDeviations } from '../src/worker/task-procedure.js';
+test('계획서 단계 필드: 순번·선행·사이트·행위·서류를 받고 잘못된 값은 버린다', () => {
+  const r = sanitizeDraft({ ...good(), steps: [
+    { actor: 'helper', action: '등본 발급', seq: 1, site: '정부24', kind: '발급', docs_out: ['주민등록등본'] },
+    { actor: 'helper', action: '소장 작성 후 첨부', seq: 2, after: [1, 2, 99, 'x'], site: '전자소송', kind: '첨부', docs_in: ['주민등록등본'], docs_out: ['소장'] },
+    { actor: 'user', action: '로그인', kind: '엉터리' }] }, '2026-12-05');
+  assert.ok(r.ok);
+  assert.deepEqual(r.record.steps[1].after, [1]); assert.equal(r.record.steps[1].site, '전자소송'); assert.deepEqual(r.record.steps[1].docs_in, ['주민등록등본']);
+  assert.equal(r.record.steps[2].kind, undefined);
+  assert.equal(sanitizeDraft({ ...good(), steps: [{ action: '발급', site: '010-1234-5678' }] }, 'd').code, 'PERSONAL_DATA');
+});
+test('차이 기록: 개인 자료 거절, 같은 사용자는 한 번만 센다', () => {
+  const ok = sanitizeDeviation({ title: '민사 소송', kind: 'added', template_version: 2, step_seq: 3, note: '가족관계증명서가 추가로 필요했음' });
+  assert.ok(ok.ok); assert.equal(ok.record.review, 'pending');
+  assert.equal(sanitizeDeviation({ title: '민사 소송', kind: 'added', note: '연락처 010-1234-5678' }).code, 'PERSONAL_DATA');
+  assert.equal(sanitizeDeviation({ title: '민사 소송', kind: 'x', note: 'a' }).code, 'INVALID_KIND');
+  const g = groupDeviations([{ id: 'a', task_stem: 's', template_version: 2, step_seq: 3, kind: 'added', submitted_by: 'u1', note: 'n1' },
+    { id: 'b', task_stem: 's', template_version: 2, step_seq: 3, kind: 'added', submitted_by: 'u1', note: 'n1' },
+    { id: 'c', task_stem: 's', template_version: 2, step_seq: 3, kind: 'added', submitted_by: 'u2', note: 'n2' }]);
+  assert.equal(g.length, 1); assert.equal(g[0].users, 2);
+});
+test('차이 API: 로그인 필요, 저장은 해시 표식만, 같은 차이는 중복 처리', async () => {
+  const saved = []; let existing = false;
+  const fetchImpl = async (url, opt = {}) => {
+    if (opt.method === 'POST') { saved.push(JSON.parse(opt.body)); return Response.json({ id: 'abcdefghij12345' }); }
+    if (String(url).includes('step_seq')) return Response.json({ items: existing ? [{ id: 'x' }] : [] });
+    return Response.json({ items: [] });
+  };
+  const h = makeTaskProcedureHandler({ base: 'https://l1', getToken: async () => 't', fetchImpl, requireAdmin: async () => null,
+    kAuth: { resolveGuid: async (_e, b) => (b.token === 'ok' ? { ok: true, guid: 'guid-123' } : { ok: false, status: 401, code: 'LOGIN_REQUIRED', message: 'x' }) } });
+  const call = (path, body) => { const u = new URL('https://w' + path); return h.handle(new Request(u, { method: 'POST', body: JSON.stringify(body) }), u, {}, {}); };
+  const dev = { title: '민사 소송', kind: 'changed', template_version: 1, step_seq: 2, note: '양식 이름이 바뀌었음' };
+  assert.equal((await call('/procedures/deviation', { deviation: dev })).status, 401);
+  assert.equal((await call('/procedures/deviation', { token: 'ok', deviation: dev })).status, 200);
+  assert.ok(!JSON.stringify(saved[0]).includes('guid-123')); assert.equal(saved[0].review, 'pending');
+  existing = true; const again = await (await call('/procedures/deviation', { token: 'ok', deviation: dev })).json();
+  assert.equal(again.duplicate, true); assert.equal(saved.length, 1);
+  assert.equal((await call('/admin/procedures/deviations/review', { ids: ['abcdefghij12345'], review: 'accepted' })).status, 401);
+});

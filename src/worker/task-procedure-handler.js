@@ -2,14 +2,17 @@
 //   GET  /procedures/search?q=위치기반서비스 신고     승인된 절차만. 없으면 {status:'miss'}
 //   POST /procedures/plan                           로그인 사용자. 승인된 절차가 있으면 돌려주고, 없으면 웹 검색으로 계획을 수립한다(저장하지 않는다)
 //   POST /procedures/draft                          로그인 사용자(phone_verify_token 또는 서명). 항상 초안·검토 대기로 새 판을 만든다(덮어쓰기 없음)
+//   POST /procedures/deviation                      로그인 사용자. 계획과 실제의 차이 한 건(개인 자료 없이)을 검토 대기로 남긴다. 같은 사용자의 같은 차이는 한 번만 센다
 //   GET  /admin/procedures?approval=pending         관리자 Bearer
+//   GET  /admin/procedures/deviations?review=pending 관리자 Bearer. 같은 차이를 서로 다른 사용자 수로 묶어 돌려준다
 //   POST /admin/procedures/review                   관리자 Bearer. { id, approval, stage?, note? }
 import { establishProcedure, taskInput } from './procedure-plan.js';
-import { sanitizeDraft, matchProcedures, publicView, taskStem, findPersonalData, STAGES } from './task-procedure.js';
+import { sanitizeDraft, sanitizeDeviation, groupDeviations, matchProcedures, publicView, taskStem, findPersonalData, STAGES } from './task-procedure.js';
 
 const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
 const err = (status, code, message, cors) => json({ ok: false, code, message }, status, cors);
 export const MAX_PENDING_PER_USER = 20;
+export const MAX_DEVIATIONS_PER_USER = 50;
 
 async function sha256Hex(s) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -18,6 +21,7 @@ async function sha256Hex(s) {
 
 export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), research = null, fetchImpl = (...a) => fetch(...a) }) {
   const col = `${base}/api/collections/task_procedures/records`;
+  const dcol = `${base}/api/collections/plan_deviations/records`;
   const headers = async () => ({ 'Authorization': 'Bearer ' + (await getToken()), 'Content-Type': 'application/json' });
   const quote = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   async function list(filter, perPage = 200) {
@@ -76,6 +80,47 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
     return json({ ok: true, id: saved.id, version: record.version, stage: 'draft', approval: 'pending' }, 200, cors);
   }
 
+  async function deviation(request, env, cors) {
+    const body = await request.json().catch(() => null);
+    if (!body) return err(400, 'INVALID_JSON', 'JSON body 필수', cors);
+    const auth = await kAuth.resolveGuid(env, body, { sigMsg: `procedure-deviation:${body.guid}:${body.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const made = sanitizeDeviation(body.deviation);
+    if (!made.ok) return err(400, made.code, made.message, cors);
+    const by = (await sha256Hex('task-procedure:' + auth.guid)).slice(0, 32);
+    const dh = await headers();
+    const q = (f) => `${dcol}?perPage=${MAX_DEVIATIONS_PER_USER}&filter=${encodeURIComponent(f)}`;
+    const pend = await fetchImpl(q(`submitted_by='${by}' && review='pending'`), { headers: dh });
+    if (pend.ok && ((await pend.json()).items || []).length >= MAX_DEVIATIONS_PER_USER) return err(429, 'TOO_MANY_PENDING', '검토를 기다리는 차이 기록이 너무 많습니다', cors);
+    const r = made.record;
+    const dup = await fetchImpl(q(`submitted_by='${by}' && task_stem='${quote(r.task_stem)}' && template_version=${r.template_version} && step_seq=${r.step_seq} && kind='${r.kind}'`), { headers: dh });
+    if (dup.ok && ((await dup.json()).items || []).length) return json({ ok: true, duplicate: true }, 200, cors);   // 이미 냈다 — 다시 세지 않는다
+    const res = await fetchImpl(dcol, { method: 'POST', headers: dh, body: JSON.stringify({ ...r, submitted_by: by }) });
+    if (!res.ok) return err(502, 'SAVE_FAILED', '저장하지 못했습니다', cors);
+    return json({ ok: true, id: (await res.json()).id, review: 'pending' }, 200, cors);
+  }
+
+  async function adminDeviations(url, cors) {
+    const rv = url.searchParams.get('review') || 'pending';
+    if (!['pending', 'accepted', 'rejected', 'merged'].includes(rv)) return err(400, 'INVALID_REVIEW', 'review 값이 잘못되었습니다', cors);
+    const res = await fetchImpl(`${dcol}?perPage=500&filter=${encodeURIComponent(`review='${rv}'`)}`, { headers: await headers() });
+    if (!res.ok) throw new Error('L1 ' + res.status);
+    return json({ ok: true, groups: groupDeviations((await res.json()).items || []) }, 200, cors);
+  }
+
+  async function reviewDeviations(request, who, cors) {
+    const body = await request.json().catch(() => null);
+    const ids = (Array.isArray(body?.ids) ? body.ids : []).filter((i) => /^[A-Za-z0-9]{10,20}$/.test(String(i))).slice(0, 100);
+    if (!ids.length) return err(400, 'INVALID_ID', 'ids 가 필요합니다', cors);
+    if (!['accepted', 'rejected', 'merged'].includes(body.review)) return err(400, 'INVALID_REVIEW', 'review 는 accepted·rejected·merged', cors);
+    const h = await headers();
+    for (const id of ids) {
+      const res = await fetchImpl(`${dcol}/${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ review: body.review }) });
+      if (!res.ok) return err(502, 'REVIEW_FAILED', '검토 결과를 저장하지 못했습니다', cors);
+    }
+    return json({ ok: true, count: ids.length, review: body.review, by: who }, 200, cors);
+  }
+
   async function adminList(url, cors) {
     const a = url.searchParams.get('approval') || 'pending';
     if (!['pending', 'approved', 'rejected', 'retired'].includes(a)) return err(400, 'INVALID_APPROVAL', 'approval 값이 잘못되었습니다', cors);
@@ -103,9 +148,12 @@ export function makeTaskProcedureHandler({ kAuth, requireAdmin, base, getToken, 
         if (p === '/procedures/search' && m === 'GET') return await search(url, cors);
         if (p === '/procedures/plan' && m === 'POST') return await plan(request, env, cors);
         if (p === '/procedures/draft' && m === 'POST') return await draft(request, env, cors);
+        if (p === '/procedures/deviation' && m === 'POST') return await deviation(request, env, cors);
         if (p === '/admin/procedures' || p.startsWith('/admin/procedures/')) {
           const admin = await requireAdmin(request, env);
           if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);
+          if (p === '/admin/procedures/deviations' && m === 'GET') return await adminDeviations(url, cors);
+          if (p === '/admin/procedures/deviations/review' && m === 'POST') return await reviewDeviations(request, String(admin?.admin || admin?.email || 'admin').slice(0, 100), cors);
           if (p === '/admin/procedures' && m === 'GET') return await adminList(url, cors);
           if (p === '/admin/procedures/review' && m === 'POST') return await review(request, String(admin?.admin || admin?.email || 'admin').slice(0, 100), cors);
         }

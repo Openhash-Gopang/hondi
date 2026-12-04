@@ -4,6 +4,8 @@
 
 export const STAGES = ['draft', 'received', 'completed'];
 export const STALE_DAYS = 90;
+export const STEP_KINDS = ['발급', '작성', '첨부', '납부', '제출', '확인', '기타'];
+export const DEVIATION_KINDS = ['added', 'removed', 'changed', 'reordered', 'site_changed', 'doc_changed'];
 const PUBLIC_ORG_HOSTS = ['nps.or.kr', 'nhis.or.kr', 'comwel.or.kr', 'kcomwel.or.kr', 'koroad.or.kr', 'kotsa.or.kr', 'ts2020.kr', 'lbsc.kr'];
 
 export function isOfficialUrl(u) {
@@ -60,6 +62,14 @@ export function sanitizeDraft(body, today) {
     const action = str(s?.action, 300), actor = s?.actor === 'user' ? 'user' : 'helper';
     if (!action) continue;
     const step = { actor, action };
+    // 계획서 단계 필드(2026-12-05, 선택): 순번·선행 단계·사이트·행위 종류·받는 서류·내는 서류. 없으면 예전 절차 그대로 쓴다.
+    if (Number.isInteger(s?.seq) && s.seq >= 1 && s.seq <= 40) step.seq = s.seq;
+    if (Array.isArray(s?.after)) step.after = [...new Set(s.after.filter((n) => Number.isInteger(n) && n >= 1 && n <= 40 && n !== s.seq))].slice(0, 10);
+    if (s?.site) step.site = str(s.site, 60);
+    if (STEP_KINDS.includes(s?.kind)) step.kind = s.kind;
+    const din = names(s?.docs_in, 100).slice(0, 10), dout = names(s?.docs_out, 100).slice(0, 10);
+    if (din.length) step.docs_in = din;
+    if (dout.length) step.docs_out = dout;
     if (s.url) { if (!isOfficialUrl(s.url)) return bad('UNOFFICIAL_URL', '절차 안의 주소도 공공기관 https 주소여야 합니다'); step.url = str(s.url, 500); }
     // 제출 단계는 실행 전에 사용자 확인을 받는다 — 기록하는 쪽이 끌 수 없다.
     if (s.submit === true || /제출|접수하기|신청하기|신고하기/.test(action)) { step.submit = true; step.confirm_before = true; }
@@ -77,7 +87,7 @@ export function sanitizeDraft(body, today) {
     steps, required_fields: names(body.required_fields, 60), documents: names(body.documents, 100), sources,
     stage: 'draft', approval: 'pending', verified_at: today,   // 단계·승인은 올리는 쪽이 정하지 못한다
   };
-  const pii = findPersonalData({ ...record, verified_at: '', entry_url: '', sources: sources.map((s) => s.title), steps: steps.map((s) => s.action) });
+  const pii = findPersonalData({ ...record, verified_at: '', entry_url: '', sources: sources.map((s) => s.title), steps: steps.map((s) => [s.action, s.site, ...(s.docs_in || []), ...(s.docs_out || [])].filter(Boolean).join(' ')) });
   if (pii) return bad('PERSONAL_DATA', `공용 절차에는 개인 자료를 담을 수 없습니다(${pii})`);
   return { ok: true, record };
 }
@@ -101,4 +111,35 @@ export function publicView(r, nowMs) {
     // 접수·완료가 확인되지 않았거나 확인한 지 오래된 절차는 쓰기 전에 공식 출처를 다시 확인해야 한다.
     needs_recheck: r.stage === 'draft' || !(age <= STALE_DAYS),
   };
+}
+
+
+// 계획과 실제의 차이 한 건(2026-12-05) — 공용 DB(plan_deviations)에는 "어느 계획서 몇 판의 몇 번 단계가 어떻게 달랐는지"만 담는다.
+// 사건 내용·이름·번호 같은 개인 자료와 사용자가 쓴 목표 원문은 담지 않는다(그것은 사용자의 PDV 에만 있다).
+export function sanitizeDeviation(body) {
+  const bad = (code, message) => ({ ok: false, code, message });
+  const title = str(body?.title, 100), stem = taskStem(title);
+  if (title.length < 2 || stem.length < 2) return bad('INVALID_TITLE', 'title(업무 이름)이 필요합니다');
+  const kind = body?.kind;
+  if (!DEVIATION_KINDS.includes(kind)) return bad('INVALID_KIND', 'kind 는 ' + DEVIATION_KINDS.join('·') + ' 중 하나');
+  const ver = Number.isInteger(body?.template_version) && body.template_version >= 1 ? body.template_version : 0;
+  const seq = Number.isInteger(body?.step_seq) && body.step_seq >= 1 && body.step_seq <= 40 ? body.step_seq : 0;
+  const site = str(body?.site, 60), note = str(body?.note, 300);
+  if (!note) return bad('MISSING_NOTE', 'note(무엇이 어떻게 달랐는지)가 필요합니다');
+  const record = { task_stem: stem, template_id: str(body?.template_id, 20), template_version: ver, step_seq: seq, kind, site, note, review: 'pending' };
+  const pii = findPersonalData({ site, note });
+  if (pii) return bad('PERSONAL_DATA', `공용 기록에는 개인 자료를 담을 수 없습니다(${pii})`);
+  return { ok: true, record };
+}
+
+// 같은 차이가 서로 다른 사용자 몇 명에게서 나왔는지 센다 — 관리자가 새 판을 만들지 판단하는 근거(한 사람은 한 번만 센다).
+export function groupDeviations(rows) {
+  const g = new Map();
+  for (const r of rows) {
+    const k = [r.task_stem, r.template_version || 0, r.step_seq || 0, r.kind].join('|');
+    const e = g.get(k) || { task_stem: r.task_stem, template_version: r.template_version || 0, step_seq: r.step_seq || 0, kind: r.kind, users: new Set(), notes: [], ids: [] };
+    e.users.add(r.submitted_by); if (e.notes.length < 5) e.notes.push(r.note); e.ids.push(r.id);
+    g.set(k, e);
+  }
+  return [...g.values()].map((e) => ({ task_stem: e.task_stem, template_version: e.template_version, step_seq: e.step_seq, kind: e.kind, users: e.users.size, notes: e.notes, ids: e.ids })).sort((a, b) => b.users - a.users);
 }
