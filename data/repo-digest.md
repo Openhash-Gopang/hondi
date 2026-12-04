@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-05 07:46 KST · 기준 커밋 0676db63
+- 갱신: 2026-12-05 07:47 KST · 기준 커밋 e47447fe
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-05 Merge pull request #1366 from Openhash-Gopang/feat/doc-find-expand
+- 2026-12-05 서류 검색: 서술형 설명을 서류 이름으로 풀어 주는 /doc-find/expand 추가
 - 2026-12-05 Merge pull request #1365 from Openhash-Gopang/feat/doc-form-sp-v14
 - 2026-12-05 SP_DOC_FORM v1.4: 서류 목록·서식 DB에 없는 서류는 새로 구성하고 DB 추가를 제안
 - 2026-12-05 Merge pull request #1364 from Openhash-Gopang/feat/plan-streak-20261205
@@ -42,8 +44,6 @@
 - 2026-11-30 업체용 경로에 로그인 확인 적용, L1 레코드 주소 검사 추가
 - 2026-11-30 Merge pull request #1345 from Openhash-Gopang/fix/owner-login-check-20261130
 - 2026-11-30 일정·프로젝트 상태·공용 PC 원문 전달에 본인 로그인 확인 추가
-- 2026-11-30 Merge pull request #1344 from Openhash-Gopang/feat/openhash-v2-two-party-tx-20261130
-- 2026-11-30 feat(openhash-v2): 두 당사자 거래·확인서·이용자 장부 (L1 하나), SPEC 갱신
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
