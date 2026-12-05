@@ -26,7 +26,10 @@
     { type:'pdv-draft', reqId, op:'done',   id }              → { ok }          status='done'(작성한 서류)
     { type:'pdv-draft', reqId, op:'caps' }                    → { ok, kinds }   받는 항목 종류(옛 중계는 BAD_OP)
     { type:'pdv-draft', reqId, op:'profile_get', keys? }      → { ok, values }  도우미용 개인 정보(name·sido·address·phone·email) 조회 (2026-11-09)
-    { type:'pdv-draft', reqId, op:'profile_set', values }     → { ok, saved }   위 항목 보관(주민등록번호 꼴은 거부)
+    { type:'pdv-draft', reqId, op:'profile_set', values }     → { ok, saved }   위 항목 보관(주민등록번호 꼴은 거부). 항목: name·sido·address·zip(우편번호)·phone·email·birth(생년월일 6자리)·gender(주민등록번호 뒷자리 첫 글자)
+    { type:'pdv-draft', reqId, op:'profile_all' }                → { ok, values, use }  프로필 화면용 전체 값과 항목별 도우미 사용 설정(2026-12-05)
+    { type:'pdv-draft', reqId, op:'profile_put', values }     → { ok, saved, removed, errors }  프로필 화면에서 입력·수정(빈 문자열이면 삭제)
+    { type:'pdv-draft', reqId, op:'profile_use', use }        → { ok, use }  항목별 도우미 사용 켜기·끄기(profile_get 은 끈 항목을 돌려주지 않는다)
     { type:'pdv-draft', reqId, op:'purge', now? }             → { ok, removed }  kind='attach' 중 유효 기간(expires)이 지난 보관 서류를 지운다(2026-11-06)
   kind='history' (내 서류함 ▸ 작성·제출 이력, 2026-11-26): title=서류·업무 이름, subject=기관, body=상태와 경과 JSON(50000자까지, 입력값은 넣지 않음), fileData=발급·접수 파일(8MB까지). 초안 정리에서 제외, 타임라인에는 처음 기록할 때 제목 1건만 남긴다.
   kind='form' (내 서류함, 2026-11-05): box='fav'|'mine'|'upload', title=양식 이름, site=서류 사이트, body='mine' 이면 서식 JSON(50000자까지), fileData='upload' 이면 올린 양식 원본(8MB까지), uses·lastUsed=사용 횟수·마지막 사용(ms). 초안 정리에서 제외, 서류·편지 목록(kind 지정)에는 나타나지 않는다.
@@ -47,7 +50,35 @@
   var ALLOW = ['https://mail.naviweb.kr', 'https://naviweb.kr', 'https://www.naviweb.kr', 'https://app.naviweb.kr'];   // hondi.net: 내 데이터 금고(pdv.html)의 '보관 서류' 탭
   var DB_NAME = 'gopang_pdv_drafts', STORE = 'items';
   var KINDS = ['doc', 'letter', 'campaign', 'guide', 'form', 'attach', 'history'];   // form: 내 서류함(2026-11-05) — box 'fav'(자주 쓰는 양식)·'mine'(내가 만든 양식, body=서식 JSON)·'upload'(업로드한 양식, fileData=원본)   // guide: 나비 길잡이 과제 계획서(2026-11-03) — body 에 계획서 본문, subject 에 마지막 수정 시각(ms)
-  var PROFILE_KEY = 'hondi_pdv_profile_v1', PROFILE_FIELDS = ['name', 'sido', 'address', 'phone', 'email'];   // 도우미가 쓰는 개인 정보 항목(2026-11-09)
+  var PROFILE_KEY = 'hondi_pdv_profile_v1', PROFILE_USE_KEY = 'hondi_pdv_profile_use_v1', PROFILE_LOG_KEY = 'hondi_pdv_profile_log_v1';   // 도우미가 쓰는 개인 정보 항목(2026-11-09) · 항목별 "도우미 사용" 허용(2026-12-05)
+  /*PROFILE-RULES-BEGIN*/
+  // 개인 신상 정보 규칙(2026-12-05, 주피터 지시): 가입은 실명·전화번호 인증만으로 하고, 아래 항목의 기록 여부는 사용자가 프로필에서 정한다.
+  // 우편번호(zip)·생년월일 6자리(birth)·주민등록번호 뒷자리 첫 글자(gender)는 따로 보관한다 — 13자리 주민등록번호 꼴은 어디에도 받지 않는다.
+  var PROFILE_FIELDS = ['name', 'sido', 'address', 'zip', 'phone', 'email', 'birth', 'gender'];
+  var PROFILE_PLAIN = ['name', 'sido', 'address', 'zip', 'phone', 'email'];
+  var SIDO_RE = /^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\S*/;
+  var PROFILE_RULES = {
+    /** 항목 값을 검사해 정리한 값을 돌려준다. 받을 수 없으면 빈 문자열. */
+    valid: function (k, v) {
+      if (PROFILE_FIELDS.indexOf(k) < 0 || typeof v !== 'string') return '';
+      var t = v.trim();
+      if (k === 'birth') {
+        t = t.replace(/\D/g, ''); if (!/^\d{6}$/.test(t)) return '';
+        var mo = +t.slice(2, 4), d = +t.slice(4, 6), max = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+        return mo >= 1 && mo <= 12 && d >= 1 && d <= max ? t : '';
+      }
+      if (k === 'gender') return /^[1-8]$/.test(t) ? t : '';
+      if (k === 'zip') { t = t.replace(/\D/g, ''); return /^\d{5}$/.test(t) ? t : ''; }
+      t = t.slice(0, 200);
+      if (!t || /\d{6}\s*-?\s*[1-8]\d{6}/.test(t)) return '';   // 빈 값·주민등록번호 꼴은 보관하지 않는다
+      return t;
+    },
+    /** 주소 맨 앞 낱말이 시도 이름이면 그것을 거주지 시도로 쓴다. */
+    sidoOf: function (address) { var m = SIDO_RE.exec(String(address || '').trim()); return m ? m[0] : ''; }
+  };
+  /*PROFILE-RULES-END*/
+  function readJson(key) { var o = {}; try { o = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (x) {} return typeof o === 'object' && !Array.isArray(o) ? o : {}; }
+  function writeJson(key, o) { try { localStorage.setItem(key, JSON.stringify(o)); } catch (x) { throw new Error('STORAGE_FULL'); } }
   var MAX_FILE = 8 * 1024 * 1024;   // 서류 파일 한 건 상한
   var MAX_ITEMS = 300;
   var MAX_ATTACH = 60, ATTACH_MAX_MS = 400 * 86400000;   // 재활용 첨부서류: 보관 건수 상한, 유효 기간 상한(400일)
@@ -197,26 +228,56 @@
     },
     // 2026-11-09: 나비웹 도우미 — 서류를 발급받으며 쓰는 개인 정보(성명·시도·주소·전화번호·이메일)를 이 기기 PDV 에 보관·조회한다.
     // 허용 항목만 받고(주민등록번호·비밀번호·카드 등은 받지 않는다), 서버로 나가지 않는다.
+    // 도우미가 읽는 값은 사용자가 "도우미 사용"을 끈 항목을 뺀다(2026-12-05). 프로필 화면은 profile_all 로 전부 본다.
     profile_get: function (m) {
-      var all = {}; try { all = JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}; } catch (x) {}
-      var keys = Array.isArray(m.keys) && m.keys.length ? m.keys : PROFILE_FIELDS, out = {};
-      keys.forEach(function (k) { if (PROFILE_FIELDS.indexOf(k) >= 0 && typeof all[k] === 'string' && all[k]) out[k] = all[k]; });
+      var all = readJson(PROFILE_KEY), use = readJson(PROFILE_USE_KEY);
+      var keys = Array.isArray(m.keys) && m.keys.length ? m.keys : PROFILE_PLAIN, out = {};   // 키를 지정하지 않으면 생년월일·주민번호 뒷자리 첫 글자는 빼고 돌려준다(그 둘은 도우미가 이름을 지정해 부를 때만)
+      keys.forEach(function (k) { if (PROFILE_FIELDS.indexOf(k) >= 0 && use[k] !== false && typeof all[k] === 'string' && all[k]) out[k] = all[k]; });
       return { values: out };
     },
+    // 도우미가 사용자에게 물어 받은 값을 보관한다(이미 있는 값은 덮어쓴다). 받을 수 없는 꼴의 값은 건너뛴다.
     profile_set: function (m) {
-      var all = {}; try { all = JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}') || {}; } catch (x) {}
-      var saved = [], v = m.values || {};
+      var all = readJson(PROFILE_KEY), saved = [], v = m.values || {};
       Object.keys(v).forEach(function (k) {
-        if (PROFILE_FIELDS.indexOf(k) < 0 || typeof v[k] !== 'string') return;
-        var val = v[k].trim().slice(0, 200);
-        if (!val || /\d{6}\s*-?\s*[1-8]\d{6}/.test(val)) return;   // 빈 값·주민등록번호 꼴은 보관하지 않는다
+        var val = PROFILE_RULES.valid(k, v[k]); if (!val) return;
         all[k] = val; saved.push(k);
+        if (k === 'address' && !all.sido) { var sd = PROFILE_RULES.sidoOf(val); if (sd) { all.sido = sd; saved.push('sido'); } }
       });
-      try { localStorage.setItem(PROFILE_KEY, JSON.stringify(all)); } catch (x) { throw new Error('STORAGE_FULL'); }
+      writeJson(PROFILE_KEY, all);
       return { saved: saved };
     },
+    // 도우미가 신상 정보를 칸에 채울 때마다 기록(값은 남기지 않고 항목·사이트·시각만, 최근 50건)
+    profile_log: function (m) {
+      var k = String(m.key || '').slice(0, 20); if (!k) return {};
+      var log = []; try { log = JSON.parse(localStorage.getItem(PROFILE_LOG_KEY) || '[]') || []; } catch (x) {}
+      log.push({ t: Date.now(), key: k, host: String(m.host || '').slice(0, 80) });
+      writeJson(PROFILE_LOG_KEY, log.slice(-50)); return {};
+    },
+    // 프로필 화면(2026-12-05): 전체 값과 항목별 "도우미 사용" 설정
+    profile_all: function () { var log = []; try { log = JSON.parse(localStorage.getItem(PROFILE_LOG_KEY) || '[]') || []; } catch (x) {} return { values: readJson(PROFILE_KEY), use: readJson(PROFILE_USE_KEY), log: log.slice(-10) }; },
+    // 프로필 화면에서 항목을 입력·수정(값)하거나 지운다(빈 문자열). 받을 수 없는 꼴이면 그 항목만 errors 에 담는다.
+    profile_put: function (m) {
+      var all = readJson(PROFILE_KEY), use = readJson(PROFILE_USE_KEY), v = m.values || {}, saved = [], removed = [], errors = {};
+      Object.keys(v).forEach(function (k) {
+        if (PROFILE_FIELDS.indexOf(k) < 0) return;
+        if (v[k] === '' || v[k] == null) { if (k in all) { delete all[k]; delete use[k]; removed.push(k); } return; }
+        var val = PROFILE_RULES.valid(k, String(v[k]));
+        if (!val) { errors[k] = 'BAD_VALUE'; return; }
+        all[k] = val; saved.push(k);
+        if (k === 'address' && !('sido' in v) && !all.sido) { var sd = PROFILE_RULES.sidoOf(val); if (sd) { all.sido = sd; saved.push('sido'); } }
+      });
+      writeJson(PROFILE_KEY, all); writeJson(PROFILE_USE_KEY, use);
+      return { saved: saved, removed: removed, errors: errors };
+    },
+    // 항목별 "도우미 사용" 켜고 끄기. m.use = { 항목: true|false }
+    profile_use: function (m) {
+      var use = readJson(PROFILE_USE_KEY), v = m.use || {};
+      Object.keys(v).forEach(function (k) { if (PROFILE_FIELDS.indexOf(k) >= 0) { if (v[k] === false) use[k] = false; else delete use[k]; } });
+      writeJson(PROFILE_USE_KEY, use);
+      return { use: use };
+    },
     // 2026-11-03: 이 중계가 받는 항목 종류를 알려 준다 — 옛 중계는 이 op 를 몰라 BAD_OP 로 답하므로, 부른 쪽이 새 종류(guide) 지원 여부를 알 수 있다
-    caps: function () { return { kinds: KINDS.slice(), ops: ['purge', 'profile_get', 'profile_set'] }; },
+    caps: function () { return { kinds: KINDS.slice(), ops: ['purge', 'profile_get', 'profile_set', 'profile_all', 'profile_put', 'profile_use', 'profile_log'] }; },
     // 2026-11-06: 유효 기간이 지난 재활용 첨부서류를 지운다(서류 화면이 열릴 때마다 부른다)
     purge: function (m) {
       var now = Date.now();
