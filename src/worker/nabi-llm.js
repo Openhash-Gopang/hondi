@@ -129,7 +129,7 @@ export async function nabiComplete({ env, system, messages, tools = [], maxToken
       if (p === 'haiku') {
         model = HAIKU_MODEL_ID;
         res = await fetchFn('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(buildAnthropicBody({ system, messages, tools, maxTokens, temperature })) });
-        if (!res.ok) throw new Error('HAIKU_HTTP_' + res.status);
+        if (!res.ok) throw new Error('HAIKU_HTTP_' + res.status + ' ' + String(await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 220));
         const d = await res.json(); parsed = parseAnthropic(d);
         if (onUsage && d.usage) { const u = d.usage, read = u.cache_read_input_tokens || 0, miss = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0); onUsage({ prompt_tokens: read + miss, prompt_cache_hit_tokens: read, prompt_cache_miss_tokens: miss, completion_tokens: u.output_tokens || 0, total_tokens: read + miss + (u.output_tokens || 0) }, model); }
       } else {
@@ -141,7 +141,7 @@ export async function nabiComplete({ env, system, messages, tools = [], maxToken
         if (onUsage && d.usage) onUsage(d.usage, model);
       }
       return { text: parsed.text, calls: parsed.calls, provider: p, model, fallbacks: errors };
-    } catch (e) { errors.push(p + ':' + String(e && e.message || e).slice(0, 60)); }
+    } catch (e) { errors.push(p + ':' + String(e && e.message || e).slice(0, 260)); }
     finally { clearTimeout(timer); }
   }
   throw new Error('NABI_LLM_FAILED ' + errors.join(' | '));
