@@ -5605,6 +5605,16 @@ function _messagesWithLocation(historyArr) {
           console.error('[Panel] SP 전환 실패', err);
           _spPost(e, { type: 'hondi-embed-sp-ready', sp: key, ok: false, msg: String(err && err.message || err).slice(0, 120) });
         }
+      } else if (d.type === 'hondi-embed-type') {
+        // 2026-12-05(주피터 지시) — 폰이 PC 로 보낸 지시를 열려 있는 페이지의 대화창에 "사용자가 입력한 것처럼" 넣는다(말풍선·SP·답이 그대로 보인다).
+        const id = String(d.id || '').slice(0, 40), text = String(d.text || '').trim().slice(0, 2000);
+        if (!id || !text) return;
+        const done = (m) => _spPost(e, { type: 'hondi-embed-type-reply', id, text: m });
+        if (_panelGenerating) { done('앞의 요청을 처리하는 중입니다. 잠시 뒤 다시 보내 주세요.'); return; }
+        try { await _sendToAI(text, []); } catch (err) { done('AI 오류: ' + (err && err.message || err)); return; }
+        for (let i = 0; i < 600 && _panelGenerating; i++) await new Promise((r) => setTimeout(r, 200));
+        const rows = [...msgList.querySelectorAll('.msg-row.ai .bubble')], last = rows[rows.length - 1];
+        done(String((last && last.textContent) || '').slice(0, 4000));
       } else if (d.type === 'hondi-embed-sp-ask') {
         const id = String(d.id || '').slice(0, 40), text = String(d.text || '').trim().slice(0, 2000);
         if (!id || !text) return;
