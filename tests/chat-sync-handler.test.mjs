@@ -190,3 +190,13 @@ test('지시 목록: since 를 주면 그 뒤에 바뀐 것만 돌려주고, 전
   assert.deepEqual(some.cmds.map((c) => c.id), [a.id]); assert.equal(some.cmds[0].status, 'running');
   assert.ok(some.maxTs > all.maxTs);
 });
+
+test('기기에 설치된 앱 종류(desktop·android)를 기록하고, 알 수 없는 값은 빈 값으로 둔다(설치 배너용)', async () => {
+  const { s } = setup();
+  await s.presence({ device: PHONE, kind: 'phone', label: '내 폰', app: 'android' });
+  await s.presence({ device: PC, kind: 'pc', label: '내 PC', app: 'desktop' });
+  const r = await s.presence({ device: PC2, kind: 'pc', label: '다른 PC', app: '<script>' });
+  const d = r.json.devices, by = (id) => d.find((x) => x.id === id);
+  assert.equal(by(PHONE).app, 'android'); assert.equal(by(PC).app, 'desktop'); assert.equal(by(PC2).app, '');
+  assert.deepEqual((await s.devices({})).json.devices.map((x) => x.app).sort(), ['', 'android', 'desktop']);
+});

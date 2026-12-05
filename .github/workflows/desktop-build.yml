@@ -1,0 +1,26 @@
+name: desktop-build
+# 나비웹 데스크톱 Windows 설치 파일을 만들어 릴리스 desktop-latest 에 올린다(자동 갱신 서버 겸용).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ops/naviweb-desktop/**', '.github/workflows/desktop-build.yml']
+permissions:
+  contents: write
+concurrency: desktop-build
+jobs:
+  win:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: ops/naviweb-desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: npm run dist
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: 릴리스 desktop-latest 갱신
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "나비웹 데스크톱(최신)" --notes "자동 갱신용 릴리스. 설치: NaviwebDesktop-Setup.exe" --latest=false
+          gh release upload desktop-latest dist/NaviwebDesktop-Setup.exe dist/NaviwebDesktop-Setup.exe.blockmap dist/latest.yml --clobber

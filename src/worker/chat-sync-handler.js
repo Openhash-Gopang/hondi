@@ -29,6 +29,8 @@ export const MAX_LOG_ENTRIES = 300;
 export const MAX_LOG_CHARS = 600_000;
 export const MAX_ENTRY_TEXT = 8000;
 export const KINDS = { pc: 1, phone: 1 };
+/** 기기에 설치된 나비웹 앱 종류(2026-12-06) — 나비웹 화면 맨 위 설치 배너를 계정 단위로 걷는 데 쓴다. 빈 값은 웹 브라우저. */
+export const APPS = { desktop: 1, android: 1 };
 export const FINAL = { done: 1, failed: 1, cancelled: 1, expired: 1 };
 export const APPROVAL_KINDS = { login: 1, payment: 1, submit: 1, issue: 1, other: 1 };
 const ROLES = { user: 1, assistant: 1, system: 1, cmd: 1 };
@@ -71,14 +73,14 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
   }
   const badDevice = (d) => !DEVICE_RE.test(String(d || ''));
 
-  /** 기기 현황: [{id, kind, label, ts, online}] */
+  /** 기기 현황: [{id, kind, label, app, ts, online}] */
   async function devices(g) {
     const metas = (await store.listMeta(g.guid, PRES_PREFIX)).slice(0, MAX_DEVICES * 2);
     const t = now(), out = [];
     for (const m of metas) {
       const id = idOf(m.name, PRES_PREFIX); if (!id) continue;
       const p = await readJson(g, m.name); if (!p || !KINDS[p.kind]) continue;
-      out.push({ id, kind: p.kind, label: clip(p.label, 40), ts: m.ts, online: t - m.ts <= ONLINE_MS });
+      out.push({ id, kind: p.kind, label: clip(p.label, 40), app: APPS[p.app] ? p.app : '', ts: m.ts, online: t - m.ts <= ONLINE_MS });
     }
     return out.sort((a, b) => b.ts - a.ts);
   }
@@ -113,7 +115,7 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
       if (!metas.some((m) => m.name === name) && metas.length >= MAX_DEVICES) {
         for (const old of metas.sort((a, b) => a.ts - b.ts).slice(0, metas.length - MAX_DEVICES + 1)) await store.remove(g.guid, old.name);
       }
-      await writeJson(g, name, { v: 1, kind: body.kind, label: clip(body.label, 40) });
+      await writeJson(g, name, { v: 1, kind: body.kind, label: clip(body.label, 40), app: APPS[body.app] ? body.app : '' });
       return ok({ account: await accountTag(g.key, g.guid), devices: await devices(g) });
     },
     async devices(body) {

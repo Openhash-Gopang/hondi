@@ -83,7 +83,7 @@ export async function initPcLink(host) {
   ui = host;
   try { CS = await loadScript(); } catch (e) { console.warn('[PC연결]', e.message); return false; }
   CS.start({
-    kind: 'phone', label: '내 폰', getToken: pvtToken,
+    kind: 'phone', label: '내 폰', getToken: pvtToken, app: (() => { try { return sessionStorage.getItem('nv_store_app') === '1' ? 'android' : ''; } catch (e) { return ''; } })(),   // 안드로이드 앱 안이면 계정에 "앱 설치됨"을 알린다(설치 배너를 걷는다)
     host: {
       render: (cmds) => cmds.slice().reverse().forEach((c) => { if (cards.has(c.id) || CS.isActive(c)) renderCard(c); }),
       // PC 대화창에서 나온 PC 쪽 답변을 이어 보여 준다(폰이 올린 지시의 사용자 말풍선은 이미 폰에 있다)
