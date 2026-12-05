@@ -40868,7 +40868,7 @@ async function _assistLoadGuide() {
   _assistGuideAt = now;
   return _assistGuideCache;
 }
-const NAVI_ASSIST_DEFAULT = 'legacy';   // 평가 뒤 'tools' 로 바꾼다(2026-12-06)
+const NAVI_ASSIST_DEFAULT = 'tools';   // 평가 152건(2026-12-06): 오작동 17→3, 정답 128→146 이라 tools 로 전환. 되돌리려면 env NAVI_ASSIST_MODE=legacy
 // _ASSIST_NOTE 는 src/worker/kmail-assist.js 의 assistNote(asked) — 질의 횟수에 따라 달라진다
 async function handleKmailAssist(request, env, corsHeaders, ctx) {
   const body = await request.json().catch(() => null);
