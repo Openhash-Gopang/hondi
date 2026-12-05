@@ -1,0 +1,178 @@
+// 폰↔PC 대화 동기화·원격 실행 서버 — 인증·암호화·켜진 PC 확인·가져가기·승인은 폰만·대화 기록 합치기 (2026-12-05)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeChatSyncServer, ONLINE_MS, QUEUE_TTL_MS, MAX_CMDS } from '../src/worker/chat-sync-handler.js';
+
+const GUID = '2601:db80:ab12:c3d4:e5f6:1a2b:3c4d:5e6f';
+const OTHER = '2601:db80:0000:1111:2222:3333:4444:5555';
+const SECRET = 'k'.repeat(44);
+const PHONE = 'phone0000001', PC = 'pcdevice00001', PC2 = 'pcdevice00002';
+
+function memStore() {
+  const m = new Map(); const k = (g, n) => `${g}\n${n}`;
+  return {
+    m,
+    async get(g, n) { return m.get(k(g, n)) || null; },
+    async put(g, n, v) { m.set(k(g, n), { ...v }); },
+    async remove(g, n) { m.delete(k(g, n)); },
+    async list(g, p = '') { return [...m.keys()].filter((x) => x.startsWith(`${g}\n${p}`)).map((x) => x.split('\n')[1]); },
+    async listMeta(g, p = '') { return (await this.list(g, p)).map((name) => ({ name, ts: m.get(k(g, name)).ts })); },
+    async count(g) { return (await this.list(g)).length; },
+  };
+}
+const auth = async (b) => b.phone_verify_token === 'me' ? { ok: true, guid: GUID } : b.phone_verify_token === 'other' ? { ok: true, guid: OTHER } : { ok: false, status: 401, code: 'TOKEN_INVALID', message: 'x' };
+function setup(secret = SECRET) {
+  const store = memStore(); let clock = 1_000_000;
+  const raw = makeChatSyncServer({ auth, store, secret, now: () => clock });
+  const s = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, (b) => fn({ v: 2, phone_verify_token: 'me', ...b })]));
+  return { store, s, tick: (ms) => { clock += ms; }, raw };
+}
+const online = async (s) => { await s.presence({ device: PHONE, kind: 'phone', label: '폰' }); await s.presence({ device: PC, kind: 'pc', label: '내 PC' }); };
+
+test('토큰 없음·예전 화면은 거부하고, 암호화 키가 없으면 503', async () => {
+  const { raw } = setup();
+  assert.equal((await raw.devices({ v: 2 })).json.code, 'LOGIN_REQUIRED');
+  assert.equal((await raw.devices({ phone_verify_token: 'me' })).status, 426);
+  assert.equal((await raw.devices({ v: 2, phone_verify_token: 'bad' })).status, 401);
+  assert.equal((await setup('short').s.devices({})).status, 503);
+});
+
+test('켜진 PC 가 없으면 폰 지시를 받지 않는다(밀어 두지 않는다)', async () => {
+  const { s, store } = setup();
+  await s.presence({ device: PHONE, kind: 'phone' });
+  const r = await s.cmd_put({ device: PHONE, text: '특허 출원 진행해' });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'PC_OFFLINE');
+  assert.equal([...store.m.keys()].filter((x) => x.includes('ccmd2')).length, 0);
+});
+
+test('PC 가 오래 알리지 않으면 꺼진 것으로 본다', async () => {
+  const { s, tick } = setup();
+  await online(s);
+  assert.equal((await s.cmd_put({ device: PHONE, text: 'a' })).status, 200);
+  tick(ONLINE_MS + 1000);
+  await s.presence({ device: PHONE, kind: 'phone' });
+  assert.equal((await s.cmd_put({ device: PHONE, text: 'b' })).json.code, 'PC_OFFLINE');
+});
+
+test('폰으로 등록된 기기만 지시를 올리고, PC 는 올리지 못한다', async () => {
+  const { s } = setup(); await online(s);
+  assert.equal((await s.cmd_put({ device: PC, text: 'x' })).json.code, 'NOT_PHONE');
+  assert.equal((await s.cmd_put({ device: 'unknown00001', text: 'x' })).json.code, 'NOT_PHONE');
+  assert.equal((await s.cmd_put({ device: PHONE, text: '   ' })).json.code, 'EMPTY');
+  assert.equal((await s.cmd_put({ device: PHONE, text: 'x'.repeat(4001) })).status, 413);
+});
+
+test('저장소에는 평문이 없고 다른 계정은 볼 수 없다', async () => {
+  const { s, store, raw } = setup(); await online(s);
+  const r = await s.cmd_put({ device: PHONE, text: '비밀 지시: 특허 출원' });
+  assert.equal(r.status, 200);
+  for (const v of store.m.values()) assert.ok(!Buffer.from(v.data, 'base64').toString('utf8').includes('비밀 지시'));
+  const l = await raw.cmd_list({ v: 2, phone_verify_token: 'other' });
+  assert.deepEqual(l.json.cmds, []); assert.equal(l.json.pcOnline, false);
+});
+
+test('PC 가 가져가 실행하고 끝낸다 — 두 번째 PC 는 못 가져간다', async () => {
+  const { s } = setup(); await online(s); await s.presence({ device: PC2, kind: 'pc' });
+  const { cmd } = (await s.cmd_put({ device: PHONE, text: '등본 발급해' })).json;
+  assert.equal((await s.cmd_claim({ device: PHONE, id: cmd.id })).json.code, 'NOT_PC');
+  const c1 = await s.cmd_claim({ device: PC, id: cmd.id });
+  assert.equal(c1.status, 200); assert.equal(c1.json.cmd.status, 'running'); assert.equal(c1.json.cmd.claimedBy, PC);
+  assert.equal((await s.cmd_claim({ device: PC2, id: cmd.id })).json.code, 'NOT_QUEUED');
+  assert.equal((await s.cmd_update({ device: PC2, id: cmd.id, status: 'done' })).json.code, 'NOT_OWNER');
+  await s.cmd_update({ device: PC, id: cmd.id, note: '정부24 접속' });
+  const done = await s.cmd_update({ device: PC, id: cmd.id, status: 'done', result: '등본 1통 발급(PDV 저장)' });
+  assert.equal(done.json.cmd.status, 'done'); assert.equal(done.json.cmd.notes[0].text, '정부24 접속');
+  assert.equal((await s.cmd_update({ device: PC, id: cmd.id, note: 'x' })).json.code, 'FINISHED');
+  const list = (await s.cmd_list({})).json;
+  assert.equal(list.cmds[0].result, '등본 1통 발급(PDV 저장)');
+});
+
+test('지정한 PC 에 보낸 지시는 그 PC 만 가져간다', async () => {
+  const { s } = setup(); await online(s); await s.presence({ device: PC2, kind: 'pc' });
+  const { cmd } = (await s.cmd_put({ device: PHONE, text: 'a', target: PC2 })).json;
+  assert.equal((await s.cmd_claim({ device: PC, id: cmd.id })).json.code, 'OTHER_TARGET');
+  assert.equal((await s.cmd_claim({ device: PC2, id: cmd.id })).status, 200);
+});
+
+test('결제·제출 같은 단계는 PC 가 멈추고, 승인은 폰에서만 — 거절하면 중단', async () => {
+  const { s } = setup(); await online(s);
+  const { cmd } = (await s.cmd_put({ device: PHONE, text: '특허 출원' })).json;
+  await s.cmd_claim({ device: PC, id: cmd.id });
+  assert.equal((await s.cmd_update({ device: PC, id: cmd.id, status: 'waiting_approval', approval: { kind: 'hack', title: 'x' } })).json.code, 'BAD_APPROVAL');
+  const w = await s.cmd_update({ device: PC, id: cmd.id, status: 'waiting_approval', approval: { kind: 'submit', title: '특허청에 출원서 제출', detail: '수수료 46,000원' } });
+  assert.equal(w.json.cmd.status, 'waiting_approval');
+  const aid = w.json.cmd.approval.id;
+  // PC 는 스스로 이어 갈 수 없다
+  assert.equal((await s.cmd_update({ device: PC, id: cmd.id, status: 'running' })).json.code, 'AWAIT_APPROVAL');
+  assert.equal((await s.cmd_decide({ device: PC, id: cmd.id, approval: aid, decision: 'approve' })).json.code, 'NOT_PHONE');
+  assert.equal((await s.cmd_decide({ device: PHONE, id: cmd.id, approval: 'wrong', decision: 'approve' })).json.code, 'NOT_WAITING');
+  const ok1 = await s.cmd_decide({ device: PHONE, id: cmd.id, approval: aid, decision: 'approve' });
+  assert.equal(ok1.json.cmd.status, 'running'); assert.equal(ok1.json.cmd.approval.decision, 'approve');
+  assert.equal((await s.cmd_decide({ device: PHONE, id: cmd.id, approval: aid, decision: 'approve' })).json.code, 'NOT_WAITING');   // 같은 승인을 다시 쓸 수 없다
+  const w2 = await s.cmd_update({ device: PC, id: cmd.id, status: 'waiting_approval', approval: { kind: 'payment', title: '결제' } });
+  const no = await s.cmd_decide({ device: PHONE, id: cmd.id, approval: w2.json.cmd.approval.id, decision: 'reject' });
+  assert.equal(no.json.cmd.status, 'cancelled');
+});
+
+test('폰에서 취소하면 PC 는 더 바꾸지 못한다', async () => {
+  const { s } = setup(); await online(s);
+  const { cmd } = (await s.cmd_put({ device: PHONE, text: 'a' })).json;
+  await s.cmd_claim({ device: PC, id: cmd.id });
+  assert.equal((await s.cmd_cancel({ device: PC, id: cmd.id })).json.code, 'NOT_PHONE');
+  assert.equal((await s.cmd_cancel({ device: PHONE, id: cmd.id })).json.cmd.status, 'cancelled');
+  assert.equal((await s.cmd_update({ device: PC, id: cmd.id, status: 'done' })).json.code, 'FINISHED');
+});
+
+test('가져가지 않은 지시는 10분 뒤 만료된다', async () => {
+  const { s, tick } = setup(); await online(s);
+  const { cmd } = (await s.cmd_put({ device: PHONE, text: 'a' })).json;
+  tick(QUEUE_TTL_MS + 1000); await online(s);
+  const l = (await s.cmd_list({})).json;
+  assert.equal(l.cmds[0].status, 'expired');
+  assert.equal((await s.cmd_claim({ device: PC, id: cmd.id })).json.code, 'NOT_QUEUED');
+});
+
+test('지시 수 한도: 끝난 것부터 지우고, 진행 중만 가득 차면 거절', async () => {
+  const { s, tick } = setup(); await online(s);
+  for (let i = 0; i < MAX_CMDS; i++) { tick(10); assert.equal((await s.cmd_put({ device: PHONE, text: 'n' + i })).status, 200); }
+  assert.equal((await s.cmd_put({ device: PHONE, text: 'more' })).json.code, 'TOO_MANY');
+  const first = (await s.cmd_list({})).json.cmds.at(-1);
+  await s.cmd_cancel({ device: PHONE, id: first.id });
+  assert.equal((await s.cmd_put({ device: PHONE, text: 'more' })).status, 200);
+  assert.equal((await s.cmd_list({})).json.cmds.length, MAX_CMDS);
+});
+
+test('대화 기록: 기기마다 따로 쓰고 합쳐 읽으며, 같은 id 는 중복 없이 한 번만 남는다', async () => {
+  const { s } = setup();
+  const e = (id, ts, role, text) => ({ id, ts, role, text, thread: 't1' });
+  await s.log_push({ device: PHONE, entries: [e('m000001', 10, 'user', '안녕'), e('m000002', 20, 'assistant', '네')] });
+  await s.log_push({ device: PHONE, entries: [e('m000001', 10, 'user', '바뀐 글'), e('m000003', 30, 'user', '이어서')] });
+  await s.log_push({ device: PC, entries: [e('p000001', 25, 'cmd', '지시 실행')] });
+  const r = (await s.log_pull({})).json;
+  const phone = r.devices.find((d) => d.id === PHONE), pc = r.devices.find((d) => d.id === PC);
+  assert.deepEqual(phone.entries.map((x) => x.id), ['m000001', 'm000002', 'm000003']);
+  assert.equal(phone.entries[0].text, '안녕');   // 먼저 올린 내용이 유지된다
+  assert.equal(pc.entries[0].role, 'cmd');
+  const again = (await s.log_pull({ known: { [PHONE]: phone.ts, [PC]: pc.ts } })).json;
+  assert.ok(again.devices.every((d) => d.unchanged));
+});
+
+test('대화 기록: 형식이 틀리면 거부, 다른 계정 자료는 섞지 않는다', async () => {
+  const { s, raw } = setup();
+  assert.equal((await s.log_push({ device: PHONE, entries: [{ id: '!!', ts: 1, role: 'user', text: 'x' }] })).json.code, 'BAD_ENTRIES');
+  assert.equal((await s.log_push({ device: PHONE, entries: [{ id: 'abcdef', ts: 1, role: 'root', text: 'x' }] })).json.code, 'BAD_ENTRIES');
+  assert.equal((await s.log_push({ device: PHONE, account: 'deadbeef', entries: [] })).json.code, 'ACCOUNT_MISMATCH');
+  await s.log_push({ device: PHONE, entries: [{ id: 'abcdef', ts: 1, role: 'user', text: '내 글' }] });
+  const o = await raw.log_pull({ v: 2, phone_verify_token: 'other' });
+  assert.deepEqual(o.json.devices, []);
+});
+
+test('지우기는 이 계정의 것만 모두 지운다', async () => {
+  const { s, raw, store } = setup(); await online(s);
+  await s.cmd_put({ device: PHONE, text: 'a' });
+  await s.log_push({ device: PHONE, entries: [{ id: 'abcdef', ts: 1, role: 'user', text: 'x' }] });
+  await raw.presence({ v: 2, phone_verify_token: 'other', device: 'otherdev0001', kind: 'phone' });
+  const r = await s.erase({});
+  assert.equal(r.json.removed, 4);   // 기기 현황 2 + 지시 1 + 대화 기록 1
+  assert.equal([...store.m.keys()].length, 1);   // 다른 계정의 기기 현황은 남는다
+});
