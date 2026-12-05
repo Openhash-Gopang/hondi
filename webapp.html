@@ -5567,7 +5567,35 @@ function _messagesWithLocation(historyArr) {
         return;
       }
       if (d.type === 'hondi-embed-say') {   // 호스트가 대화창에 AI 말풍선 한 줄을 보여 준다(모델 호출 없음) — 예: 서류 제출 안내의 첫 문구
-        const t = String(d.text || '').trim().slice(0, 600); if (t) _appendPanelMsg('ai', t); return;
+        const t = String(d.text || '').trim().slice(0, 2000); if (t) _appendPanelMsg('ai', t); return;
+      }
+      // 2026-12-06 단일 대화 표면 — 호스트(나비웹 홈)가 처리하는 대화를 이 창에 비춘다.
+      //   bubble: 같은 key 면 말풍선 내용을 바꾸고(진행 표시 → 결과), 없으면 새로 만든다. choices: 선택지 카드(누르면 호스트에 key·index 만 돌려준다).
+      if (d.type === 'hondi-embed-bubble' || d.type === 'hondi-embed-choices' || d.type === 'hondi-embed-choices-done') {
+        const key = String(d.key || '').slice(0, 24); if (!/^k[0-9]{1,6}$/.test(key)) return;
+        window.__hostRows = window.__hostRows || {};
+        if (d.type === 'hondi-embed-choices-done') { const c = window.__hostRows['c' + key]; if (c) { c.remove(); delete window.__hostRows['c' + key]; } return; }
+        if (d.type === 'hondi-embed-bubble') {
+          const t = String(d.text || '').trim().slice(0, 2000); if (!t) return;
+          const role = d.role === 'user' ? 'user' : 'ai', old = window.__hostRows[key];
+          if (old && old.isConnected) { old.textContent = t; msgList.scrollTop = msgList.scrollHeight; return; }
+          window.__hostRows[key] = _appendPanelMsg(role, t); return;
+        }
+        const labels = Array.isArray(d.labels) ? d.labels.slice(0, 6).map((x) => String(x || '').slice(0, 60)).filter(Boolean) : []; if (!labels.length) return;
+        const old = window.__hostRows['c' + key]; if (old) old.remove();
+        const box = document.createElement('div'); box.className = 'msg-row ai'; box.style.cssText = 'flex-direction:column;align-items:flex-start;gap:6px';
+        const q = document.createElement('div'); q.className = 'bubble bubble-ai'; q.textContent = String(d.question || '').slice(0, 300) || '선택해 주세요.'; box.appendChild(q);
+        const row = document.createElement('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+        labels.forEach((lb, i) => {
+          const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = lb;
+          bt.style.cssText = 'border:1px solid #0F8F7E;background:#fff;color:#0F8F7E;border-radius:16px;padding:6px 12px;font-size:14px;cursor:pointer;font-family:inherit';
+          bt.addEventListener('click', () => {
+            row.querySelectorAll('button').forEach((x) => { x.disabled = true; x.style.opacity = '.5'; }); bt.style.opacity = '1'; bt.style.background = '#0F8F7E'; bt.style.color = '#fff';
+            try { const o = (window.location.ancestorOrigins && window.location.ancestorOrigins[0]) || '*'; window.parent.postMessage({ type: 'hondi-embed-choice', key, index: i }, o); } catch (er) { /* 호스트 없음 */ }
+          });
+          row.appendChild(bt);
+        });
+        box.appendChild(row); msgList.appendChild(box); msgList.scrollTop = msgList.scrollHeight; window.__hostRows['c' + key] = box; return;
       }
       if (d.type === 'hondi-embed-sp') {
         const key = d.sp ? String(d.sp).slice(0, 80) : '', label = String(d.label || '').slice(0, 40);
@@ -5675,6 +5703,7 @@ function _messagesWithLocation(historyArr) {
       _setPanelGenerating(true);
       const r = await _embedDel.send(text, attachedList);
       bub.classList.remove('streaming'); _setPanelGenerating(false);
+      if (typeof r === 'string' && r.replace(/[\u2060\s]/g, '') === '' && r.indexOf('\u2060') >= 0) { bub.closest('.msg-row')?.remove(); return; }   // 2026-12-06 호스트가 말풍선을 직접 비춰 보이는 경우 — 자리표시만 거둔다
       bub.textContent = r == null ? (_embedDel.lastFailure && _embedDel.lastFailure() === 'noack' ? '화면의 나비와 연결되지 않았습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.' : '화면의 나비가 응답하지 않았습니다. 잠시 뒤 다시 시도해 주세요.') : (r || '처리했습니다.');
       return;
     }
