@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-05 18:54 KST · 기준 커밋 efdfbdf2
+- 갱신: 2026-12-05 18:59 KST · 기준 커밋 6d5d8505
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-05 Merge pull request #1372 from Openhash-Gopang/perf/chat-sync-do-store
+- 2026-12-05 perf: 폰↔PC 지시·기기 현황을 허브(Durable Object) 저장소로 — PocketBase 왕복 제거
 - 2026-12-05 Merge pull request #1371 from Openhash-Gopang/feat/chat-sync-fast
 - 2026-12-05 feat: 폰 지시를 열려 있는 페이지의 대화창에 입력(hondi-embed-type), 끼워 넣은 대화창은 폰 연결 제외
 - 2026-12-05 feat: 폰↔PC 동기화 즉시 전달 — ChatSyncHub(WebSocket 깨우기) + /chat/sync/ws
@@ -42,8 +44,6 @@
 - 2026-12-01 Merge pull request #1352 from Openhash-Gopang/feat/plan-credit-carryover-20261201
 - 2026-12-01 플랜 사용량 이월 + 소진 후 GDC 바로 차감, 앱에서 PC 요금·설명 화면 차단
 - 2026-12-01 Merge pull request #1351 from Openhash-Gopang/fix/store-mode-402-text-20261201
-- 2026-12-01 앱 모드: 한도 초과(402) 응답의 안내 문장을 상태 문장으로 바꿈
-- 2026-12-01 Merge pull request #1350 from Openhash-Gopang/feat/play-consumption-only-20261201
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
