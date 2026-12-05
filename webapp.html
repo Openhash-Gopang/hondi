@@ -3770,6 +3770,7 @@ window.closePDV = closePDV;
   setTimeout(() => import('/src/gopang/ui/pc-link.js').then((m) => m.initPcLink({
     append: (role, text) => _appendPanelMsg(role, text),
     scroll: () => { msgList.scrollTop = msgList.scrollHeight; },
+    reset: () => { msgList.innerHTML = ''; },   // 화면만 비운다(_panelHistory 는 그대로 — 패널을 닫을 때와 같은 방식)
     toast: (t) => { try { console.log('[PC연결]', t); } catch {} },
   })).catch((e) => console.warn('[PC연결] 초기화 실패:', e && e.message)), 2500);
   // ── 응답 중단(stop) 기능 — 2026-07-07 신설 ──────────────
@@ -4010,6 +4011,7 @@ window.closePDV = closePDV;
     // 되돌려 다음 open 때 openAIPanel()의 인사 분기가 다시 발동하게 한다.
     msgList.innerHTML = '';
     _panelGreeted = false;
+    import('/src/gopang/ui/pc-link.js').then((m) => m.resetView()).catch(() => {});   // 지워진 말풍선을 붙들고 있던 PC 지시 카드 목록도 비운다
     if (typeof window._clearTutorialWatchdog === 'function') window._clearTutorialWatchdog();
   }
   // _panelFull은 핸들 드래그 블록에서 선언되므로 여기서 전방 선언

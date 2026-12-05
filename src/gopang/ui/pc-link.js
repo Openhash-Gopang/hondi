@@ -8,7 +8,7 @@
  *  - 로그인·결제·제출·발급 같은 확인 단계는 PC 가 멈추고 폰에 승인 카드를 보낸다. 승인은 폰에서 한다.
  *  - 실제 동기화 로직은 mail 저장소의 chat-sync.js(PC 와 같은 파일)를 불러 쓴다.
  */
-const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205e';
+const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205f';
 
 function readCookie(name) {
   const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -23,6 +23,9 @@ export function pvtToken() {
 let CS = null, ui = null;
 const cards = new Map();   // 지시 id → 말풍선
 const sentTexts = new Set();   // 폰이 PC 로 보낸 글(PC 기록에서 되돌아온 같은 글을 다시 보이지 않으려고)
+
+/** 폰 화면의 PC 대화를 비운다 — PC 가 대화를 새로 시작했을 때, 그리고 패널을 닫을 때(화면은 깨끗하게, 맥락은 그대로). */
+export function resetView() { cards.clear(); sentTexts.clear(); }
 
 function loadScript() {
   return new Promise((res, rej) => {
@@ -87,11 +90,13 @@ export async function initPcLink(host) {
       // PC 대화창에서 PC 로 직접 입력한 대화(사용자 글·AI 답)도 이어 보여 준다. 폰이 보낸 지시와 그 답은 이미 폰에 있으므로 건너뛴다.
       onLog: (entries) => entries.forEach((e) => {
         const t = String(e.text || '').trim(); if (!t || e.cmd) return;
-        if (e.role === 'user') { if (!sentTexts.has(t)) host.append('user', `${e.label || '💻 PC'}: ${t}`); return; }
+        if (e.role === 'user') { if (!sentTexts.has(t) && ![...CS.cmds()].some((c) => String(c.text || '').trim() === t)) host.append('user', `${e.label || '💻 PC'}: ${t}`); return; }
         const dup = [...CS.cmds()].some((c) => c.result && (c.result.includes(t) || t.includes(c.result)));
         if (!dup) host.append('ai', `${e.label || '💻 PC'}: ${t}`);
       }),
       onPc: () => {},
+      // PC 화면이 새로 시작되면(새로 고침 등) 폰 화면의 PC 대화도 함께 비운다. 폰 AI 의 맥락(_panelHistory)은 건드리지 않는다.
+      onReset: () => { resetView(); try { ui.reset(); } catch {} },
     },
   });
   return true;
