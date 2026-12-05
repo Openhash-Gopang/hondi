@@ -40922,7 +40922,7 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
       const r = await _nabiComplete({ env, system: (universalN ? universalN + '\n\n' : '') + _NABI_BASE + ' 현재 시각(KST): ' + nowN, messages: clean, tools: _nabiTools({ helper: body.helper === true, noTools: body.noQuick === true }), maxTokens: 900, temperature: 0.2, onUsage: (u, m) => { try { env.AI_METER?.usage(u, m); } catch { /* 계량 실패가 답변을 막지 않는다 */ } } });
       const mapped = r.calls.length ? _nabiRoute(r.calls[0], { helper: body.helper === true, userText: last, asked }) : null;
       const llm = r.provider + ':' + r.model;
-      const send = (obj) => new Response(JSON.stringify({ ok: true, ...obj, via: 'nabi', llm, ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      const send = (obj) => new Response(JSON.stringify({ ok: true, ...obj, via: 'nabi', llm, ...(r.fallbacks && r.fallbacks.length ? { llmFallback: r.fallbacks } : {}), ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
       if (!mapped && r.text) return send({ reply: _assistStrip(r.text), route: { type: 'assistant' } });
       if (mapped && mapped.route.type === 'plan' && body.intent_done !== true) {
         try { const out = await _assistRunKSeries(env, { universal: universalN, query: mapped.route.goal, nowKST: nowN }); return send({ reply: out.reply, route: out.route, via: 'kseries' }); }

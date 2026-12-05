@@ -140,7 +140,7 @@ export async function nabiComplete({ env, system, messages, tools = [], maxToken
         const d = await res.json(); parsed = parseOpenAI(d);
         if (onUsage && d.usage) onUsage(d.usage, model);
       }
-      return { text: parsed.text, calls: parsed.calls, provider: p, model };
+      return { text: parsed.text, calls: parsed.calls, provider: p, model, fallbacks: errors };
     } catch (e) { errors.push(p + ':' + String(e && e.message || e).slice(0, 60)); }
     finally { clearTimeout(timer); }
   }
