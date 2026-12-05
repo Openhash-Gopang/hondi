@@ -50,6 +50,7 @@ import { makePocketBaseOrgSiteStore } from './src/worker/org-site-store.js';
 import { makeDocFormHandler } from './src/worker/doc-form-handler.js';
 import { makePdvBackupServer, makePocketBasePdvBackupStore } from './src/worker/pdv-backup-handler.js';
 import { makeTaskSyncServer } from './src/worker/task-sync-handler.js';
+import { makeChatSyncServer } from './src/worker/chat-sync-handler.js';
 import { makeAdminProposalsHandler } from './src/worker/admin-proposals-handler.js';
 import { makeAdminFeedbackHandler } from './src/worker/admin-feedback-handler.js';
 import { makePocketBaseDocFormStore } from './src/worker/doc-form-store.js';
@@ -1803,6 +1804,20 @@ async function handlePdvBackup(request, env, corsHeaders, op) {
 async function handleTaskSync(request, env, corsHeaders, op) {
   const body = await request.json().catch(() => null);
   const srv = makeTaskSyncServer({
+    auth: (b) => _kAuth.resolveGuid(env, b),
+    store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
+    secret: env.TASK_SYNC_KEY,
+  });
+  let r;
+  try { r = await srv[op](body); }
+  catch (e) { r = { status: 502, json: { ok: false, code: 'L1_ERROR', message: String(e.message || e).slice(0, 200) } }; }
+  return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
+}
+
+// POST /chat/sync/{presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase} — 폰↔PC 대화 동기화·원격 실행(2026-12-05). 암호화 키는 과제 동기화와 같은 TASK_SYNC_KEY.
+async function handleChatSync(request, env, corsHeaders, op) {
+  const body = await request.json().catch(() => null);
+  const srv = makeChatSyncServer({
     auth: (b) => _kAuth.resolveGuid(env, b),
     store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
     secret: env.TASK_SYNC_KEY,
@@ -15008,6 +15023,7 @@ export default {
     if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
     if (/^\/task\/sync\/(pull|push|erase|dlist|dget|dput|bget|bput)$/.test(pathname) && request.method === 'POST') return handleTaskSync(request, env, corsHeaders, pathname.split('/').pop());
+    if (/^\/chat\/sync\/(presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase)$/.test(pathname) && request.method === 'POST') return handleChatSync(request, env, corsHeaders, pathname.split('/').pop());
     if (pathname === '/capture/open' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'open');
     if (pathname === '/capture/get' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'get');
     if (pathname === '/capture/push' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'push');
