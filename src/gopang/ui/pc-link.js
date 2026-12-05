@@ -36,11 +36,12 @@ function loadScript() {
   });
 }
 
+const clean = (t) => (window.NaviClean ? window.NaviClean.clean(t) : String(t == null ? '' : t));
 function cardText(c) {
   const lab = CS.labelOf(c) || c.status;
   const head = `💻 ${lab}`;
-  if (c.status === 'done') return head + (c.result ? `\n${c.result}` : '');
-  if (c.status === 'failed') return head + (c.error ? `\n${c.error}` : '');
+  if (c.status === 'done') return head + (c.result ? `\n${clean(c.result)}` : '');
+  if (c.status === 'failed') return head + (c.error ? `\n${clean(c.error)}` : '');
   return head;
 }
 
@@ -130,9 +131,9 @@ export async function initPcLink(host) {
       // PC 대화창에서 PC 로 직접 입력한 대화(사용자 글·AI 답)도 이어 보여 준다. 폰이 보낸 지시와 그 답은 이미 폰에 있으므로 건너뛴다.
       onLog: (entries) => entries.forEach((e) => {
         const t = String(e.text || '').trim(); if (!t || e.cmd) return;
-        if (e.role === 'user') { if (!sentTexts.has(t) && ![...CS.cmds()].some((c) => String(c.text || '').trim() === t)) host.append('user', `${e.label || '💻 PC'}: ${t}`); return; }
+        if (e.role === 'user') { if (!sentTexts.has(t) && ![...CS.cmds()].some((c) => String(c.text || '').trim() === t)) host.append('user', `${e.label || '💻 PC'}: ${clean(t)}`); return; }
         const dup = [...CS.cmds()].some((c) => c.result && (c.result.includes(t) || t.includes(c.result)));
-        if (!dup) host.append('ai', `${e.label || '💻 PC'}: ${t}`);
+        if (!dup) host.append('ai', `${e.label || '💻 PC'}: ${clean(t)}`);
       }),
       onPc: () => {},
       // PC 화면이 새로 시작되면(새로 고침 등) 폰 화면의 PC 대화도 함께 비운다. 폰 AI 의 맥락(_panelHistory)은 건드리지 않는다.

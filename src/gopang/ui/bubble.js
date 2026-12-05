@@ -55,7 +55,7 @@ export function appendBubble(role, text, isHTML = false, senderName = null) {
   const bubble = document.createElement('div');
   bubble.className = `bubble bubble-${role}`;
   if (isHTML) bubble.innerHTML = text;
-  else        bubble.textContent = text;
+  else        bubble.textContent = (role === 'ai' && window.NaviClean) ? window.NaviClean.clean(text) : text;   // 보이는 AI 글은 중앙 정화기를 지난다(내부 표식 누출 방지)
 
   row.appendChild(bubble);
   list.appendChild(row);
