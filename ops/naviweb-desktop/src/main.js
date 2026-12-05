@@ -1,0 +1,127 @@
+/* 나비웹 데스크톱(Electron) — naviweb.kr/desktop 을 PC 프로그램으로 연다. (2026-12-06)
+ *
+ * 원칙
+ *  · 화면은 naviweb.kr 그대로다(저장소가 갱신되면 다음 불러오기에 반영). 프로그램은 웹 브라우저로는 못 하던 것만 더한다:
+ *    트레이 상주(창을 닫아도 폰 지시를 받는다), 로그인 시 자동 실행, 전역 단축키, 네이티브 알림, naviweb:// 링크, 자동 갱신.
+ *  · 사이트(naviweb.kr)는 10분마다 바뀌었는지 보고, 쓰는 중이 아닐 때 새로 불러온다. 프로그램 자체는 4시간마다 확인해 내려받고 다음 실행·종료 때 적용한다.
+ *  · 기밀 정보(PDV)·사이트 인증 대행은 이 프로그램의 다음 단계다(설계: 사용법 고급 24장). 이 버전은 그 바탕(앱 판별·내 PC 구분)만 둔다.
+ */
+'use strict';
+const path = require('path');
+const { app, BrowserWindow, Tray, Menu, shell, session, ipcMain, globalShortcut, net, nativeImage, powerMonitor, Notification } = require('electron');
+const C = require('./config.js');
+
+let win = null, tray = null, quitting = false, updater = null, updateReady = false, lastStamp = '', lastInput = Date.now();
+const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없이
+  file: () => path.join(app.getPath('userData'), 'settings.json'),
+  read() { try { return JSON.parse(require('fs').readFileSync(this.file(), 'utf8')); } catch (e) { return {}; } },
+  write(o) { try { require('fs').writeFileSync(this.file(), JSON.stringify(o)); } catch (e) { /* 저장 못 해도 계속 */ } },
+  get(k, d) { const v = this.read()[k]; return v === undefined ? d : v; },
+  set(k, v) { const o = this.read(); o[k] = v; this.write(o); },
+};
+
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+app.on('second-instance', (e, argv) => { showWindow(); const l = C.linkFromArgv(argv); if (l) openLink(l); });
+app.on('open-url', (e, url) => { e.preventDefault(); openLink(url); });   // macOS
+try { app.setAsDefaultProtocolClient(C.PROTOCOL); } catch (e) { /* 등록 못 해도 계속 */ }
+
+function openLink(l) { const u = C.deepLinkToUrl(l); if (u && win) { showWindow(); win.loadURL(u); } }
+function showWindow() { if (!win) createWindow(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
+function toggleWindow() { if (win && win.isVisible() && win.isFocused()) win.hide(); else showWindow(); }
+
+function createWindow() {
+  const b = store.get('bounds', { width: 1280, height: 860 });
+  win = new BrowserWindow({ ...b, minWidth: 900, minHeight: 600, show: !process.argv.includes('--hidden'), backgroundColor: '#ffffff', title: '나비웹',
+    icon: path.join(__dirname, '..', 'build', 'icon.png'), autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } });
+  win.webContents.setUserAgent(win.webContents.getUserAgent().replace(/\sElectron\/\S+/, '') + ' ' + C.UA_TOKEN + '/' + app.getVersion());
+  win.loadURL(C.START_URL);
+  win.webContents.on('will-navigate', (e, u) => { if (!C.isSiteUrl(u)) { e.preventDefault(); if (C.isExternalOk(u)) shell.openExternal(u); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow' }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('before-input-event', () => { lastInput = Date.now(); });
+  win.on('close', (e) => {   // 창을 닫아도 트레이에 남아 폰 지시를 계속 받는다. 처음 한 번만 알려 준다.
+    if (!quitting) {
+      e.preventDefault(); win.hide();
+      if (!store.get('trayNoticed', false)) { store.set('trayNoticed', true); notify('나비웹이 계속 실행 중입니다', '폰과 연동하려면 켜 둡니다. 완전히 끝내려면 트레이 아이콘의 "종료"를 누르세요.'); }
+    }
+  });
+  win.on('close', () => { if (win && !win.isMinimized() && !win.isMaximized()) store.set('bounds', win.getBounds()); });
+  win.on('closed', () => { win = null; });
+}
+function notify(title, body) { try { if (Notification.isSupported()) new Notification({ title, body, icon: path.join(__dirname, '..', 'build', 'icon.png') }).show(); } catch (e) { /* 알림 실패는 무시 */ } }
+
+function buildTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'tray.png')));
+  tray.setToolTip('나비웹');
+  tray.on('click', toggleWindow);
+  refreshTray();
+}
+function refreshTray() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '나비웹 열기', click: showWindow },
+    { label: '새로 고침', click: () => { showWindow(); win.webContents.reloadIgnoringCache(); } },
+    { type: 'separator' },
+    { label: '로그인 시 자동 실행', type: 'checkbox', checked: store.get('autostart', true), click: (m) => { store.set('autostart', m.checked); applyAutostart(); } },
+    { label: '이 PC는 내 PC입니다', type: 'checkbox', checked: store.get('ownPc', true), click: (m) => { store.set('ownPc', m.checked); if (win) win.webContents.reload(); } },
+    { type: 'separator' },
+    updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
+    { label: '버전 ' + app.getVersion(), enabled: false },
+    { type: 'separator' },
+    { label: '종료', click: () => { quitting = true; app.quit(); } },
+  ]));
+}
+function applyAutostart() { try { app.setLoginItemSettings({ openAtLogin: !!store.get('autostart', true), args: ['--hidden'] }); } catch (e) { /* 지원하지 않는 환경 */ } }
+
+// ── 프로그램 자체 업데이트(electron-updater, 설치본에서만) ─────────────────
+function setupUpdater() {
+  if (!app.isPackaged) return;
+  try {
+    updater = require('electron-updater').autoUpdater;
+    updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
+    updater.on('update-downloaded', () => { updateReady = true; refreshTray(); notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.'); });
+    updater.on('error', () => { /* 다음 주기에 다시 시도 */ });
+    checkUpdate(false); setInterval(() => checkUpdate(false), C.UPDATE_EVERY_MS);
+  } catch (e) { /* 업데이트 모듈이 없으면 건너뜀 */ }
+}
+function checkUpdate(manual) {
+  if (!updater) { if (manual) notify('나비웹', '설치본에서만 업데이트를 확인합니다.'); return; }
+  updater.checkForUpdates().then((r) => { if (manual && (!r || !r.updateInfo || r.updateInfo.version === app.getVersion())) notify('나비웹', '최신 버전입니다.'); }).catch(() => {});
+}
+
+// ── 사이트(naviweb.kr) 갱신 반영 ─────────────────────────────────────────
+function checkSite() {
+  if (!win) return;
+  const req = net.request({ method: 'HEAD', url: C.START_URL, session: session.fromPartition('persist:naviweb') });
+  req.on('response', (res) => {
+    const s = C.siteStamp(res.headers);
+    if (s && !lastStamp) lastStamp = s;
+    else if (C.shouldReload(lastStamp, s, Date.now() - lastInput, !win.isVisible())) { lastStamp = s; win.webContents.reloadIgnoringCache(); }
+  });
+  req.on('error', () => { /* 오프라인이면 다음에 */ });
+  req.end();
+}
+
+function setupSecurity() {
+  const ses = session.fromPartition('persist:naviweb');
+  ses.setPermissionRequestHandler((wc, perm, cb, details) => {   // 알림·마이크·카메라는 나비웹 사이트에만
+    const ok = C.isSiteUrl(details && details.requestingUrl) && ['notifications', 'media', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(perm);
+    cb(!!ok);
+  });
+  ses.setPermissionCheckHandler((wc, perm, origin) => C.isSiteUrl(origin) && ['notifications', 'media', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen'].includes(perm));
+}
+
+ipcMain.on('navi:info', (e) => { e.returnValue = { version: app.getVersion(), platform: process.platform, ownPc: !!store.get('ownPc', true) }; });
+ipcMain.on('navi:focus', () => showWindow());
+
+app.whenReady().then(() => {
+  setupSecurity(); createWindow(); buildTray(); applyAutostart(); setupUpdater();
+  try { globalShortcut.register(C.HOTKEY, toggleWindow); } catch (e) { /* 다른 프로그램이 쓰는 단축키면 건너뜀 */ }
+  setInterval(checkSite, C.SITE_CHECK_EVERY_MS); setTimeout(checkSite, 15000);
+  try { powerMonitor.on('resume', () => { setTimeout(checkSite, 5000); }); } catch (e) { /* 지원하지 않는 환경 */ }
+  const l = C.linkFromArgv(process.argv); if (l) openLink(l);
+});
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) { /* 이미 해제됨 */ } });
+app.on('window-all-closed', () => { /* 트레이에 남는다 */ });
+app.on('activate', showWindow);
