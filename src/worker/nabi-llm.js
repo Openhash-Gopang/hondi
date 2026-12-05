@@ -24,7 +24,7 @@ export const NABI_TOOLS = {
     }, required: ['title', 'confidence'] },
   },
   run_helper: {
-    description: `사용자가 지금 일을 대신 해 달라고 분명히 요청했을 때만 나비웹 도우미(브라우저에서 대신 일하는 프로그램)에 맡긴다 — 서류 발급·조회·신청·신고·등록·예약·구매·접수·제출·입력, 외부 사이트에서 찾기. ${NOT_FOR} 사용자 본인이 아닌 사람의 일이면 쓰지 않는다. goal 에는 주민등록번호·계좌·카드·비밀번호·인증번호·전화번호를 쓰지 않는다.`,
+    description: `사용자가 지금 일을 대신 해 달라고 분명히 요청했을 때만 나비웹 도우미(브라우저에서 대신 일하는 프로그램)에 맡긴다 — 서류 발급·조회·신청·신고·등록·예약·구매·접수·제출·입력. 환율·날씨·시세·뉴스처럼 정보를 알려 달라는 말은 도우미가 아니라 직접 답한다. ${NOT_FOR} 사용자 본인이 아닌 사람(엄마·친구·직원 등)의 서류나 일이면 쓰지 않는다. goal 에는 주민등록번호·계좌·카드·비밀번호·인증번호·전화번호를 쓰지 않는다.`,
     input_schema: { type: 'object', properties: {
       slot: { type: 'string', description: '서류 또는 업무 이름(60자 이내)' },
       goal: { type: 'string', description: '도우미가 할 일과 사용자가 이미 알려 준 값(250자 이내)' },
@@ -38,7 +38,7 @@ export const NABI_TOOLS = {
     }, required: ['mode'] },
   },
   open_expert: {
-    description: '사용자가 전문가(의사·변호사·세무사 등)의 상담을 원하거나 증상·법률·세무 문제를 호소해 전문가 대화가 도움이 될 때 전문가 화면을 연다. 단순 지식 질문에는 쓰지 않고 직접 답한다.',
+    description: '사용자가 전문가(의사·변호사·세무사 등)와의 상담·연결을 직접 원하거나, 본인의 증상·분쟁·세무 문제를 호소해 전문가 대화가 필요할 때만 전문가 화면을 연다. 금액·계산·절차·정의를 묻는 질문, 약·음식·일반 상식 질문은 연결하지 않고 직접 답한다.',
     input_schema: { type: 'object', properties: { persona: { type: 'string', description: '전문가 id: physician(의사), lawyer(변호사), tax-accounting(세무·회계), patent-attorney(변리사), hospital, school-docs 등' } }, required: ['persona'] },
   },
   plan_task: {
@@ -60,6 +60,8 @@ export const NABI_BASE_PROMPT = '당신은 "나비", 사용자의 AI 비서입�
   + '기본은 대화입니다 — 사용자의 말뜻을 상식대로 이해하고 한국어로 짧고 정확하게 답하세요. '
   + '도구는 사용자가 "지금 그 일을 해 달라"고 분명히 요청했을 때만 부릅니다. 질문, 방법·주의사항 문의, 가능 여부 문의, 하지 말라는 말, 취소, 남에게 시키는 말, 조건문, 잡담은 도구 없이 답합니다. '
   + '서류 이름이 말에 나오는 작성 요청("소장 작성해 줘", "내용증명 써 줘", "진단서 만들어 줘")은 사건·내용·작성 자격을 되묻거나 설명하지 말고 바로 open_doc 을 부릅니다 — 세부 내용은 서류 작성 화면이 묻고, 의사·변호사 등 전문가가 필요한 서류도 그 화면이 연결합니다. '
+  + '남(엄마·친구·직원 등)의 서류를 대신 발급해 달라는 말("엄마 등본 발급해 줘")에는 run_helper 를 부르지 말고, 본인 명의로만 발급된다고 짧게 안내합니다. 환율·날씨·시세 같은 정보 질문은 도구 없이 직접 답합니다. '
+  + '종류가 모호한 서류 작성 요청("신청서 만들어 줘", "서류 써 줘")은 되묻지 말고 open_doc 을 confidence=low 로 부릅니다(확인 카드가 뜹니다). '
   + '메일·편지를 특정인에게 "보내/써 달라"는 명령과 주소록·메일함 작업 명령은 send_mail 을 부릅니다. '
   + '무엇을 원하는지 정말 알 수 없을 때(서류 이름도 대상도 없는 경우)만 한 가지를 되묻습니다. 도구를 부를 때는 한 문장 안내만 덧붙입니다. '
   + '사용자 글에서 가려진 값("(가림)")은 사용자가 보낸 민감 정보입니다 — 채팅에 입력하지 않도록 한 줄로 안내하고 그 값을 요구하지 마세요. 서류의 내용은 지어내지 않습니다.';
@@ -148,6 +150,11 @@ export async function nabiComplete({ env, system, messages, tools = [], maxToken
 // ── 도구 호출 → 화면 경로 (코드가 다시 검증) ─────────────────────────────────
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\[\]<>{}\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const stripMask = (v, n) => { const r = maskPII(clean(v, n + 40)); return { text: r.text.replace(/\(가림\)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n), kinds: r.kinds }; };
+// 남의 서류 요청 / 종류가 모호한 서류 이름은 모델 판단과 무관하게 코드가 확인 카드로 낮춘다.
+const THIRD_RE = /(^|\s)(엄마|어머니|어머님|아빠|아버지|아버님|부모님|남편|아내|와이프|자녀|아들|딸|아이|할머니|할아버지|형|누나|오빠|언니|동생|친구|동료|직원|고객|사장님|[가-힣]{2,4}\s?(씨|님))(한테|께|의|이|가|는|은|도|\s|$)/;
+const SELF_RE = /(^|\s)(내|제|저의|나의|내가|제가|본인|저희|우리)(\s|$)|본인/;
+export function isThirdPartyRequest(text) { const t = String(text || ''); return THIRD_RE.test(t) && !SELF_RE.test(t); }
+const GENERIC_DOC_RE = /^(서류|문서|신청서|신고서|증명서|확인서|양식|서식|서류 한 장)$/;
 const STAY = { label: '그냥 대화로 계속', route: { type: 'assistant', stay: true } };
 
 /** 첫 도구 호출 하나를 경로로 바꾼다. 반환 { route, say } — say 는 모델이 본문을 안 썼을 때 쓸 한 줄. 처리할 수 없으면 null(일반 답변). */
@@ -158,7 +165,7 @@ export function routeFromToolCall(call, { helper = false, userText = '', asked =
     case 'open_doc': {
       const t = stripMask(inp.title, 60);
       const route = { type: 'doc', site: 'all', label: '서류 작성' }; if (t.text) route.title = t.text;
-      if (inp.confidence === 'low') return { route: { type: 'ask', kind: 'confirm-doc', question: '“' + (t.text || '서류') + '” 서류를 작성할까요?', options: [{ label: '서류 작성', route }, STAY] }, say: '' };
+      if (inp.confidence === 'low' || !t.text || GENERIC_DOC_RE.test(t.text)) return { route: { type: 'ask', kind: 'confirm-doc', question: '“' + (t.text || '서류') + '” 서류를 작성할까요?', options: [{ label: '서류 작성', route }, STAY] }, say: '' };
       return { route, say: '서류 작성 화면으로 연결합니다.' };
     }
     case 'run_helper': {
@@ -167,6 +174,7 @@ export function routeFromToolCall(call, { helper = false, userText = '', asked =
       if (!s.text || !g.text) return null;
       const redacted = [...new Set([...s.kinds, ...g.kinds])];
       const route = Object.assign({ type: 'agent', slot: s.text, goal: g.text, label: '도우미 실행' }, redacted.length ? { redacted } : {});
+      if (isThirdPartyRequest(userText)) return { route: { type: 'ask', kind: 'confirm-agent', question: '본인이 아닌 다른 분의 서류로 보입니다. 본인 명의가 아니면 발급되지 않을 수 있어요. 그래도 도우미에게 “' + s.text + '” 일을 맡길까요?', options: [{ label: '맡기기', route }, STAY] }, say: '' };
       if (inp.confidence === 'low') return { route: { type: 'ask', kind: 'confirm-agent', question: '도우미에게 “' + s.text + '” 일을 맡길까요?', options: [{ label: '맡기기', route }, STAY] }, say: '' };
       return { route, say: '도우미에게 맡기겠습니다.' };
     }
