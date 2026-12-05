@@ -236,6 +236,7 @@ export function mountChatInput(container, config = {}) {
     fileAccept: config.fileAccept || DEFAULT_FILE_ACCEPT,
     multiple: config.multiple !== false,
     allowStop: config.allowStop !== false,
+    onCameraClick: typeof config.onCameraClick === 'function' ? config.onCameraClick : null,
     micEnabled: config.micEnabled !== false,
     autoSendOnSilence: config.autoSendOnSilence !== false,
     readonlyUntilFocus: !!config.readonlyUntilFocus,
@@ -351,7 +352,10 @@ export function mountChatInput(container, config = {}) {
     _syncState();
   }
   attachBtn.addEventListener('click', () => fileInput.click());
-  cameraBtn.addEventListener('click', () => cameraInput.click());
+  cameraBtn.addEventListener('click', () => {
+    try { if (typeof cfg.onCameraClick === 'function' && cfg.onCameraClick() === true) return; } catch (e) { /* 훅 오류는 기본 카메라로 */ }   // 호스트가 폰 카메라로 돌릴 수 있게(2026-12-06)
+    cameraInput.click();
+  });
   fileInput.addEventListener('change', (e) => Array.from(e.target.files || []).forEach(_addAttachedFile));
   cameraInput.addEventListener('change', (e) => Array.from(e.target.files || []).forEach(_addAttachedFile));
   attachRemoveBtn.addEventListener('click', _clearAttachPreview);
@@ -542,6 +546,7 @@ export function mountChatInput(container, config = {}) {
   return {
     getText: () => input.value,
     setText: (text) => { input.value = text || ''; _syncState(); },
+    addFile: (f) => _addAttachedFile(f),   // 밖에서 만든 파일(폰 카메라로 찍어 온 사진 등)을 첨부한다
     clear: () => { input.value = ''; _clearAttachPreview(); _syncState(); },
     focusInput: () => input.focus(),
     isMicActive: () => micActive,

@@ -8,7 +8,7 @@
  *  - 로그인·결제·제출·발급 같은 확인 단계는 PC 가 멈추고 폰에 승인 카드를 보낸다. 승인은 폰에서 한다.
  *  - 실제 동기화 로직은 mail 저장소의 chat-sync.js(PC 와 같은 파일)를 불러 쓴다.
  */
-const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205f';
+const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261206b';
 
 function readCookie(name) {
   const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -74,6 +74,46 @@ function renderCard(c) {
   ui.scroll();
 }
 
+/** 사진을 긴 변 maxSide 이하 JPEG 로 줄여 base64 문자열(머리글 없음)을 돌려준다. 상한(maxB64)을 넘으면 화질·크기를 더 낮춘다. */
+export async function shrinkPhoto(file, maxSide = 1280, maxB64 = 600000) {
+  const bmp = await createImageBitmap(file);
+  let side = maxSide, q = 0.78;
+  for (let i = 0; i < 6; i++) {
+    const k = Math.min(1, side / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', q), b64 = url.slice(url.indexOf(',') + 1);
+    if (b64.length <= maxB64) { try { bmp.close(); } catch (e) { /* 무시 */ } return b64; }
+    side = Math.round(side * 0.8); q = Math.max(0.5, q - 0.08);
+  }
+  throw new Error('사진을 충분히 줄이지 못했습니다');
+}
+const photoCards = new Map();   // 사진 요청 id → 카드
+/** PC 대화창이 폰 카메라로 사진을 요청하면 폰에 카드를 띄운다. 촬영·전송은 사용자가 단추를 눌러야만 한다. */
+function renderPhotoReqs(asked) {
+  const ids = new Set(asked.map((p) => p.id));
+  for (const [id, b] of photoCards) if (!ids.has(id)) { if (!b.dataset.done) b.remove(); photoCards.delete(id); }
+  asked.forEach((p) => {
+    if (photoCards.has(p.id)) return;
+    const b = ui.append('ai', ''); if (!b) return; photoCards.set(p.id, b);
+    b.textContent = '💻 PC 대화창이 사진을 요청했습니다.' + (p.note ? ` (${p.note})` : '') + '\n사진은 PC 대화창으로만 전달되고, 10분 안에 서버에서 지워집니다. 찍기 전에 사진에 다른 사람 얼굴·주민번호 등이 나오지 않게 해 주세요.';
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
+    const done = (t) => { b.dataset.done = '1'; b.textContent = t; };
+    const mk = (label, primary, fn) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = label;
+      x.style.cssText = 'padding:6px 14px;border-radius:8px;border:1px solid #1A73E8;font:inherit;cursor:pointer;' + (primary ? 'background:#1A73E8;color:#fff' : 'background:#fff;color:#1A73E8'); x.onclick = fn; row.appendChild(x); return x; };
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+    inp.onchange = async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      row.querySelectorAll('button').forEach((y) => { y.disabled = true; });
+      try { const data = await shrinkPhoto(f); await CS.photoPut(p.id, 'image/jpeg', data); done('📷 사진을 PC 대화창으로 보냈습니다.'); }
+      catch (e) { ui.toast((e && e.message) || '사진을 보내지 못했습니다'); row.querySelectorAll('button').forEach((y) => { y.disabled = false; }); }
+    };
+    mk('📷 촬영해서 보내기', true, () => inp.click());
+    mk('거절', false, () => { CS.photoCancel(p.id).then(() => done('사진 요청을 거절했습니다.'), () => {}); });
+    b.appendChild(row); b.appendChild(inp); ui.scroll();
+  });
+}
+
 /**
  * @param {{append:(role:string,text:string)=>HTMLElement, scroll:()=>void, toast:(t:string)=>void}} host
  */
@@ -99,6 +139,7 @@ export async function initPcLink(host) {
       onReset: () => { resetView(); try { ui.reset(); } catch {} },
     },
   });
+  CS.onPhotoReq(renderPhotoReqs);
   return true;
 }
 
