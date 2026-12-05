@@ -1,7 +1,7 @@
 // 폰↔PC 대화 동기화·원격 실행 서버 — 인증·암호화·켜진 PC 확인·가져가기·승인은 폰만·대화 기록 합치기 (2026-12-05)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeChatSyncServer, ONLINE_MS, QUEUE_TTL_MS, MAX_CMDS } from '../src/worker/chat-sync-handler.js';
+import { makeChatSyncServer, ONLINE_MS, QUEUE_TTL_MS, MAX_CMDS, PHOTO_TTL_MS, MAX_PHOTO_B64 } from '../src/worker/chat-sync-handler.js';
 
 const GUID = '2601:db80:ab12:c3d4:e5f6:1a2b:3c4d:5e6f';
 const OTHER = '2601:db80:0000:1111:2222:3333:4444:5555';
@@ -199,4 +199,42 @@ test('기기에 설치된 앱 종류(desktop·android)를 기록하고, 알 수 
   const d = r.json.devices, by = (id) => d.find((x) => x.id === id);
   assert.equal(by(PHONE).app, 'android'); assert.equal(by(PC).app, 'desktop'); assert.equal(by(PC2).app, '');
   assert.deepEqual((await s.devices({})).json.devices.map((x) => x.app).sort(), ['', 'android', 'desktop']);
+});
+
+test('사진 채널: PC 요청 → 폰 올림 → PC 가 한 번 가져가면 서버에서 지워진다', async () => {
+  const { s, store } = setup(); await online(s);
+  const q = await s.photo_req({ device: PC, note: '영수증' }); assert.equal(q.status, 200);
+  const id = q.json.photo.id;
+  assert.equal((await s.photo_take({ device: PC, id })).json.code, 'NOT_READY');
+  assert.equal((await s.photo_put({ device: PC, id, mime: 'image/jpeg', data: 'AAAA' })).json.code, 'NOT_PHONE');
+  assert.equal((await s.photo_put({ device: PHONE, id, mime: 'image/gif', data: 'AAAA' })).json.code, 'BAD_MIME');
+  assert.equal((await s.photo_put({ device: PHONE, id, mime: 'image/jpeg', data: 'A'.repeat(MAX_PHOTO_B64 + 1) })).status, 413);
+  const put = await s.photo_put({ device: PHONE, id, mime: 'image/jpeg', data: '/9j/4AAQ' }); assert.equal(put.json.photo.status, 'ready'); assert.equal(put.json.photo.data, undefined);
+  assert.equal((await s.photo_put({ device: PHONE, id, mime: 'image/jpeg', data: '/9j/4AAQ' })).json.code, 'NOT_ASKED');
+  assert.equal((await s.photo_list({ device: PC })).json.photos[0].status, 'ready');
+  assert.equal((await s.photo_take({ device: PC2, id })).json.code, 'NOT_PC');
+  const got = await s.photo_take({ device: PC, id }); assert.equal(got.json.data, '/9j/4AAQ'); assert.equal(got.json.mime, 'image/jpeg');
+  assert.equal((await s.photo_take({ device: PC, id })).status, 404);
+  assert.equal([...store.m.keys()].filter((x) => x.includes('cpho2')).length, 0);
+});
+test('사진 채널: 켜진 폰이 없으면 요청을 받지 않고, 10분이 지나면 지운다, 저장은 암호문', async () => {
+  const { s, tick, store } = setup();
+  await s.presence({ device: PC, kind: 'pc' });
+  assert.equal((await s.photo_req({ device: PC })).json.code, 'PHONE_OFFLINE');
+  await online(s);
+  const id = (await s.photo_req({ device: PC })).json.photo.id;
+  await s.photo_put({ device: PHONE, id, mime: 'image/png', data: 'iVBORw0KGgo=' });
+  const row = [...store.m.entries()].find(([k]) => k.includes('cpho2'))[1]; assert.ok(!String(row.data).includes('iVBOR'));
+  tick(PHOTO_TTL_MS + 1000);
+  await s.presence({ device: PHONE, kind: 'phone' }); await s.presence({ device: PC, kind: 'pc' });
+  assert.deepEqual((await s.photo_list({ device: PC })).json.photos, []);
+  assert.equal((await s.photo_put({ device: PHONE, id, mime: 'image/png', data: 'iVBORw0KGgo=' })).json.code, 'NO_REQUEST');
+});
+test('사진 채널: 폰이 거절하면 자료 없이 끝나고, 같은 PC 의 새 요청은 지난 요청을 대체한다', async () => {
+  const { s } = setup(); await online(s);
+  const a = (await s.photo_req({ device: PC })).json.photo.id;
+  assert.equal((await s.photo_cancel({ device: PHONE, id: a })).json.photo.status, 'cancelled');
+  const b = (await s.photo_req({ device: PC })).json.photo.id, c = (await s.photo_req({ device: PC })).json.photo.id;
+  const ids = (await s.photo_list({ device: PHONE })).json.photos.map((x) => x.id);
+  assert.ok(!ids.includes(b) && ids.includes(c));
 });
