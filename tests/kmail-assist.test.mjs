@@ -187,7 +187,7 @@ test('worker.js: force_intent 요청은 AC 를 거치지 않고 K-Series 를 먼
   const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   const i = w.indexOf('body.force_intent === true && !docSnap');
   assert.ok(i > 0);
-  assert.ok(i < w.indexOf('const quick = (body.noQuick || docSnap)'));
+  assert.ok(i < w.indexOf('const quick = (body.noQuick || docSnap || toolsMode)'));
   assert.match(w.slice(i, i + 1200), /_assistRunKSeries\(env, \{ universal: universalF/);
 });
 
