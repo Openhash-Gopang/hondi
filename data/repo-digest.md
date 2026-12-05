@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 08:26 KST · 기준 커밋 35b47c80
+- 갱신: 2026-12-06 08:38 KST · 기준 커밋 3dd12716
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1391 from Openhash-Gopang/feat/chat-sync-photo
+- 2026-12-06 feat(chat-sync): 사진 채널 — PC 가 폰 카메라 사진을 요청·수령(암호화, 10분 만료, 1회 수령 후 삭제)
 - 2026-12-06 Merge pull request #1390 from Openhash-Gopang/feat/naviweb-desktop
 - 2026-12-06 feat(desktop): 나비웹 데스크톱 프로그램(Electron) 0.1 + 기기의 앱 종류 기록
 - 2026-12-06 Merge pull request #1389 from Openhash-Gopang/feat/panel-projection
@@ -42,8 +44,6 @@
 - 2026-12-05 perf: 폰↔PC 지시·기기 현황을 허브(Durable Object) 저장소로 — PocketBase 왕복 제거
 - 2026-12-05 Merge pull request #1371 from Openhash-Gopang/feat/chat-sync-fast
 - 2026-12-05 feat: 폰 지시를 열려 있는 페이지의 대화창에 입력(hondi-embed-type), 끼워 넣은 대화창은 폰 연결 제외
-- 2026-12-05 feat: 폰↔PC 동기화 즉시 전달 — ChatSyncHub(WebSocket 깨우기) + /chat/sync/ws
-- 2026-12-05 Merge pull request #1370 from Openhash-Gopang/fix/pc-link-log
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
