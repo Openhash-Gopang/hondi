@@ -42,3 +42,10 @@ const MASK_CASES = [
 test('서버·클라이언트 마스킹 사본 일치 벡터', () => {
   for (const [t, want, kinds] of MASK_CASES) { const r = maskPII(t); assert.equal(r.text, want, t); assert.deepEqual(r.kinds, kinds, t); }
 });
+
+test('worker.js: /kmail/assist 는 빠른 규칙·AI 호출보다 먼저 서버에서 가리고, 응답에 masked 종류를 싣는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(w, /_maskPII\(clean\[i\]\.content\)[\s\S]{0,400}const last = clean\[clean\.length - 1\]\.content;[\s\S]{0,3000}_assistQuick\(last/);
+  assert.ok((w.match(/\.\.\._mk/g) || []).length >= 4);
+});
