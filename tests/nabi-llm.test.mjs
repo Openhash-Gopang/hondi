@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { nabiComplete, providerOrder, toolList, routeFromToolCall, buildAnthropicBody, buildOpenAIBody, parseAnthropic, parseOpenAI, NABI_BASE_PROMPT, NABI_TOOLS } from '../src/worker/nabi-llm.js';
+import { isThirdPartyRequest, nabiComplete, providerOrder, toolList, routeFromToolCall, buildAnthropicBody, buildOpenAIBody, parseAnthropic, parseOpenAI, NABI_BASE_PROMPT, NABI_TOOLS } from '../src/worker/nabi-llm.js';
 
 const ok = (j) => ({ ok: true, status: 200, json: async () => j });
 const fail = (s) => ({ ok: false, status: s, json: async () => ({}) });
@@ -65,4 +65,20 @@ test('worker.js 배선: 도구 경로는 개인 점검 신호가 없을 때만, 
   assert.match(w, /if \(toolsMode && !assistSignals\.length\)/);
   assert.match(w, /const quick = \(body\.noQuick \|\| docSnap \|\| toolsMode\)/);
   assert.match(w, /NAVI_ASSIST_DEFAULT = '(?:legacy|tools)'/);
+});
+
+test('코드 검증: 남의 서류 요청·모호한 서류 이름은 확인 카드로 낮춘다', () => {
+  const R = (name, input, o) => routeFromToolCall({ name, input }, { helper: true, userText: '', asked: 0, ...o });
+  for (const t of ['엄마 등본 발급해 줘', '친구 등본 떼 줘', '홍길동 씨 가족관계증명서 발급해 줘', '남편 초본 발급해 줘']) assert.equal(isThirdPartyRequest(t), true, t);
+  for (const t of ['등본 발급해 줘', '내 등본 발급해 줘', '내 주민등록등본이랑 가족관계증명서 발급해 줘', '엄마 계좌 말고 내 등본 발급해 줘', '아이디 찾기', '제가 엄마 대신 등본 발급할게요']) assert.equal(isThirdPartyRequest(t), false, t);
+  const a = R('run_helper', { slot: '주민등록등본 발급', goal: '등본 발급', confidence: 'high' }, { userText: '엄마 등본 발급해 줘' }).route;
+  assert.equal(a.type, 'ask'); assert.equal(a.kind, 'confirm-agent'); assert.equal(a.options[0].route.type, 'agent'); assert.equal(a.options[1].route.stay, true);
+  assert.equal(R('run_helper', { slot: '주민등록등본 발급', goal: '등본 발급', confidence: 'high' }, { userText: '등본 발급해 줘' }).route.type, 'agent');
+  const d = R('open_doc', { title: '신청서', confidence: 'high' }).route; assert.equal(d.type, 'ask'); assert.equal(d.kind, 'confirm-doc');
+  assert.equal(R('open_doc', { title: '', confidence: 'high' }).route.type, 'ask');
+  assert.equal(R('open_doc', { title: '전학 신청서', confidence: 'high' }).route.type, 'doc');
+});
+test('도구 설명: 정보 조회는 도우미가 아니라 직접 답, 전문가는 상담 요청일 때만', () => {
+  assert.doesNotMatch(NABI_TOOLS.run_helper.description, /외부 사이트에서 찾기/); assert.match(NABI_TOOLS.run_helper.description, /환율/);
+  assert.match(NABI_TOOLS.open_expert.description, /금액·계산/); assert.match(NABI_BASE_PROMPT, /confidence=low/);
 });
