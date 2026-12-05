@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 07:04 KST · 기준 커밋 348e6df5
+- 갱신: 2026-12-06 07:08 KST · 기준 커밋 847914d8
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1381 from Openhash-Gopang/test/mask-wiring2
+- 2026-12-06 test: /kmail/assist 서버 마스킹 배선 회귀 시험
 - 2026-12-06 Merge pull request #1379 from Openhash-Gopang/fix/intent-structured
 - 2026-12-06 fix: 홈 요청 처리를 AI 앞뒤 결정적 층으로 정리 — 서버 마스킹, 의심 없는 명령형만 규칙, 태그 깊이 스캔, 전문가 id 검증, 서류 이름 추출
 - 2026-12-06 Merge pull request #1378 from Openhash-Gopang/fix/expert-ids-unify
@@ -42,8 +44,6 @@
 - 2026-12-05 Merge pull request #1362 from Openhash-Gopang/feat/plan-final-20261205
 - 2026-12-05 계획서 DB: 최종본 저장(/procedures/final) — 검증 중 상태, 서로 다른 사용자 3명이면 자동 승인
 - 2026-12-05 Merge pull request #1361 from Openhash-Gopang/feat/plan-seed-20261205
-- 2026-12-05 계획서 DB: 첫 계획서 초안(민사 소송 소장 접수)과 초안 올리기 스크립트
-- 2026-12-05 Merge pull request #1360 from Openhash-Gopang/feat/plan-db-design-20261205
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
