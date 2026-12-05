@@ -1819,12 +1819,32 @@ async function handleTaskSync(request, env, corsHeaders, op) {
 const _CHAT_GUID_RE = /^[A-Za-z0-9:._-]{3,100}$/;   // pdv-backup-handler 의 GUID_RE 와 같다
 const _CHAT_SYNC_WAKE = new Set(['cmd_put', 'cmd_update', 'cmd_decide', 'cmd_cancel', 'log_push']);
 function _chatHubStub(env, guid) { return env.CHAT_SYNC_HUB.get(env.CHAT_SYNC_HUB.idFromName('cs:' + guid)); }
+// 지시·승인·기기 현황(10분짜리 임시 데이터)은 PocketBase 왕복(건당 약 1초)을 피해 ChatSyncHub 의 저장소에 둔다 — 값은 기존대로 암호화된 채 오가고,
+// 계정마다 허브가 하나라 쓰고 바로 읽어도 항상 같은 값이다. 대화 기록(pdv/clog2-)처럼 오래 두는 것만 PocketBase 에 남긴다(2026-12-05, 폰↔PC 즉시 전달).
+const _CHAT_HOT_PREFIXES = ['pdv/ccmd2-', 'pdv/cpres2-'];
+function _chatRoutedStore(env) {
+  const cold = makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) });
+  const isHot = (n) => _CHAT_HOT_PREFIXES.some((p) => String(n).startsWith(p));
+  const rpc = async (guid, body) => {
+    const r = await _chatHubStub(env, guid).fetch('https://chat-sync-hub/store', { method: 'POST', body: JSON.stringify(body) });
+    if (!r.ok) throw new Error('허브 저장소 오류 (HTTP ' + r.status + ')');
+    return r.json();
+  };
+  return {
+    get: (g, n) => (isHot(n) && env.CHAT_SYNC_HUB ? rpc(g, { op: 'get', name: n }).then((x) => x.row || null) : cold.get(g, n)),
+    put: (g, n, row) => (isHot(n) && env.CHAT_SYNC_HUB ? rpc(g, { op: 'put', name: n, row }).then(() => {}) : cold.put(g, n, row)),
+    list: (g, p) => (isHot(p) && env.CHAT_SYNC_HUB ? rpc(g, { op: 'list', prefix: p }).then((x) => x.metas.map((m) => m.name)) : cold.list(g, p)),
+    listMeta: (g, p) => (isHot(p) && env.CHAT_SYNC_HUB ? rpc(g, { op: 'list', prefix: p }).then((x) => x.metas) : cold.listMeta(g, p)),
+    remove: (g, n) => (isHot(n) && env.CHAT_SYNC_HUB ? rpc(g, { op: 'remove', name: n }).then(() => {}) : cold.remove(g, n)),
+    count: (g) => cold.count(g),
+  };
+}
 async function handleChatSync(request, env, corsHeaders, op, ctx) {
   const body = await request.json().catch(() => null);
   const seen = {};
   const srv = makeChatSyncServer({
     auth: async (b) => { const a = await _kAuth.resolveGuid(env, b); if (a && a.ok) seen.guid = String(a.guid); return a; },
-    store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
+    store: _chatRoutedStore(env),
     secret: env.TASK_SYNC_KEY,
   });
   let r;
@@ -14131,12 +14151,26 @@ export class ChatSyncHub {
       for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch (e) { /* 끊긴 소켓 무시 */ } }
       return new Response('ok');
     }
+    if (url.pathname === '/store' && request.method === 'POST') {   // 지시·기기 현황 저장소(암호문만 들어온다)
+      let b = {}; try { b = await request.json(); } catch { return new Response('bad json', { status: 400 }); }
+      const st = this.ctx.storage, key = 's:' + String(b.name || b.prefix || '');
+      if (b.op === 'get') { const row = await st.get(key); return Response.json({ row: row || null }); }
+      if (b.op === 'put') { await st.put(key, { data: b.row && b.row.data, size: b.row && b.row.size, ts: Number(b.row && b.row.ts) || Date.now() }); await st.setAlarm(Date.now() + 24 * 3600 * 1000); return Response.json({ ok: true }); }
+      if (b.op === 'remove') { await st.delete(key); return Response.json({ ok: true }); }
+      if (b.op === 'list') { const m = await st.list({ prefix: key }); return Response.json({ metas: [...m.entries()].map(([k, v]) => ({ name: k.slice(2), ts: Number(v && v.ts) || 0 })) }); }
+      return new Response('bad op', { status: 400 });
+    }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     const proto = request.headers.get('Sec-WebSocket-Protocol') || '';
     return new Response(null, { status: 101, webSocket: client, headers: proto ? { 'Sec-WebSocket-Protocol': proto } : {} });
+  }
+  async alarm() {   // 하루가 지난 임시 데이터를 지운다
+    const m = await this.ctx.storage.list({ prefix: 's:' }), cut = Date.now() - 24 * 3600 * 1000; let left = 0;
+    for (const [k, v] of m.entries()) { if ((Number(v && v.ts) || 0) < cut) await this.ctx.storage.delete(k); else left++; }
+    if (left) await this.ctx.storage.setAlarm(Date.now() + 24 * 3600 * 1000);
   }
   async webSocketMessage(ws, message) { if (message === 'ping') { try { ws.send('pong'); } catch (e) { /* 무시 */ } } }
   async webSocketClose(ws, code) { try { ws.close(code); } catch (e) { /* 이미 닫힘 */ } }
