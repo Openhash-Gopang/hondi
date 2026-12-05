@@ -14729,7 +14729,7 @@ export default {
     //    컬렉션 자체는 pb_migrations/1783500001~003로 생성됨(더 이상
     //    관리자 패널 수동 생성 불필요) ──
     // 서류 검색의 서술형 문장 풀이(2026-12-05) — 설명을 서류 이름으로 바꿔 준다. 로그인·사용량 계량.
-    if (pathname === '/doc-find/expand' && request.method === 'POST')
+    if ((pathname === '/doc-find/expand' || pathname === '/doc-find/expert') && request.method === 'POST')
       return _metered(env, ctx, 'doc-find', (menv) => makeDocFindHandler({ kAuth: _kAuth,
         llm: (messages) => deepseekChatText({ env: menv, apiKey: menv.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages, max_tokens: 400, temperature: 0.1, timeoutMs: 20000, fallbackText: '' }) }).handle(request, url, menv, corsHeaders));
     // 표준 업무 절차 DB(2026-11-26) — procedure_maps 와 별개. 검색은 승인분만, 쓰기는 로그인, 승인은 관리자.
