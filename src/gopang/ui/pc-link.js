@@ -22,6 +22,7 @@ export function pvtToken() {
 
 let CS = null, ui = null;
 const cards = new Map();   // 지시 id → 말풍선
+const sentTexts = new Set();   // 폰이 PC 로 보낸 글(PC 기록에서 되돌아온 같은 글을 다시 보이지 않으려고)
 
 function loadScript() {
   return new Promise((res, rej) => {
@@ -82,7 +83,13 @@ export async function initPcLink(host) {
     host: {
       render: (cmds) => cmds.slice().reverse().forEach((c) => { if (cards.has(c.id) || CS.isActive(c)) renderCard(c); }),
       // PC 대화창에서 나온 PC 쪽 답변을 이어 보여 준다(폰이 올린 지시의 사용자 말풍선은 이미 폰에 있다)
-      onLog: (entries) => entries.forEach((e) => { if (e.role === 'ai' && e.text && !e.cmd) host.append('ai', `${e.label || '💻 PC'}: ${e.text}`); }),
+      // PC 대화창에서 PC 로 직접 입력한 대화(사용자 글·AI 답)도 이어 보여 준다. 폰이 보낸 지시와 그 답은 이미 폰에 있으므로 건너뛴다.
+      onLog: (entries) => entries.forEach((e) => {
+        const t = String(e.text || '').trim(); if (!t || e.cmd) return;
+        if (e.role === 'user') { if (!sentTexts.has(t)) host.append('user', `${e.label || '💻 PC'}: ${t}`); return; }
+        const dup = [...CS.cmds()].some((c) => c.result && (c.result.includes(t) || t.includes(c.result)));
+        if (!dup) host.append('ai', `${e.label || '💻 PC'}: ${t}`);
+      }),
       onPc: () => {},
     },
   });
@@ -95,6 +102,6 @@ export function pcLinked() { return !!(CS && pvtToken() && CS.pcOnline()); }
 /** 글을 PC 로 보낸다. 성공하면 true, PC 가 꺼져 있는 등 못 보내면 false(폰 AI 가 이어서 처리). */
 export async function sendToPc(text) {
   if (!pcLinked()) return false;
-  try { const c = await CS.sendToPc(text); renderCard(c); return true; }
+  try { sentTexts.add(String(text).trim()); const c = await CS.sendToPc(text); renderCard(c); return true; }
   catch (e) { if (!/PC_OFFLINE/.test(String(e && e.message))) ui.toast('PC 로 보내지 못했습니다'); return false; }
 }
