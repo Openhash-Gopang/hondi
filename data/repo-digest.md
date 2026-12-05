@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-05 18:24 KST · 기준 커밋 95ef1370
+- 갱신: 2026-12-05 18:38 KST · 기준 커밋 1353c37d
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-05 Merge pull request #1370 from Openhash-Gopang/fix/pc-link-log
+- 2026-12-05 fix: 폰에서 PC 직접 입력 대화 이어 보기(로그 역할명 assistant 처리, 중복 제거)
 - 2026-12-05 Merge pull request #1369 from Openhash-Gopang/feat/chat-sync-phone
 - 2026-12-05 feat: 폰 입력창을 PC 대화창으로 — PC 켜짐 시 지시 전송, 승인 카드(pc-link.js)
 - 2026-12-05 Merge pull request #1368 from Openhash-Gopang/feat/chat-sync-since
@@ -42,8 +44,6 @@
 - 2026-12-01 안드로이드 앱 소비 전용 모드 — 앱 안에서는 결제 화면·안내를 보이지 않음
 - 2026-12-01 Merge pull request #1349 from Openhash-Gopang/fix/android-target36-20261201
 - 2026-12-01 build(android): 대상 API 36으로 상향 (플레이 새 앱 요건), AGP 8.10.1 / Gradle 8.11.1
-- 2026-11-30 Merge pull request #1348 from Openhash-Gopang/fix/schedule-device-first-20261130
-- 2026-11-30 feat(schedule): 일정 원본은 이 기기에만 저장한다
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
