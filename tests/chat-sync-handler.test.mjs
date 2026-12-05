@@ -176,3 +176,17 @@ test('지우기는 이 계정의 것만 모두 지운다', async () => {
   assert.equal(r.json.removed, 4);   // 기기 현황 2 + 지시 1 + 대화 기록 1
   assert.equal([...store.m.keys()].length, 1);   // 다른 계정의 기기 현황은 남는다
 });
+
+test('지시 목록: since 를 주면 그 뒤에 바뀐 것만 돌려주고, 전체 id 와 maxTs 를 알려 준다', async () => {
+  const { s, tick } = setup(); await online(s);
+  tick(10); const a = (await s.cmd_put({ device: PHONE, text: 'a' })).json.cmd;
+  tick(10); const b = (await s.cmd_put({ device: PHONE, text: 'b' })).json.cmd;
+  const all = (await s.cmd_list({})).json;
+  assert.equal(all.cmds.length, 2); assert.deepEqual([...all.ids].sort(), [a.id, b.id].sort());
+  const none = (await s.cmd_list({ since: all.maxTs })).json;
+  assert.deepEqual(none.cmds, []); assert.equal(none.ids.length, 2);
+  tick(10); await s.cmd_claim({ device: PC, id: a.id });
+  const some = (await s.cmd_list({ since: all.maxTs })).json;
+  assert.deepEqual(some.cmds.map((c) => c.id), [a.id]); assert.equal(some.cmds[0].status, 'running');
+  assert.ok(some.maxTs > all.maxTs);
+});
