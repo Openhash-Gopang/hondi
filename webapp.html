@@ -257,6 +257,7 @@ function _updateLogoutBtn() {
 }
 </script>
 <script src="/embed-delegate.js?v=20261123a"></script>
+<script async src="https://mail.naviweb.kr/display-clean.js?v=20261206a"></script><!-- 중앙 정화기: 보이는 AI 글의 내부 표식 제거(mail 저장소) -->
 <script src="/gwp-registry.js?v=20261015"></script>
 <!-- pdv-store.js는 GWP_REGISTRY(위 스크립트) 로드 이후여야 classify()가 서비스 분류를
      제대로 찾는다. record.js의 _recordPDV()가 발행하는 'gopang:pdv-recorded' 이벤트를
@@ -4098,7 +4099,7 @@ window.closePDV = closePDV;
     div.className = 'msg-row ' + role;
     const b = document.createElement('div');
     b.className = 'bubble bubble-' + role;
-    b.textContent = text;
+    b.textContent = (role === 'ai' && window.NaviClean) ? NaviClean.clean(text) : text;
     div.appendChild(b);
     msgList.appendChild(div);
     msgList.scrollTop = msgList.scrollHeight;
