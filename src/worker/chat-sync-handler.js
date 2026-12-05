@@ -84,11 +84,12 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
   }
   const deviceKind = async (g, id) => (await devices(g)).find((d) => d.id === id) || null;
 
-  /** 대기열 전체(최대 MAX_CMDS)를 읽고 만료를 반영한다. */
-  async function loadCmds(g) {
+  /** 대기열(최대 MAX_CMDS)에서 since 보다 나중에 바뀐 것만 읽고 만료를 반영한다. 목록 조회 1번 + 바뀐 것만 읽기라 자주 불러도 가볍다. */
+  async function loadCmdsSince(g, since = 0) {
     const metas = (await store.listMeta(g.guid, CMD_PREFIX)).slice(0, MAX_CMDS * 2);
     const t = now(), out = [];
     for (const m of metas) {
+      if (!(m.ts > since)) continue;
       const c = await readJson(g, m.name); if (!c || !ID_RE.test(String(c.id))) continue;
       if (c.status === 'queued' && t - c.created > QUEUE_TTL_MS) {
         c.status = 'expired'; c.updated = t; c.note = '지시를 가져갈 PC 가 없어 만료되었습니다.';
@@ -96,8 +97,9 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
       }
       out.push(c);
     }
-    return out.sort((a, b) => b.created - a.created);
+    return { cmds: out.sort((a, b) => b.created - a.created), ids: metas.map((m) => idOf(m.name, CMD_PREFIX)).filter(Boolean), maxTs: metas.reduce((x, m) => Math.max(x, m.ts), 0) };
   }
+  const loadCmds = async (g) => (await loadCmdsSince(g, 0)).cmds;
   const pub = (c) => ({ id: c.id, text: c.text, from: c.from, target: c.target || '', status: c.status, created: c.created, updated: c.updated,
     claimedBy: c.claimedBy || '', notes: c.notes || [], result: c.result || '', note: c.note || '', approval: c.approval || null });
 
@@ -142,10 +144,12 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
       await writeJson(g, cmdName(c.id), c);
       return ok({ cmd: pub(c) });
     },
+    /** body.since 를 주면 그 뒤에 바뀐 지시만 돌려준다. 화면은 ids 에 없는 것은 지우고, maxTs 를 다음 since 로 쓴다. */
     async cmd_list(body) {
       const g = await gate(body); if (g.e) return g.e;
-      const devs = await devices(g);
-      return ok({ cmds: (await loadCmds(g)).map(pub), pcOnline: devs.some((d) => d.kind === 'pc' && d.online) });
+      const devs = await devices(g), since = Number.isFinite(body.since) ? body.since : 0;
+      const r = await loadCmdsSince(g, since);
+      return ok({ cmds: r.cmds.map(pub), ids: r.ids, maxTs: r.maxTs, pcOnline: devs.some((d) => d.kind === 'pc' && d.online) });
     },
 
     /** PC: 대기 중인 지시를 가져간다. 두 PC 가 동시에 가져가면 먼저 기록된 쪽만 이긴다. */
