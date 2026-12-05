@@ -26,8 +26,10 @@ function isExternalOk(u) {
 function deepLinkToUrl(link) {
   let x; try { x = new URL(String(link)); } catch (e) { return null; }
   if (x.protocol !== PROTOCOL + ':') return null;
+  if (x.hostname !== 'open') return null;   // 허용한 동작은 open 하나뿐
   const p = x.searchParams.get('path') || '/desktop';
   if (!/^\/[A-Za-z0-9._\-\/]*(?:[?#][A-Za-z0-9._\-\/=&%#]*)?$/.test(p) || p.startsWith('//')) return null;
+  if (/(^|\/)(\.|%2e){2}(\/|$|[?#])/i.test(p)) return null;   // 상위 경로(..)로 거슬러 오르는 주소는 쓰지 않는다
   const url = 'https://naviweb.kr' + p;
   return isSiteUrl(url) ? url : null;
 }

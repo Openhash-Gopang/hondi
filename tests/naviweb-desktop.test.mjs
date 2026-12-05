@@ -19,6 +19,7 @@ test('naviweb:// 링크는 허용한 경로만 사이트 주소로 바뀐다', (
   assert.equal(C.deepLinkToUrl('naviweb://open'), 'https://naviweb.kr/desktop');
   for (const l of ['naviweb://open?path=//evil.com', 'naviweb://open?path=https://evil.com', 'naviweb://open?path=/a b', 'https://naviweb.kr/desktop', 'naviweb://open?path=/..%2F..%2F']) { const r = C.deepLinkToUrl(l); assert.ok(r === null || r.startsWith('https://naviweb.kr/'), l); }
   assert.equal(C.deepLinkToUrl('naviweb://open?path=//evil.com'), null);
+  assert.equal(C.deepLinkToUrl('naviweb://open?path=/a/../../x'), null); assert.equal(C.deepLinkToUrl('naviweb://evil'), null); assert.equal(C.deepLinkToUrl('naviweb://open?path=/desktop%23stock'), 'https://naviweb.kr/desktop#stock');
   assert.equal(C.linkFromArgv(['a.exe', '--hidden', 'naviweb://open?path=/desktop']), 'naviweb://open?path=/desktop'); assert.equal(C.linkFromArgv(['a.exe']), '');
 });
 test('사이트 갱신: 바뀌었고 숨겨져 있거나 2분 이상 쓰지 않을 때만 새로 불러온다', () => {
