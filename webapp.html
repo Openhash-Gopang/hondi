@@ -3750,6 +3750,11 @@ window.closePDV = closePDV;
   // panelChatInput은 import가 끝나야 채워지므로, 그 전에 열기/닫기 등이
   // 일어날 수 있는 모든 호출부에서 optional chaining으로 방어한다.
   let panelChatInput = null;
+  window.__phoneCam = () => {
+    if (!window.__phonePhotoOn || window.parent === window) return false;
+    try { window.parent.postMessage({ type: 'hondi-embed-photo-req' }, window.__hondiHostOrigin || '*'); } catch (e) { return false; }
+    return true;
+  };
   const _panelChatInputReady = import('/src/gopang/ui/chat-input.js').then((mod) => {
     panelChatInput = mod.mountChatInput(document.getElementById('ai-panel-input-slot'), {
       theme: mod.THEME_HONDI_BLUE,
@@ -3761,6 +3766,7 @@ window.closePDV = closePDV;
       readonlyUntilFocus: true, // 패널 슬라이드업 애니메이션 중 키보드가 불쑥 뜨는 것 방지(원본 동작 유지)
       onSend: (text, files) => _sendToAI(text, files),
       onStop: () => _stopPanelGeneration(),
+      onCameraClick: () => window.__phoneCam ? window.__phoneCam() : false,   // 폰 연동 중이면 카메라 단추 = 폰 카메라(2026-12-06)
     });
   }).catch((e) => {
     console.error('[AI패널] chat-input.js 로드 실패:', e.message);
@@ -5564,6 +5570,15 @@ function _messagesWithLocation(historyArr) {
       if (d.type === 'hondi-embed-ctx') {   // 호스트가 알려 준 현재 화면 — 대화 기록은 건드리지 않고 상태만 갱신
         window.__hondiEmbedScreen = { ok: d.ok !== false, rev: d.rev | 0, text: String(d.text || '').slice(0, 6000), at: Date.now() };
         if (window.__ctxWait) window.__ctxWait();
+        return;
+      }
+      // 폰 카메라(2026-12-06): 호스트가 폰 연동 상태를 알리면(cap) 카메라 단추가 폰에 사진을 요청하고(req), 폰에서 찍은 사진이 오면(photo) 이 창의 첨부로 붙는다.
+      if (d.type === 'hondi-embed-photo-cap') { window.__phonePhotoOn = d.on === true; return; }
+      if (d.type === 'hondi-embed-photo') {
+        const m = String(d.mime || ''), du = String(d.dataUrl || '');
+        if (!/^image\/(jpeg|png|webp)$/.test(m) || du.indexOf('data:' + m + ';base64,') !== 0 || du.length > 1400000) return;
+        try { const bin = atob(du.slice(du.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          const f = new File([u8], String(d.name || 'phone-photo.jpg').slice(0, 60), { type: m }); if (panelChatInput && panelChatInput.addFile) panelChatInput.addFile(f); } catch (x) { /* 손상된 사진은 버린다 */ }
         return;
       }
       if (d.type === 'hondi-embed-say') {   // 호스트가 대화창에 AI 말풍선 한 줄을 보여 준다(모델 호출 없음) — 예: 서류 제출 안내의 첫 문구
