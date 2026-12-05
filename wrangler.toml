@@ -196,6 +196,17 @@ class_name = "DeviceLinkSessionDO"
 tag = "v2"
 new_sqlite_classes = ["DeviceLinkSessionDO"]
 
+# 2026-12-05 신설 — 폰↔PC 대화 동기화(chat-sync)를 즉시 전달하는 허브. 계정(guid)마다 인스턴스 하나, 폰·PC 가 WebSocket 으로 붙어 있다가
+# 지시·승인·답이 바뀔 때 "깨우기"만 받고 바로 새로 읽는다(3~6초 주기 확인을 대체). 내용은 싣지 않는다 — 암호화된 본문은 기존 /chat/sync/* 로만 오간다.
+# 별도 태그(v3)로 추가 — 앞의 마이그레이션은 건드리지 않는다.
+[[durable_objects.bindings]]
+name = "CHAT_SYNC_HUB"
+class_name = "ChatSyncHub"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ChatSyncHub"]
+
 # 2026-08-31 신설 — 공문 메일(기관과의 이메일 왕래) 발신용. worker.js
 # handleAdminLetterSendEmail이 env.EMAIL.send()로 호출한다.
 # ★ 배포 전 필수 — 코드만으로는 끝나지 않는다, 아래 두 가지는 Cloudflare

@@ -1815,17 +1815,40 @@ async function handleTaskSync(request, env, corsHeaders, op) {
 }
 
 // POST /chat/sync/{presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase} — 폰↔PC 대화 동기화·원격 실행(2026-12-05). 암호화 키는 과제 동기화와 같은 TASK_SYNC_KEY.
-async function handleChatSync(request, env, corsHeaders, op) {
+// 바뀐 뒤에는 ChatSyncHub(WebSocket)에 "깨우기"를 보내 폰·PC 가 바로 새로 읽게 한다(2026-12-05, 3~6초 지연 제거).
+const _CHAT_GUID_RE = /^[A-Za-z0-9:._-]{3,100}$/;   // pdv-backup-handler 의 GUID_RE 와 같다
+const _CHAT_SYNC_WAKE = new Set(['cmd_put', 'cmd_update', 'cmd_decide', 'cmd_cancel', 'log_push']);
+function _chatHubStub(env, guid) { return env.CHAT_SYNC_HUB.get(env.CHAT_SYNC_HUB.idFromName('cs:' + guid)); }
+async function handleChatSync(request, env, corsHeaders, op, ctx) {
   const body = await request.json().catch(() => null);
+  const seen = {};
   const srv = makeChatSyncServer({
-    auth: (b) => _kAuth.resolveGuid(env, b),
+    auth: async (b) => { const a = await _kAuth.resolveGuid(env, b); if (a && a.ok) seen.guid = String(a.guid); return a; },
     store: makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }),
     secret: env.TASK_SYNC_KEY,
   });
   let r;
   try { r = await srv[op](body); }
   catch (e) { r = { status: 502, json: { ok: false, code: 'L1_ERROR', message: String(e.message || e).slice(0, 200) } }; }
+  if (r.status === 200 && seen.guid && _CHAT_SYNC_WAKE.has(op) && env.CHAT_SYNC_HUB) {
+    const wake = _chatHubStub(env, seen.guid).fetch('https://chat-sync-hub/notify', { method: 'POST', body: JSON.stringify({ op, device: body && body.device }) }).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(wake);
+  }
   return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
+}
+
+// GET /chat/sync/ws (WebSocket) — 로그인 토큰은 주소가 아니라 Sec-WebSocket-Protocol 머리글("pvt.<토큰의 base64url>")로 받는다.
+async function handleChatSyncWs(request, env) {
+  if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
+  if (!env.CHAT_SYNC_HUB) return new Response('hub not bound', { status: 503 });
+  const proto = request.headers.get('Sec-WebSocket-Protocol') || '';
+  const m = /(?:^|,\s*)(pvt\.([A-Za-z0-9_-]{8,2000}))/.exec(proto);
+  if (!m) return new Response('login required', { status: 401 });
+  let token = '';
+  try { const b = m[2].replace(/-/g, '+').replace(/_/g, '/'); token = atob(b + '='.repeat((4 - b.length % 4) % 4)); } catch { return new Response('bad token', { status: 400 }); }
+  const a = await _kAuth.resolveGuid(env, { phone_verify_token: token });
+  if (!a || !a.ok || !_CHAT_GUID_RE.test(String(a.guid))) return new Response('unauthorized', { status: 401 });
+  return _chatHubStub(env, String(a.guid)).fetch('https://chat-sync-hub/ws', { headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': m[1] } });
 }
 
 // POST /pdv/relay/pull { guid, phone_verify_token | gopang_token }        → { items: [{ id, sealed }] }  (지우지 않는다)
@@ -14097,6 +14120,29 @@ class _MatchChannelBase {
 export class MatchDemandChannel extends _MatchChannelBase {}
 export class MatchRegionChannel extends _MatchChannelBase {}
 
+// ── ChatSyncHub — 폰↔PC 대화 동기화 "깨우기" 허브(2026-12-05). 계정당 하나. 내용은 싣지 않고 바뀌었다는 신호만 보낸다.
+export class ChatSyncHub {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/notify' && request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      const msg = JSON.stringify({ t: 'wake', op: String(b.op || '').slice(0, 20), device: String(b.device || '').slice(0, 40) });
+      for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch (e) { /* 끊긴 소켓 무시 */ } }
+      return new Response('ok');
+    }
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    const proto = request.headers.get('Sec-WebSocket-Protocol') || '';
+    return new Response(null, { status: 101, webSocket: client, headers: proto ? { 'Sec-WebSocket-Protocol': proto } : {} });
+  }
+  async webSocketMessage(ws, message) { if (message === 'ping') { try { ws.send('pong'); } catch (e) { /* 무시 */ } } }
+  async webSocketClose(ws, code) { try { ws.close(code); } catch (e) { /* 이미 닫힘 */ } }
+  async webSocketError() { /* 무시 */ }
+}
+
 // ── DeviceLinkSessionDO — device-link 세션 전용 강한 일관성 저장소 ──────
 // 2026-07-28 신설 — 근본 원인 실사로 발견: KV(env.QR_SESSIONS_KV)는
 // "최종적 일관성"이라, 한 엣지에서 쓴 값이 다른 엣지에 전파되는 데
@@ -15023,7 +15069,8 @@ export default {
     if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
     if (/^\/task\/sync\/(pull|push|erase|dlist|dget|dput|bget|bput)$/.test(pathname) && request.method === 'POST') return handleTaskSync(request, env, corsHeaders, pathname.split('/').pop());
-    if (/^\/chat\/sync\/(presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase)$/.test(pathname) && request.method === 'POST') return handleChatSync(request, env, corsHeaders, pathname.split('/').pop());
+    if (pathname === '/chat/sync/ws' && request.method === 'GET') return handleChatSyncWs(request, env);
+    if (/^\/chat\/sync\/(presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase)$/.test(pathname) && request.method === 'POST') return handleChatSync(request, env, corsHeaders, pathname.split('/').pop(), ctx);
     if (pathname === '/capture/open' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'open');
     if (pathname === '/capture/get' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'get');
     if (pathname === '/capture/push' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'push');
