@@ -1,9 +1,13 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 07:44 KST · 기준 커밋 98436558
+- 갱신: 2026-12-06 08:26 KST · 기준 커밋 35b47c80
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1390 from Openhash-Gopang/feat/naviweb-desktop
+- 2026-12-06 feat(desktop): 나비웹 데스크톱 프로그램(Electron) 0.1 + 기기의 앱 종류 기록
+- 2026-12-06 Merge pull request #1389 from Openhash-Gopang/feat/panel-projection
+- 2026-12-06 feat(webapp): 대화창이 호스트가 비춰 주는 말풍선·선택지를 받는다(단일 대화 표면 1단계)
 - 2026-12-06 Merge pull request #1388 from Openhash-Gopang/fix/haiku-400
 - 2026-12-06 chore(nabi): Haiku 오류 본문을 폴백 사유에 포함
 - 2026-12-06 Merge pull request #1387 from Openhash-Gopang/feat/nabi-llm-diag
@@ -40,10 +44,6 @@
 - 2026-12-05 feat: 폰 지시를 열려 있는 페이지의 대화창에 입력(hondi-embed-type), 끼워 넣은 대화창은 폰 연결 제외
 - 2026-12-05 feat: 폰↔PC 동기화 즉시 전달 — ChatSyncHub(WebSocket 깨우기) + /chat/sync/ws
 - 2026-12-05 Merge pull request #1370 from Openhash-Gopang/fix/pc-link-log
-- 2026-12-05 fix: 폰에서 PC 직접 입력 대화 이어 보기(로그 역할명 assistant 처리, 중복 제거)
-- 2026-12-05 Merge pull request #1369 from Openhash-Gopang/feat/chat-sync-phone
-- 2026-12-05 feat: 폰 입력창을 PC 대화창으로 — PC 켜짐 시 지시 전송, 승인 카드(pc-link.js)
-- 2026-12-05 Merge pull request #1368 from Openhash-Gopang/feat/chat-sync-since
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
