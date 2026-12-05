@@ -1839,11 +1839,24 @@ function _chatRoutedStore(env) {
     count: (g) => cold.count(g),
   };
 }
+// 같은 토큰의 인증 결과를 60초만 기억한다 — 인증마다 프로필 조회(PocketBase)가 들어가 요청당 0.5초 안팎이 걸렸다(2026-12-05). 분실 신고로 인한 해제는 최대 60초 늦게 반영된다.
+const _chatAuthCache = new Map();
+async function _chatAuth(env, b) {
+  const t = b && b.phone_verify_token, now = Date.now();
+  const hit = t && _chatAuthCache.get(t);
+  if (hit && hit.until > now) return hit.a;
+  const a = await _kAuth.resolveGuid(env, b);
+  if (t && a && a.ok) {
+    if (_chatAuthCache.size > 200) for (const [k, v] of _chatAuthCache) if (v.until <= now) _chatAuthCache.delete(k);
+    _chatAuthCache.set(t, { a, until: now + 60000 });
+  }
+  return a;
+}
 async function handleChatSync(request, env, corsHeaders, op, ctx) {
   const body = await request.json().catch(() => null);
   const seen = {};
   const srv = makeChatSyncServer({
-    auth: async (b) => { const a = await _kAuth.resolveGuid(env, b); if (a && a.ok) seen.guid = String(a.guid); return a; },
+    auth: async (b) => { const a = await _chatAuth(env, b); if (a && a.ok) seen.guid = String(a.guid); return a; },
     store: _chatRoutedStore(env),
     secret: env.TASK_SYNC_KEY,
   });
@@ -1866,7 +1879,7 @@ async function handleChatSyncWs(request, env) {
   if (!m) return new Response('login required', { status: 401 });
   let token = '';
   try { const b = m[2].replace(/-/g, '+').replace(/_/g, '/'); token = atob(b + '='.repeat((4 - b.length % 4) % 4)); } catch { return new Response('bad token', { status: 400 }); }
-  const a = await _kAuth.resolveGuid(env, { phone_verify_token: token });
+  const a = await _chatAuth(env, { phone_verify_token: token });
   if (!a || !a.ok || !_CHAT_GUID_RE.test(String(a.guid))) return new Response('unauthorized', { status: 401 });
   return _chatHubStub(env, String(a.guid)).fetch('https://chat-sync-hub/ws', { headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': m[1] } });
 }
