@@ -8,7 +8,7 @@
  *  - 로그인·결제·제출·발급 같은 확인 단계는 PC 가 멈추고 폰에 승인 카드를 보낸다. 승인은 폰에서 한다.
  *  - 실제 동기화 로직은 mail 저장소의 chat-sync.js(PC 와 같은 파일)를 불러 쓴다.
  */
-const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205b';
+const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205e';
 
 function readCookie(name) {
   const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -76,6 +76,7 @@ function renderCard(c) {
  */
 export async function initPcLink(host) {
   if (CS || !pvtToken()) return false;
+  if (window.parent !== window) return false;   // PC 화면 안에 끼워 넣은 대화창(iframe)은 PC 쪽이다 — 스스로 폰이 되어 지시를 PC 로 되돌려 보내지 않는다
   ui = host;
   try { CS = await loadScript(); } catch (e) { console.warn('[PC연결]', e.message); return false; }
   CS.start({
