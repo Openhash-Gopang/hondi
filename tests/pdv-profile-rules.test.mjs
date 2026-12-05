@@ -59,3 +59,18 @@ test('키를 지정하지 않은 도우미 조회는 생년월일·뒷자리 첫
   assert.match(html, /PROFILE_PLAIN = \['name', 'sido', 'address', 'zip', 'phone', 'email'\]/);
   assert.match(html, /m\.keys\.length \? m\.keys : PROFILE_PLAIN/);
 });
+
+test('건강 정보: 혈액형·신장·체중 항목과 값 검사', () => {
+  for (const k of ['blood', 'height', 'weight']) assert.ok(F.includes(k), k);
+  assert.equal(R.valid('blood', 'A'), 'A');
+  assert.equal(R.valid('blood', 'ab형'), 'AB');
+  assert.equal(R.valid('blood', 'Rh+ O'), 'O+');
+  assert.equal(R.valid('blood', 'B-'), 'B-');
+  assert.equal(R.valid('blood', 'C'), '');
+  assert.equal(R.valid('height', '172.5'), '172.5');
+  assert.equal(R.valid('height', '172cm'), '172');
+  assert.equal(R.valid('height', '20'), '');
+  assert.equal(R.valid('weight', '68 kg'), '68');
+  assert.equal(R.valid('weight', '500'), '');
+  assert.equal(R.valid('weight', '약 60'), '');
+});
