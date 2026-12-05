@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 08:40 KST · 기준 커밋 0f3a2291
+- 갱신: 2026-12-06 08:47 KST · 기준 커밋 ea8de9a9
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1393 from Openhash-Gopang/fix/panel-display-clean
+- 2026-12-06 fix: 폰·패널 말풍선에도 중앙 정화기 적용(내부 표식 누출 방지)
 - 2026-12-06 Merge pull request #1392 from Openhash-Gopang/feat/panel-phone-photo
 - 2026-12-06 feat(panel): 폰 연동 중 카메라 단추=폰 카메라, 폰 쪽 사진 요청 카드(촬영·압축·전송은 사용자 조작)
 - 2026-12-06 Merge pull request #1391 from Openhash-Gopang/feat/chat-sync-photo
@@ -42,8 +44,6 @@
 - 2026-12-05 fix: 폰 화면 초기화 — PC 가 대화를 새로 시작하면 폰의 PC 대화도 비우고, 패널을 닫을 때 지시 카드 목록도 비움
 - 2026-12-05 Merge pull request #1373 from Openhash-Gopang/perf/chat-sync-auth-cache
 - 2026-12-05 perf: 폰↔PC 동기화 인증 결과 60초 기억(요청당 프로필 조회 제거)
-- 2026-12-05 Merge pull request #1372 from Openhash-Gopang/perf/chat-sync-do-store
-- 2026-12-05 perf: 폰↔PC 지시·기기 현황을 허브(Durable Object) 저장소로 — PocketBase 왕복 제거
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
