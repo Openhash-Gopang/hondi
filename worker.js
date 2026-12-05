@@ -30,6 +30,7 @@ import { migrateTestData as _migrateTestData, mergeKmailSettings as _mergeKmailS
 import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWords, repairStoredText as _kmailRepairStoredText } from './src/worker/mime-text.js';
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
+import { maskPII as _maskPII } from './src/worker/pii-mask.js';
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { makeDocFindHandler } from './src/worker/doc-find.js';
@@ -40877,6 +40878,10 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   const clean = messages.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
     .slice(-12).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
   if (!clean.length || clean[clean.length - 1].role !== 'user') return _err(400, 'MISSING_FIELD', '마지막은 사용자 메시지여야 합니다', corsHeaders);
+  // 민감 값(주민·카드·계좌·전화·비밀번호·인증번호)은 어떤 AI 호출보다 먼저 서버에서 가린다 — 클라이언트가 이미 가렸어도 여기서 한 번 더(2026-12-06, 개인 전용 LLM 방침)
+  let _maskedKinds = [];
+  for (let i = 0; i < clean.length; i++) { const r = _maskPII(clean[i].content); clean[i].content = r.text; if (i === clean.length - 1) _maskedKinds = r.kinds; }
+  const _mk = _maskedKinds.length ? { masked: _maskedKinds } : {};
   const last = clean[clean.length - 1].content;
   const assistSignals = _assistLines(body.assist_lines);   // 나만의 AI 비서 점검 신호(코드가 계산, 형식만 재검증)
 
@@ -40898,11 +40903,11 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
     const nowF = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
     try {
       const out = await _assistRunKSeries(env, { universal: universalF, query: String(last).slice(0, 300), nowKST: nowF });
-      return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
     } catch (e) { return _err(502, 'KSERIES_FAILED', 'K-Series 호출 실패: ' + ((e && e.message) || e), corsHeaders); }
   }
   const quick = (body.noQuick || docSnap) ? null : _assistQuick(last, { asked, helper: body.helper === true });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
-  if (quick) return new Response(JSON.stringify({ ok: true, reply: '', route: quick, via: 'rule' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+  if (quick) return new Response(JSON.stringify({ ok: true, reply: '', route: quick, via: 'rule', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 
   // 2) 나머지는 AC-PRO-CORE 가 판단
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
@@ -40932,14 +40937,14 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
     if (ki) {
       try {
         const out = await _assistRunKSeries(env, { universal, query: ki.query, nowKST });
-        return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+        return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
       } catch (e) { console.warn('[kmail-assist] K-Series 실패 — AC 답으로 대체:', e && e.message); }
     }
   }
   const editRoute = docSnap ? _assistDocEdit(reply, docSnap, last) : null;
   const agentRoute = body.helper === true ? _assistAgentTask(reply) : null;   // 2026-11-26: 화면이 도우미 연결을 알린 때만
   const route = editRoute || agentRoute || _assistFinalize(_assistRoute(reply), last, { asked });
-  return new Response(JSON.stringify({ ok: true, reply: route.type === 'ask' ? '' : _assistStrip(reply), route, via: 'ac' }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+  return new Response(JSON.stringify({ ok: true, reply: route.type === 'ask' ? '' : _assistStrip(reply), route, via: 'ac', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 }
 
 // K-Intent(SP-19) → K-Compose(SP-20) 순차 호출. 각 단계는 SP 본문을 system 으로, 내부 위임 신호를 user 로 보낸다(call-ai.js 의 _forwardSwitchSP 와 같은 입력).

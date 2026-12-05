@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeDocFindHandler, parseNames, parseExpert, EXPERT_IDS, MAX_NAMES } from '../src/worker/doc-find.js';
+import { makeDocFindHandler, parseNames, parseExpert, parseExpertResult, EXPERT_IDS, MAX_NAMES } from '../src/worker/doc-find.js';
 
 const kAuth = { resolveGuid: async (_e, b) => (b.token === 'ok' ? { ok: true, guid: 'g1' } : { ok: false, status: 401, code: 'LOGIN_REQUIRED', message: '로그인' }) };
 const call = async (h, body, env = {}) => {
@@ -68,4 +68,13 @@ test('worker.js 가 /doc-find/expert 도 같은 계량기 아래에 배선한다
   const { readFileSync } = await import('node:fs');
   const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(w, /pathname === '\/doc-find\/expert'[\s\S]{0,160}_metered\(env, ctx, 'doc-find'/);
+});
+
+test('N9 parseExpertResult: 모델이 뽑은 서류 이름(title)을 정리해서 돌려준다', () => {
+  assert.deepEqual(parseExpertResult('{"pid":"lawyer","title":"계약서"}'), { pid: 'lawyer', title: '계약서' });
+  assert.equal(parseExpertResult('{"pid":"x","title":"소장"}').pid, '');
+  assert.equal(parseExpertResult('{"pid":"lawyer","title":"<script>alert(1)</script>"}').title, '');
+  assert.equal(parseExpertResult('{"pid":"lawyer","title":"900101-1234567 소장"}').title, '');
+  assert.equal(parseExpertResult('{"pid":"lawyer","title":"가"}').title, '');
+  assert.deepEqual(parseExpertResult('모르겠습니다'), { pid: '', title: '' });
 });

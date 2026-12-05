@@ -3,6 +3,9 @@
 // 기본 SP는 "나비웹 나만의 AI 비서"(AC-PRO-CORE)다. AC가 내는 [GWP: id] / [EXPERT: personaId] 태그를 읽어
 // 화면이 어디로 보낼지(K-Mail · 전문가 · 서류 작성 · 그대로 답변)를 정한다. 네트워크 없음 — 단위 시험 가능.
 
+import { maskPII } from './pii-mask.js';
+import { EXPERT_REGISTRY, resolveExpertId } from '../gopang/ai/expert-registry.js';
+
 // 전문가 id → 서류 작성 사이트(law/tax/doctor). 해당 없으면 '' (전문가 대화만 연다).
 const SITE_RULES = [
   ['law', /lawyer|attorney|scrivener|judicial|patent|notary|labor-|labour|법|변호|변리|법무|노무/i],
@@ -27,43 +30,75 @@ const GWP_TO_EXPERT = {
 // navidoc 은 분야를 정하지 않은 일반 서류(pro.naviweb.kr) — 레지스트리 미등록 id 이므로 이 화면에서만 쓴다.
 const GWP_TO_DOC = { navilaw: 'law', navipatent: 'law', navischool: 'all', navidoctor: 'doctor', navidoc: 'all' };
 
-const TAG_RE = /\[\s*(GWP|EXPERT|DOC_EDIT|AGENT_TASK|CALL_[A-Z_]+)\s*:\s*([^\]]*)\]/g;
+const TAG_HEAD = /\[\s*(GWP|EXPERT|DOC_EDIT|AGENT_TASK|CALL_[A-Z_]+)\s*:/g;
 const ASK_RE = /\[\s*ASK\s*\]/i;
+
+// 태그 위치를 대괄호 깊이로 찾는다(2026-12-06) — 모델이 태그 안에 대괄호를 또 넣어도("[AGENT_TASK: …; goal=… [확인 없이]; …]") 태그 전체가 한 덩어리로 잡혀 본문에 찌꺼기가 남지 않는다.
+// 닫는 대괄호가 없으면 끝까지를 태그로 본다(열린 채 끝난 태그가 사용자에게 보이지 않게).
+export function tagSpans(text) {
+  const s = String(text || ''); const out = []; let m; TAG_HEAD.lastIndex = 0;
+  while ((m = TAG_HEAD.exec(s))) {
+    let depth = 0, j = m.index;
+    for (; j < s.length; j++) { if (s[j] === '[') depth++; else if (s[j] === ']' && --depth === 0) break; }
+    const end = j < s.length ? j + 1 : s.length;
+    out.push({ kind: m[1].toUpperCase(), arg: s.slice(m.index + m[0].length, j < s.length ? j : s.length).trim(), start: m.index, end });
+    TAG_HEAD.lastIndex = end;
+  }
+  return out;
+}
+
+// 모델이 낸 전문가 id 는 전문가 레지스트리에 있는 것만 인정한다(2026-12-06). 별칭은 레지스트리의 resolveExpertId 가 정식 id 로 바꾼다.
+// 문서 작성 분야 id(hospital·kgov 등)는 레지스트리에 없을 수 있어 DOC_EXPERT_OK 로 따로 받는다.
+const DOC_EXPERT_OK = new Set(['hospital', 'tax-accounting', 'patent-attorney', 'appraiser', 'lawyer', 'judicial-scrivener', 'school-docs', 'kgov']);
+export function validExpertId(raw) {
+  const id = String(raw || '').trim().toLowerCase();
+  if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) return '';
+  let r = id; try { r = String(resolveExpertId(id) || id); } catch { r = id; }
+  return (EXPERT_REGISTRY[r] || DOC_EXPERT_OK.has(r)) ? r : '';
+}
 
 // AC 응답에서 라우팅 태그를 찾아 첫 번째 것을 경로로 바꾼다. 없으면 { type:'assistant' }.
 // [ASK] 는 "되묻는 중" 표시 — 클라이언트가 질의 횟수를 세는 데만 쓴다(asking:true).
 export function routeFromReply(text) {
   const s = String(text || '');
   const asking = ASK_RE.test(s);
-  let m; TAG_RE.lastIndex = 0;
-  while ((m = TAG_RE.exec(s))) {
-    const kind = m[1].toUpperCase(); const arg = m[2].trim();
-    const id = arg.split(/[,\s]/)[0].trim().toLowerCase();
+  for (const t of tagSpans(s)) {
+    const kind = t.kind; const arg = t.arg;
+    const id = arg.split(/[,\s;]/)[0].trim().toLowerCase();
     if (kind === 'GWP') {
       if (id === 'kmail' || id === 'kaddress') return { type: 'kmail', id, label: 'K-Mail' };
       if (GWP_TO_EXPERT[id]) return { type: 'expert', id, ...GWP_TO_EXPERT[id] };
       if (GWP_TO_DOC[id]) return { type: 'doc', id, site: GWP_TO_DOC[id], label: '서류 작성' };
       return { type: 'assistant', id, service: id };          // 다른 K-서비스: 화면에서는 AC 답변으로 안내
     }
-    if (kind === 'EXPERT') return { type: 'expert', id, persona: id, label: id, site: siteForPersona(id) };
+    if (kind === 'EXPERT') {
+      const ok = validExpertId(id);
+      if (!ok) continue;                                       // 없는 전문가 id → 빈 전문가 화면을 열지 않고 AC 가 직접 답한 본문만 쓴다
+      return { type: 'expert', id: ok, persona: ok, label: (EXPERT_REGISTRY[ok] && EXPERT_REGISTRY[ok].label) || ok, site: siteForPersona(ok) };
+    }
     // CALL_* 은 시스템 전환형 — 이 화면에서는 AC가 직접 답한 본문만 쓴다
   }
   return asking ? { type: 'assistant', asking: true } : { type: 'assistant' };
 }
 
 // [AGENT_TASK: slot=서류·업무 이름; goal=할 일 한 문장] → 화면이 나비웹 도우미에 맡긴다. 화면이 도우미 연결을 알린 요청에서만 서버가 부른다.
-// 사이트 주소는 받지 않는다(화면이 자기 서류 목록에서 정한다). 민감 번호가 들어 있으면 버린다.
+// 사이트 주소는 받지 않는다(화면이 자기 서류 목록에서 정한다). 민감 값(주민·카드·계좌·전화·비밀번호·인증번호)은 지우고 진행하며, 지웠다는 사실(redacted)을 경로에 담아 화면이 알리게 한다.
 export function agentTaskFromReply(text) {
-  const m = /\[\s*AGENT_TASK\s*:\s*([^\]]*)\]/i.exec(String(text || ''));
-  if (!m) return null;
-  const pick = (k, n) => { const x = new RegExp('(?:^|;)\\s*' + k + '\\s*=\\s*([^;]*)', 'i').exec(m[1]); return x ? docClean(x[1], n) : ''; };
-  const slot = pick('slot', 60), goal = pick('goal', 300);
-  if (!slot || !goal || DOC_RRN_RE.test(slot + ' ' + goal) || DOC_CARD_RE.test(slot + ' ' + goal)) return null;
-  return { type: 'agent', slot, goal, label: '도우미 실행' };
+  const t = tagSpans(text).find((x) => x.kind === 'AGENT_TASK');
+  if (!t) return null;
+  const pick = (k, n) => { const x = new RegExp('(?:^|;)\\s*' + k + '\\s*=\\s*([^;]*)', 'i').exec(t.arg); return x ? docClean(x[1], n) : ''; };
+  const sl = maskPII(pick('slot', 60)), gl = maskPII(pick('goal', 300));
+  const slot = sl.text.replace(/\(가림\)/g, ' ').replace(/\s+/g, ' ').trim(), goal = gl.text;
+  if (!slot || !goal) return null;
+  const redacted = [...new Set([...sl.kinds, ...gl.kinds])];
+  return Object.assign({ type: 'agent', slot, goal, label: '도우미 실행' }, redacted.length ? { redacted } : {});
 }
 
 export function stripTags(text) {
-  return String(text || '').replace(TAG_RE, '').replace(/\[\s*ASK\s*\]/gi, '').replace(/\[\s*(NEXT_STEP|INTERNAL)\s*:[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  let s = String(text || '');
+  const sp = tagSpans(s);
+  for (let i = sp.length - 1; i >= 0; i--) s = s.slice(0, sp[i].start) + s.slice(sp[i].end);
+  return s.replace(/\[\s*ASK\s*\]/gi, '').replace(/\[\s*(NEXT_STEP|INTERNAL)\s*:[^\]]*\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 // ── 질의 정책 ─────────────────────────────────────────────
@@ -72,13 +107,21 @@ export function stripTags(text) {
 export const MAX_ASKS = 2;
 const STAY = { label: '그냥 대화로 계속', route: { type: 'assistant', stay: true } };
 
-// LLM 호출 전의 빠른 규칙(명확한 발화만). 모르면 null → AC가 판단한다.
+// LLM 호출 전의 빠른 규칙 — "의심 없는 명령형"만 즉시 처리하고, 조금이라도 의심스러우면 null → AC(AI)가 판단한다(2026-12-06).
+// 규칙은 정밀해야 하므로 ① 요청으로 끝나는 한 문장이고 ② 질문·방법·부정·취소·남에게 시키는 말·가능 여부 표지가 없을 때만 맞는다.
+// 서류 분야(law/tax/doctor)도 여기서 짐작하지 않는다 — 서류 이름·분야는 서류 화면이 카탈로그와 AI 판정으로 정한다(site 는 항상 'all').
 const MAIL_RE = /(메일|이메일|e-?mail|편지|캠페인|주소록|수신자|받은\s*편지함|보낸\s*편지함)/i;
 const MAIL_ACT_RE = /(보내|보낼|발송|쓰|써|작성|확인|읽|조회|찾|정리|답장|회신|등록|추가)/;
 const SEND_TO_RE = /(누구|[가-힣A-Za-z0-9._-]+)\s*(에게|한테|께)\s*.{0,30}(보내|전달|전해|연락)/;
 const SYMPTOM_RE = /(아파|아프|아픕|통증|쑤시|결리|저리|열이\s*나|열나|기침|가래|콧물|두통|어지러|메스꺼|구토|설사|복통|발진|가려|붓|피가\s*나|숨이\s*차|허리|무릎|어깨\s*(가|를)?\s*(아|뻐))/;
 const DOC_NOUN_RE = /(신청서|답변서|소장|고소장|고발장|진정서|탄원서|내용증명|계약서|진술서|청구서|신고서|합의서|위임장|확약서|이의신청서|소명서|진단서|소견서|의뢰서|서류|서식)/;
 const DOC_ACT_RE = /(작성|써\s*줘|써줘|만들어|초안|작성해)/;
+// 의심 표지: 질문·방법·주의·가능 여부·부정·취소·말고·남에게 시키는 말(…라고 전해/시켜)·조건("할 때·하려면")
+const DOUBT_RE = /[?？]|방법|주의|어떻게|되나요|될까|인가요|뭔가요|무엇|무슨|왜\s|차이|알려|궁금|써도|가능|해도\s*(?:되|돼)|할\s*수\s*(?:있|없)|줄\s*수|하지\s*(?:마|말)|지\s*말|말고|안\s*해|하지\s*않|취소|그만|멈춰|중단|라고\s*(?:전해|전달|말해|시켜|해)|시켜|할\s*때|하려면|하는\s*(?:법|방)|되면|인데|이라면|이면/;
+const SYMPTOM_NOT_RE = /안\s*아|아프지\s*않|괜찮|않(?:아|다|은)|없(?:어|다|는)|나았|낫/;
+// 요청으로 끝나는 문장: "…해 줘", "…주세요", "…부탁", "…보내줘", "…써줘"
+const REQUEST_END_RE = /(?:해\s*줘|해줘|해\s*주세요|해\s*주십시오|해\s*줄래|해\s*주라|줘|주세요|주십시오|줄래|부탁(?:드립니다|드려요|해요|해)?|부탁합니다)[\s.!~]*$/;
+const isPlainRequest = (s) => !DOUBT_RE.test(s) && REQUEST_END_RE.test(s) && !/\n/.test(s) && s.length <= 120;
 
 // 메일 모드 판별 — 'letter'(한 분께 편지) | 'campaign'(여러 명·캠페인·조회 등 K-Mail 일반 대화) | null(작성 의도인데 단/복수 불명)
 const MAIL_COMPOSE_RE = /(보내|보낼|발송|쓰|써|작성|전해|전달|연락)/;
@@ -93,9 +136,6 @@ export function mailMode(text) {
   if (MAIL_SINGLE_RE.test(s)) return 'letter';
   return null;
 }
-function docSite(s) {
-  return /세금|세무|부가세|양도|상속|증여|회계|소득/.test(s) ? 'tax' : /진단서|소견서|병원|의원|환자/.test(s) ? 'doctor' : /소장|고소|고발|진정|탄원|내용증명|계약|답변서|등기|법원|합의/.test(s) ? 'law' : 'all';
-}
 const kmailRoute = (mode) => ({ type: 'kmail', id: 'kmail', label: 'K-Mail', mode });
 
 // 도우미가 연결된 화면에서 도우미·외부 사이트를 짚어 말한 지시는 빠른 규칙(서류·메일·증상)으로 가로채지 않고 AC 가 판단한다(2026-11-27)
@@ -108,22 +148,24 @@ export function quickRoute(text, opts = {}) {
   if (opts.helper === true && HELPER_FIRST_RE.test(s)) return null;
   const isDoc = DOC_NOUN_RE.test(s) && DOC_ACT_RE.test(s);
   if (isDoc && !MAIL_RE.test(s)) {
+    if (!isPlainRequest(s)) return null;      // 질문·방법·부정·취소 등은 AC 가 판단한다
     // "○○님께 보낼 계약서 써줘" — 서류 작성인지 편지인지 모호
     if (/(에게|께|한테)/.test(s) && /(보내|보낼|전달)/.test(s)) {
       if (asked >= MAX_ASKS) return null;
       return { type: 'ask', kind: 'route', question: '서류를 작성할까요, 아니면 편지로 보낼까요?',
-        options: [{ label: '서류 작성', route: { type: 'doc', site: docSite(s), label: '서류 작성' } }, { label: '편지로 보내기', route: kmailRoute('letter') }, STAY] };
+        options: [{ label: '서류 작성', route: { type: 'doc', site: 'all', label: '서류 작성' } }, { label: '편지로 보내기', route: kmailRoute('letter') }, STAY] };
     }
-    return { type: 'doc', site: docSite(s), label: '서류 작성' };
+    return { type: 'doc', site: 'all', label: '서류 작성' };
   }
   if ((MAIL_RE.test(s) && MAIL_ACT_RE.test(s)) || SEND_TO_RE.test(s)) {
+    if (!isPlainRequest(s)) return null;
     const mode = mailMode(s);
     if (mode) return kmailRoute(mode);
     if (asked >= MAX_ASKS) return { ...kmailRoute('letter'), defaulted: true };
     return { type: 'ask', kind: 'mail-kind', question: '어떤 메일인가요?',
       options: [{ label: '한 분께 편지', route: kmailRoute('letter') }, { label: '여러 명에게 캠페인', route: kmailRoute('campaign') }, STAY] };
   }
-  if (SYMPTOM_RE.test(s)) return { type: 'expert', id: 'khealth', persona: 'physician', label: '의사', site: 'doctor' };
+  if (SYMPTOM_RE.test(s) && !DOUBT_RE.test(s) && !SYMPTOM_NOT_RE.test(s)) return { type: 'expert', id: 'khealth', persona: 'physician', label: '의사', site: 'doctor' };
   return null;
 }
 
@@ -193,6 +235,8 @@ const DOC_KEY_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const DOC_RRN_RE = /\d{6}\s*-?\s*[1-4]\d{6}/;
 const DOC_CARD_RE = /\b(?:\d[ -]?){13,19}\b/;
 const DOC_STATES = ['empty', 'pdv', 'ai', 'user'];
+// 민감 값을 지운다(자리를 비워 둔다). 계획 단계·목표 확인처럼 값이 필요 없는 글에 쓴다.
+const stripMasked = (v) => maskPII(v).text.replace(/\(가림\)/g, ' ').replace(DOC_RRN_RE, ' ').replace(DOC_CARD_RE, ' ').replace(/\s+/g, ' ').trim();
 const docClean = (v, n) => String(v == null ? '' : v).replace(/[\[\]<>{}\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 export function docSnapshot(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.fields)) return null;
@@ -203,7 +247,7 @@ export function docSnapshot(raw) {
     const state = DOC_STATES.includes(f.state) ? f.state : 'empty';
     const o = { k: f.k, l: docClean(f.l, 40) || f.k, t: f.t === 'long' ? 'long' : 'short', state };
     const v = docClean(f.value, 200);
-    if (v && state !== 'pdv' && !DOC_RRN_RE.test(v) && !DOC_CARD_RE.test(v)) o.value = v;
+    if (v && state !== 'pdv' && !DOC_RRN_RE.test(v) && !DOC_CARD_RE.test(v) && !maskPII(v).count) o.value = v;
     fields.push(o);
   }
   if (!fields.length) return null;
@@ -247,7 +291,7 @@ export const INTENT_QUERY_MAX = 300;
 export function kintentFromReply(text, userText) {
   const m = KINTENT_RE.exec(String(text || ''));
   if (!m) return null;
-  const clean = (v) => docClean(v, INTENT_QUERY_MAX).replace(DOC_RRN_RE, ' ').replace(DOC_CARD_RE, ' ').replace(/\s+/g, ' ').trim();
+  const clean = (v) => stripMasked(docClean(v, INTENT_QUERY_MAX));
   const query = clean(m[1]) || clean(userText);
   return query ? { query } : null;
 }
@@ -307,7 +351,7 @@ function bracketBody(text, name) {
 /** 단계 한 개를 걸러 낸다(길이·민감 번호). 버릴 단계면 null. */
 export function cleanStep(raw, seq) {
   if (!raw || typeof raw !== 'object') return null;
-  const t = (v, n) => docClean(v, n).replace(DOC_RRN_RE, ' ').replace(DOC_CARD_RE, ' ').replace(/\s+/g, ' ').trim();
+  const t = (v, n) => stripMasked(docClean(v, n));
   const mode = String(raw.exec_mode || '').toLowerCase();
   const subGoal = t(raw.sub_goal || raw.goal || raw.name, 250);
   if (!subGoal) return null;
