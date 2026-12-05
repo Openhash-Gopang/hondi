@@ -16,6 +16,7 @@ import { seal, open, accountTag, MIN_KEY_CHARS } from './task-sync-handler.js';
 export const CMD_PREFIX = 'pdv/ccmd2-';
 export const LOG_PREFIX = 'pdv/clog2-';
 export const PRES_PREFIX = 'pdv/cpres2-';
+export const PHOTO_PREFIX = 'pdv/cpho2-';
 export const ID_RE = /^[a-z0-9]{16,32}$/;
 export const DEVICE_RE = /^[a-z0-9]{12,40}$/;
 export const ENTRY_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
@@ -25,6 +26,11 @@ export const MAX_CMDS = 30;
 export const MAX_TEXT = 4000;
 export const MAX_NOTES = 20;
 export const MAX_DEVICES = 20;
+/** 사진 채널(2026-12-06): PC 대화창이 폰 카메라로 찍어 달라고 요청 → 폰이 사용자 조작(촬영 단추)으로 올림 → PC 가 한 번 가져가 대화에 쓴다. 암호화해 두고 10분 뒤 지운다. */
+export const PHOTO_TTL_MS = 10 * 60_000;
+export const MAX_PHOTOS = 5;
+export const MAX_PHOTO_B64 = 900_000;   // 폰이 긴 변 1280px·JPEG 로 줄인 사진(보통 100~300KB)의 base64 상한
+const PHOTO_MIME = { 'image/jpeg': 1, 'image/png': 1, 'image/webp': 1 };
 export const MAX_LOG_ENTRIES = 300;
 export const MAX_LOG_CHARS = 600_000;
 export const MAX_ENTRY_TEXT = 8000;
@@ -41,6 +47,7 @@ const clip = (s, n) => String(s == null ? '' : s).slice(0, n);
 const cmdName = (id) => `${CMD_PREFIX}${id}.bin`;
 const logName = (dev) => `${LOG_PREFIX}${dev}.bin`;
 const presName = (dev) => `${PRES_PREFIX}${dev}.bin`;
+const photoName = (id) => `${PHOTO_PREFIX}${id}.bin`;
 const idOf = (name, prefix) => { const m = new RegExp(`^${prefix.replace('/', '\\/')}([a-z0-9]{12,40})\\.bin$`).exec(name); return m ? m[1] : ''; };
 
 function newId() {
@@ -102,6 +109,17 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
     return { cmds: out.sort((a, b) => b.created - a.created), ids: metas.map((m) => idOf(m.name, CMD_PREFIX)).filter(Boolean), maxTs: metas.reduce((x, m) => Math.max(x, m.ts), 0) };
   }
   const loadCmds = async (g) => (await loadCmdsSince(g, 0)).cmds;
+  /** 사진 요청 전부(만료·끝난 지 오래된 것은 지우고 건너뛴다). */
+  async function loadPhotos(g) {
+    const metas = (await store.listMeta(g.guid, PHOTO_PREFIX)).slice(0, MAX_PHOTOS * 4), t = now(), out = [];
+    for (const m of metas) {
+      const r = await readJson(g, m.name);
+      if (!r || !ID_RE.test(String(r.id)) || t - r.created > PHOTO_TTL_MS) { await store.remove(g.guid, m.name); continue; }
+      out.push(r);
+    }
+    return out.sort((a, b) => b.created - a.created);
+  }
+  const pubPhoto = (r) => ({ id: r.id, from: r.from, status: r.status, created: r.created, updated: r.updated, note: r.note || '', mime: r.mime || '', size: r.data ? r.data.length : 0 });
   const pub = (c) => ({ id: c.id, text: c.text, from: c.from, target: c.target || '', status: c.status, created: c.created, updated: c.updated,
     claimedBy: c.claimedBy || '', notes: c.notes || [], result: c.result || '', note: c.note || '', approval: c.approval || null });
 
@@ -259,11 +277,73 @@ export function makeChatSyncServer({ auth, store, secret, now = () => Date.now()
       }
       return ok({ account: await accountTag(g.key, g.guid), devices: out });
     },
+    /** PC: 폰 카메라로 사진을 찍어 달라고 요청한다. 켜진 폰이 없으면 받지 않는다(요청을 밀어 두지 않는다). */
+    async photo_req(body) {
+      const g = await gate(body); if (g.e) return g.e;
+      if (badDevice(body.device)) return err(400, 'BAD_DEVICE', '기기 표시 형식 오류');
+      const devs = await devices(g), from = devs.find((d) => d.id === body.device);
+      if (!from || from.kind !== 'pc') return err(403, 'NOT_PC', 'PC 로 등록된 기기에서만 사진을 요청할 수 있습니다.');
+      if (!devs.some((d) => d.kind === 'phone' && d.online)) return err(409, 'PHONE_OFFLINE', '지금 켜져 있는 폰이 없습니다. 폰에서 나비웹을 연 뒤 다시 요청해 주십시오.');
+      const live = await loadPhotos(g);
+      for (const x of live.filter((y) => y.status === 'asked' && y.from === body.device)) await store.remove(g.guid, photoName(x.id));   // 같은 PC 의 지난 요청은 거둔다
+      if ((await loadPhotos(g)).length >= MAX_PHOTOS) return err(429, 'TOO_MANY', '처리 중인 사진 요청이 너무 많습니다. 잠시 뒤 다시 해 주십시오.');
+      const t = now(), r = { v: 1, id: newId(), from: body.device, status: 'asked', created: t, updated: t, note: clip(body.note, 80), mime: '', data: '' };
+      await writeJson(g, photoName(r.id), r);
+      return ok({ photo: pubPhoto(r) });
+    },
+    /** 폰·PC: 사진 요청 현황(사진 내용은 싣지 않는다). 10분 지난 것은 이때 지운다. */
+    async photo_list(body) {
+      const g = await gate(body); if (g.e) return g.e;
+      return ok({ photos: (await loadPhotos(g)).map(pubPhoto) });
+    },
+    /** 폰: 사용자가 찍은 사진을 올린다. 요청이 있는 것에만 올릴 수 있다. */
+    async photo_put(body) {
+      const g = await gate(body); if (g.e) return g.e;
+      if (badDevice(body.device) || !ID_RE.test(String(body.id || ''))) return err(400, 'BAD_NAME', '형식 오류');
+      if (!PHOTO_MIME[body.mime]) return err(400, 'BAD_MIME', '사진은 JPEG·PNG·WebP 만 보낼 수 있습니다.');
+      const data = String(body.data || '');
+      if (!data || !/^[A-Za-z0-9+/=]+$/.test(data)) return err(400, 'BAD_DATA', '사진 자료 형식 오류');
+      if (data.length > MAX_PHOTO_B64) return err(413, 'TOO_LARGE', '사진이 너무 큽니다. 더 작게 줄여 보내 주십시오.');
+      const me = await deviceKind(g, body.device);
+      if (!me || me.kind !== 'phone') return err(403, 'NOT_PHONE', '폰으로 등록된 기기에서만 사진을 올릴 수 있습니다.');
+      const r = await readJson(g, photoName(body.id));
+      if (!r || now() - r.created > PHOTO_TTL_MS) return err(404, 'NO_REQUEST', '사진 요청이 없거나 만료되었습니다.');
+      if (r.status !== 'asked') return err(409, 'NOT_ASKED', '이미 올렸거나 끝난 요청입니다.');
+      r.status = 'ready'; r.updated = now(); r.mime = body.mime; r.data = data; r.by = body.device;
+      await writeJson(g, photoName(r.id), r);
+      return ok({ photo: pubPhoto(r) });
+    },
+    /** 폰: 요청을 사진 없이 거절·취소한다. */
+    async photo_cancel(body) {
+      const g = await gate(body); if (g.e) return g.e;
+      if (badDevice(body.device) || !ID_RE.test(String(body.id || ''))) return err(400, 'BAD_NAME', '형식 오류');
+      const me = await deviceKind(g, body.device);
+      if (!me) return err(403, 'NOT_DEVICE', '등록된 기기가 아닙니다.');
+      const r = await readJson(g, photoName(body.id));
+      if (!r) return ok({ photo: null });
+      if (me.kind === 'pc' && r.from !== body.device) return err(403, 'NOT_YOURS', '다른 PC 의 요청입니다.');
+      r.status = 'cancelled'; r.updated = now(); r.data = ''; r.mime = '';
+      await writeJson(g, photoName(r.id), r);
+      return ok({ photo: pubPhoto(r) });
+    },
+    /** PC: 올라온 사진을 한 번 가져간다. 가져가면 서버의 사진은 바로 지운다. */
+    async photo_take(body) {
+      const g = await gate(body); if (g.e) return g.e;
+      if (badDevice(body.device) || !ID_RE.test(String(body.id || ''))) return err(400, 'BAD_NAME', '형식 오류');
+      const me = await deviceKind(g, body.device);
+      if (!me || me.kind !== 'pc') return err(403, 'NOT_PC', 'PC 로 등록된 기기만 가져갈 수 있습니다.');
+      const r = await readJson(g, photoName(body.id));
+      if (!r || now() - r.created > PHOTO_TTL_MS) return err(404, 'NO_PHOTO', '사진이 없거나 만료되었습니다.');
+      if (r.from !== body.device) return err(403, 'NOT_YOURS', '다른 PC 가 요청한 사진입니다.');
+      if (r.status !== 'ready' || !r.data) return err(409, 'NOT_READY', '아직 사진이 올라오지 않았습니다.');
+      await store.remove(g.guid, photoName(r.id));
+      return ok({ id: r.id, mime: r.mime, data: r.data });
+    },
     /** 서버의 대화 기록·지시·기기 현황 전부 삭제 */
     async erase(body) {
       const g = await gate(body); if (g.e) return g.e;
       let removed = 0;
-      for (const p of [CMD_PREFIX, LOG_PREFIX, PRES_PREFIX]) for (const m of await store.listMeta(g.guid, p)) { await store.remove(g.guid, m.name); removed++; }
+      for (const p of [CMD_PREFIX, LOG_PREFIX, PRES_PREFIX, PHOTO_PREFIX]) for (const m of await store.listMeta(g.guid, p)) { await store.remove(g.guid, m.name); removed++; }
       return ok({ removed });
     },
   };

@@ -1819,11 +1819,11 @@ async function handleTaskSync(request, env, corsHeaders, op) {
 // POST /chat/sync/{presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase} — 폰↔PC 대화 동기화·원격 실행(2026-12-05). 암호화 키는 과제 동기화와 같은 TASK_SYNC_KEY.
 // 바뀐 뒤에는 ChatSyncHub(WebSocket)에 "깨우기"를 보내 폰·PC 가 바로 새로 읽게 한다(2026-12-05, 3~6초 지연 제거).
 const _CHAT_GUID_RE = /^[A-Za-z0-9:._-]{3,100}$/;   // pdv-backup-handler 의 GUID_RE 와 같다
-const _CHAT_SYNC_WAKE = new Set(['cmd_put', 'cmd_update', 'cmd_decide', 'cmd_cancel', 'log_push']);
+const _CHAT_SYNC_WAKE = new Set(['cmd_put', 'cmd_update', 'cmd_decide', 'cmd_cancel', 'log_push', 'photo_req', 'photo_put', 'photo_cancel']);
 function _chatHubStub(env, guid) { return env.CHAT_SYNC_HUB.get(env.CHAT_SYNC_HUB.idFromName('cs:' + guid)); }
 // 지시·승인·기기 현황(10분짜리 임시 데이터)은 PocketBase 왕복(건당 약 1초)을 피해 ChatSyncHub 의 저장소에 둔다 — 값은 기존대로 암호화된 채 오가고,
 // 계정마다 허브가 하나라 쓰고 바로 읽어도 항상 같은 값이다. 대화 기록(pdv/clog2-)처럼 오래 두는 것만 PocketBase 에 남긴다(2026-12-05, 폰↔PC 즉시 전달).
-const _CHAT_HOT_PREFIXES = ['pdv/ccmd2-', 'pdv/cpres2-'];
+const _CHAT_HOT_PREFIXES = ['pdv/ccmd2-', 'pdv/cpres2-', 'pdv/cpho2-'];
 function _chatRoutedStore(env) {
   const cold = makePocketBasePdvBackupStore({ base: L1_DEFAULT, getToken: () => _l1AdminToken(env) });
   const isHot = (n) => _CHAT_HOT_PREFIXES.some((p) => String(n).startsWith(p));
@@ -15119,7 +15119,7 @@ export default {
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
     if (/^\/task\/sync\/(pull|push|erase|dlist|dget|dput|bget|bput)$/.test(pathname) && request.method === 'POST') return handleTaskSync(request, env, corsHeaders, pathname.split('/').pop());
     if (pathname === '/chat/sync/ws' && request.method === 'GET') return handleChatSyncWs(request, env);
-    if (/^\/chat\/sync\/(presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase)$/.test(pathname) && request.method === 'POST') return handleChatSync(request, env, corsHeaders, pathname.split('/').pop(), ctx);
+    if (/^\/chat\/sync\/(presence|devices|cmd_put|cmd_list|cmd_claim|cmd_update|cmd_decide|cmd_cancel|log_push|log_pull|erase|photo_req|photo_list|photo_put|photo_cancel|photo_take)$/.test(pathname) && request.method === 'POST') return handleChatSync(request, env, corsHeaders, pathname.split('/').pop(), ctx);
     if (pathname === '/capture/open' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'open');
     if (pathname === '/capture/get' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'get');
     if (pathname === '/capture/push' && request.method === 'POST') return handleCaptureApi(request, env, corsHeaders, 'push');
