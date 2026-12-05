@@ -1,0 +1,100 @@
+/**
+ * ui/pc-link.js — 폰 입력창을 PC 대화창으로 쓰기 (2026-12-05, 주피터 지시: "폰과 PC의 대화창을 동기화하여,
+ * 폰으로 지시한 사항이 PC에서 실행되도록". 동기화를 시작한 뒤에는 폰이 PC의 대화창으로 기능한다.)
+ *
+ * 규칙
+ *  - 전화번호 로그인(쿠키 hondi_pvt)이 살아 있고 PC(나비웹 데스크톱)가 켜져 있으면, 폰 입력창의 글은 PC 로 보낸다.
+ *    PC 가 꺼져 있으면 평소처럼 폰의 AI 비서가 처리한다(밀어 두었다가 나중에 실행하지 않는다).
+ *  - 로그인·결제·제출·발급 같은 확인 단계는 PC 가 멈추고 폰에 승인 카드를 보낸다. 승인은 폰에서 한다.
+ *  - 실제 동기화 로직은 mail 저장소의 chat-sync.js(PC 와 같은 파일)를 불러 쓴다.
+ */
+const SCRIPT = 'https://mail.naviweb.kr/chat-sync.js?v=20261205b';
+
+function readCookie(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : null;
+}
+/** 전화번호 로그인 토큰(테스트 토큰 tid- 와 만료된 것은 제외). */
+export function pvtToken() {
+  const t = readCookie('hondi_pvt'), e = Number(readCookie('hondi_pvt_exp') || 0);
+  return t && !t.startsWith('tid-') && e && Date.now() < e - 30000 ? t : null;
+}
+
+let CS = null, ui = null;
+const cards = new Map();   // 지시 id → 말풍선
+
+function loadScript() {
+  return new Promise((res, rej) => {
+    if (window.ChatSync) return res(window.ChatSync);
+    const s = document.createElement('script');
+    s.src = SCRIPT; s.onload = () => res(window.ChatSync); s.onerror = () => rej(new Error('chat-sync.js 로드 실패'));
+    document.head.appendChild(s);
+  });
+}
+
+function cardText(c) {
+  const lab = CS.labelOf(c) || c.status;
+  const head = `💻 ${lab}`;
+  if (c.status === 'done') return head + (c.result ? `\n${c.result}` : '');
+  if (c.status === 'failed') return head + (c.error ? `\n${c.error}` : '');
+  return head;
+}
+
+function renderCard(c) {
+  let b = cards.get(c.id);
+  if (!b) { b = ui.append('ai', ''); if (!b) return; b.dataset.pcCmd = c.id; cards.set(c.id, b); }
+  b.textContent = cardText(c);
+  const ap = c.approval;
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px;margin-top:8px;flex-wrap:wrap';
+  const btn = (label, fn, primary) => {
+    const x = document.createElement('button');
+    x.type = 'button'; x.textContent = label;
+    x.style.cssText = 'padding:6px 14px;border-radius:8px;border:1px solid #1A73E8;font:inherit;cursor:pointer;' + (primary ? 'background:#1A73E8;color:#fff' : 'background:#fff;color:#1A73E8');
+    x.onclick = () => { row.querySelectorAll('button').forEach((y) => { y.disabled = true; }); fn().catch((e) => ui.toast(e.message || '처리하지 못했습니다')); };
+    return x;
+  };
+  if (c.status === 'waiting_approval' && ap) {
+    const d = document.createElement('div');
+    d.style.cssText = 'margin-top:6px;font-weight:600';
+    d.textContent = ap.title || '확인이 필요합니다';
+    b.appendChild(d);
+    if (ap.detail) { const p = document.createElement('div'); p.textContent = ap.detail; b.appendChild(p); }
+    row.appendChild(btn('승인', () => CS.decide(c.id, ap.id, 'approve'), true));
+    row.appendChild(btn('거절', () => CS.decide(c.id, ap.id, 'reject')));
+    b.appendChild(row);
+  } else if (CS.isActive(c)) {
+    row.appendChild(btn('취소', () => CS.cancel(c.id)));
+    b.appendChild(row);
+  }
+  ui.scroll();
+}
+
+/**
+ * @param {{append:(role:string,text:string)=>HTMLElement, scroll:()=>void, toast:(t:string)=>void}} host
+ */
+export async function initPcLink(host) {
+  if (CS || !pvtToken()) return false;
+  ui = host;
+  try { CS = await loadScript(); } catch (e) { console.warn('[PC연결]', e.message); return false; }
+  CS.start({
+    kind: 'phone', label: '내 폰', getToken: pvtToken,
+    host: {
+      render: (cmds) => cmds.slice().reverse().forEach((c) => { if (cards.has(c.id) || CS.isActive(c)) renderCard(c); }),
+      // PC 대화창에서 나온 PC 쪽 답변을 이어 보여 준다(폰이 올린 지시의 사용자 말풍선은 이미 폰에 있다)
+      onLog: (entries) => entries.forEach((e) => { if (e.role === 'ai' && e.text && !e.cmd) host.append('ai', `${e.label || '💻 PC'}: ${e.text}`); }),
+      onPc: () => {},
+    },
+  });
+  return true;
+}
+
+/** 폰 입력을 PC 로 보낼 수 있는지(로그인 + PC 켜짐). */
+export function pcLinked() { return !!(CS && pvtToken() && CS.pcOnline()); }
+
+/** 글을 PC 로 보낸다. 성공하면 true, PC 가 꺼져 있는 등 못 보내면 false(폰 AI 가 이어서 처리). */
+export async function sendToPc(text) {
+  if (!pcLinked()) return false;
+  try { const c = await CS.sendToPc(text); renderCard(c); return true; }
+  catch (e) { if (!/PC_OFFLINE/.test(String(e && e.message))) ui.toast('PC 로 보내지 못했습니다'); return false; }
+}
