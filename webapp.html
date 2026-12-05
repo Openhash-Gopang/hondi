@@ -3766,6 +3766,12 @@ window.closePDV = closePDV;
     console.error('[AI패널] chat-input.js 로드 실패:', e.message);
   });
   let _panelOpen = false;
+  // 2026-12-05 — PC 대화창 연결(전화번호 로그인 + PC 켜짐일 때만 동작, 아니면 아무 일도 하지 않는다)
+  setTimeout(() => import('/src/gopang/ui/pc-link.js').then((m) => m.initPcLink({
+    append: (role, text) => _appendPanelMsg(role, text),
+    scroll: () => { msgList.scrollTop = msgList.scrollHeight; },
+    toast: (t) => { try { console.log('[PC연결]', t); } catch {} },
+  })).catch((e) => console.warn('[PC연결] 초기화 실패:', e && e.message)), 2500);
   // ── 응답 중단(stop) 기능 — 2026-07-07 신설 ──────────────
   // 전송 버튼이 생성 중에는 "중단" 버튼으로 바뀌고, 클릭 시 진행 중인
   // fetch를 AbortController로 취소한다. _callPanelAI 안에서 매 candidate
@@ -5636,6 +5642,17 @@ function _messagesWithLocation(historyArr) {
           return;
         }
       } catch (e) { console.warn('[Send] 상대 전송 확인 실패 — AI 경로로 진행:', e && e.message); }
+    }
+    // 2026-12-05(주피터 지시) — 대화 상대와 연결 중이 아니고 PC 가 켜져 있으면 이 입력창은 PC 대화창으로 기능한다(첨부 없는 글만).
+    if (text && !attachedList.length) {
+      try {
+        const pl = await import('/src/gopang/ui/pc-link.js');
+        if (pl.pcLinked()) {
+          const ub = _appendPanelMsg('user', text);
+          if (await pl.sendToPc(text)) return;
+          ub.closest('.msg-row')?.remove();   // PC 로 못 보냈으면 폰 AI 가 이어서 처리한다
+        }
+      } catch (e) { console.warn('[PC연결] 전송 확인 실패 — 폰 AI 로 진행:', e && e.message); }
     }
     if (_embedDel && _embedDel.active() && (text || attachedList.length)) {
       if (attachedList.length) {   // 본문 추출·해시가 끝난 뒤 호스트(서류 SP)로 넘긴다
