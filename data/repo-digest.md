@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 07:43 KST · 기준 커밋 1481f20e
+- 갱신: 2026-12-06 07:44 KST · 기준 커밋 98436558
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1388 from Openhash-Gopang/fix/haiku-400
+- 2026-12-06 chore(nabi): Haiku 오류 본문을 폴백 사유에 포함
 - 2026-12-06 Merge pull request #1387 from Openhash-Gopang/feat/nabi-llm-diag
 - 2026-12-06 chore(nabi): 공급자 폴백 사유를 응답(llmFallback)에 남겨 원인 점검을 가능하게 함
 - 2026-12-06 Merge pull request #1386 from Openhash-Gopang/fix/nabi-tools-tune
@@ -42,8 +44,6 @@
 - 2026-12-05 Merge pull request #1369 from Openhash-Gopang/feat/chat-sync-phone
 - 2026-12-05 feat: 폰 입력창을 PC 대화창으로 — PC 켜짐 시 지시 전송, 승인 카드(pc-link.js)
 - 2026-12-05 Merge pull request #1368 from Openhash-Gopang/feat/chat-sync-since
-- 2026-12-05 feat(worker): 지시 목록을 since 로 바뀐 것만 읽게 함
-- 2026-12-05 Merge pull request #1367 from Openhash-Gopang/feat/chat-sync
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
