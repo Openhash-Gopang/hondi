@@ -31,6 +31,7 @@ import { parseMessage as _kmailParseMime, decodeMimeWords as _kmailDecodeMimeWor
 import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmailEffectiveSenderName, renderSignature as _kmailRenderSignature, campaignReplyTo as _kmailCampaignReplyTo, replyToWithName as _kmailReplyToWithName, REPLY_TO_SELF as _KMAIL_REPLY_TO_SELF, formatSender as _kmailFormatSender, describeSender as _kmailDescribeSender, SENDER_NAME_MAX as _KMAIL_SENDER_NAME_MAX } from './src/worker/kmail-sender.js';
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
 import { maskPII as _maskPII } from './src/worker/pii-mask.js';
+import { nabiComplete as _nabiComplete, toolList as _nabiTools, routeFromToolCall as _nabiRoute, NABI_BASE_PROMPT as _NABI_BASE } from './src/worker/nabi-llm.js';
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { makeDocFindHandler } from './src/worker/doc-find.js';
@@ -40867,6 +40868,7 @@ async function _assistLoadGuide() {
   _assistGuideAt = now;
   return _assistGuideCache;
 }
+const NAVI_ASSIST_DEFAULT = 'legacy';   // 평가 뒤 'tools' 로 바꾼다(2026-12-06)
 // _ASSIST_NOTE 는 src/worker/kmail-assist.js 의 assistNote(asked) — 질의 횟수에 따라 달라진다
 async function handleKmailAssist(request, env, corsHeaders, ctx) {
   const body = await request.json().catch(() => null);
@@ -40906,8 +40908,34 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
       return new Response(JSON.stringify({ ok: true, reply: out.reply, route: out.route, via: 'kseries', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
     } catch (e) { return _err(502, 'KSERIES_FAILED', 'K-Series 호출 실패: ' + ((e && e.message) || e), corsHeaders); }
   }
-  const quick = (body.noQuick || docSnap) ? null : _assistQuick(last, { asked, helper: body.helper === true });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
+  // 나비의 처리 방식(2026-12-06): 'tools' = 대화 먼저·행동은 도구로(src/worker/nabi-llm.js), 'legacy' = 규칙 + AC SP 태그. body.mode 로 요청마다 고를 수 있다(평가용). 기본값은 env.NAVI_ASSIST_MODE, 없으면 NAVI_ASSIST_DEFAULT.
+  const toolsMode = !docSnap && (body.mode === 'tools' || (body.mode !== 'legacy' && (env.NAVI_ASSIST_MODE || NAVI_ASSIST_DEFAULT) === 'tools'));
+  const quick = (body.noQuick || docSnap || toolsMode) ? null : _assistQuick(last, { asked, helper: body.helper === true });   // 서류가 열려 있으면 발화는 먼저 AC 가 본다
   if (quick) return new Response(JSON.stringify({ ok: true, reply: '', route: quick, via: 'rule', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+
+  // 1-b) 나비 기본 처리 — 짧은 기본 프롬프트 + 도구. 도구를 부르지 않으면 그 답이 곧 일반 답변이다. 개인 점검 신호가 있거나 engage_core 면 아래 AC SP 전체 경로로 간다.
+  if (toolsMode && !assistSignals.length) {
+    try {
+      { const blocked = await _meterBind(env, auth.guid, corsHeaders); if (blocked) return blocked; }
+      const universalN = await _fetchUniversalLayers();
+      const nowN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
+      const r = await _nabiComplete({ env, system: (universalN ? universalN + '\n\n' : '') + _NABI_BASE + ' 현재 시각(KST): ' + nowN, messages: clean, tools: _nabiTools({ helper: body.helper === true, noTools: body.noQuick === true }), maxTokens: 900, temperature: 0.2, onUsage: (u, m) => { try { env.AI_METER?.usage(u, m); } catch { /* 계량 실패가 답변을 막지 않는다 */ } } });
+      const mapped = r.calls.length ? _nabiRoute(r.calls[0], { helper: body.helper === true, userText: last, asked }) : null;
+      const llm = r.provider + ':' + r.model;
+      const send = (obj) => new Response(JSON.stringify({ ok: true, ...obj, via: 'nabi', llm, ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      if (!mapped && r.text) return send({ reply: _assistStrip(r.text), route: { type: 'assistant' } });
+      if (mapped && mapped.route.type === 'plan' && body.intent_done !== true) {
+        try { const out = await _assistRunKSeries(env, { universal: universalN, query: mapped.route.goal, nowKST: nowN }); return send({ reply: out.reply, route: out.route, via: 'kseries' }); }
+        catch (e) { console.warn('[kmail-assist] K-Series 실패 — 대화로 대체:', e && e.message); return send({ reply: r.text || '목표를 정리하지 못했습니다. 한 번 더 말씀해 주시겠어요?', route: { type: 'assistant' } }); }
+      }
+      if (mapped && mapped.route.type !== 'core' && mapped.route.type !== 'plan') {
+        let rt = mapped.route;
+        if (rt.type === 'ask' && /^confirm-/.test(rt.kind || '') && asked >= 2) rt = rt.options[0].route;   // 되묻기 상한 — 확인 카드 대신 그대로 진행
+        return send({ reply: rt.type === 'ask' ? '' : _assistStrip(r.text) || mapped.say, route: rt });
+      }
+      // engage_core(또는 본문이 없는 도구 실패) → 아래 AC SP 경로
+    } catch (e) { console.warn('[kmail-assist] 나비 도구 처리 실패 — AC 경로로 대체:', e && e.message); }
+  }
 
   // 2) 나머지는 AC-PRO-CORE 가 판단
   if (!env.DEEPSEEK_API_KEY) return _err(500, 'DEEPSEEK_KEY_MISSING', 'DEEPSEEK_API_KEY secret 미설정', corsHeaders);
