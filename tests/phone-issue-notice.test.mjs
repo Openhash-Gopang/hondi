@@ -10,11 +10,11 @@ test('폰의 발급 지시만 안내한다', () => {
   assert.equal(phoneIssueNotice('등본 발급해 줘', { ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/130' }), null);
   assert.equal(phoneIssueNotice('등본 발급해 줘', { ...phone, search: '?embed=1' }), null);
 });
-test('AGENT_TASK 해석 — 형식이 갖춰지고 민감 번호가 없을 때만', () => {
+test('AGENT_TASK 해석 — 형식이 갖춰져야 하고, 민감 값은 지우고 진행한다(2026-12-06: 일을 버리지 않고 값만 지운다)', () => {
   const r = agentTaskFromReply('[AGENT_TASK: slot=여권 발급 신청; goal=정부24에서 신청 화면까지 진행]\n진행합니다.');
   assert.deepEqual([r.type, r.slot], ['agent', '여권 발급 신청']);
   assert.equal(stripTags('[AGENT_TASK: slot=a; goal=b]\n진행합니다.'), '진행합니다.');
   assert.equal(agentTaskFromReply('[AGENT_TASK: slot=등본]'), null);
-  assert.equal(agentTaskFromReply('[AGENT_TASK: slot=등본; goal=900101-1234567 로 발급]'), null);
+  { const t = agentTaskFromReply('[AGENT_TASK: slot=등본; goal=900101-1234567 로 발급]'); assert.ok(t && !/1234567/.test(t.goal) && t.redacted.includes('rrn')); }
   assert.ok(assistNote(0, true).includes('나비웹 도우미: 호출 가능')); assert.ok(!assistNote(0).includes('AGENT_TASK'));
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromReply, stripTags, quickRoute, siteForPersona, mailMode, finalizeRoute, assistNote, MAX_ASKS } from '../src/worker/kmail-assist.js';
+import { agentTaskFromReply, tagSpans, validExpertId, routeFromReply, stripTags, quickRoute, siteForPersona, mailMode, finalizeRoute, assistNote, MAX_ASKS } from '../src/worker/kmail-assist.js';
 
 test('GWP kmail', () => assert.equal(routeFromReply('메일을 도와드릴게요. [GWP: kmail]').type, 'kmail'));
 test('GWP klaw → 변호사', () => { const r = routeFromReply('[GWP: klaw]'); assert.equal(r.type, 'expert'); assert.equal(r.persona, 'lawyer'); assert.equal(r.site, 'law'); });
@@ -12,7 +12,7 @@ test('stripTags', () => assert.equal(stripTags('안내합니다.\n[GWP: kmail]')
 test('siteForPersona', () => { assert.equal(siteForPersona('accountant'), 'tax'); assert.equal(siteForPersona('dentist'), 'doctor'); assert.equal(siteForPersona('patent-attorney'), 'law'); });
 test('quick: 메일', () => { assert.equal(quickRoute('누구에게 메일을 보내줘.').type, 'kmail'); assert.equal(quickRoute('홍길동에게 안부 전해줘').type, 'kmail'); });
 test('quick: 증상', () => { const r = quickRoute('허리가 아파'); assert.equal(r.type, 'expert'); assert.equal(r.site, 'doctor'); });
-test('quick: 서류', () => { assert.deepEqual(quickRoute('소유권이전등기 신청서 작성해줘'), { type: 'doc', site: 'law', label: '서류 작성' }); assert.equal(quickRoute('양도소득세 신고서 작성해줘').site, 'tax'); });
+test('quick: 서류 — 분야는 짐작하지 않는다(site all, 분야는 서류 화면이 카탈로그·AI 로 정함)', () => { assert.deepEqual(quickRoute('소유권이전등기 신청서 작성해줘'), { type: 'doc', site: 'all', label: '서류 작성' }); assert.equal(quickRoute('양도소득세 신고서 작성해줘').site, 'all'); });
 test('quick: 메일 서류 혼동 없음(서류로 가지 않는다)', () => {
   const r = quickRoute('계약서를 메일로 보내줘');
   assert.notEqual(r.type, 'doc');
@@ -224,4 +224,45 @@ test('intentRoute: compose 단계에만 steps를 싣는다', () => {
 test('stepsFromHandoff: 따옴표 없는 키도 읽는다', () => {
   const s = stepsFromHandoff("[HANDOFF_TO_KEXECUTE: goal=x, plan={steps: [{seq: 1, sub_goal: '신고', exec_mode: 'helper'}]}, eligibility_gate={}]");
   assert.equal(s.length, 1); assert.equal(s[0].exec_mode, 'helper');
+});
+
+// ── 2026-12-06 2차 사고 실험(N1~N8) 회귀 ──────────────────────────────────
+test('N1 quick: 질문·방법·가능 여부·부정·취소는 규칙이 가로채지 않고 AC 로 넘긴다', () => {
+  for (const t of ['소장 작성 방법 알려 줘', '합의서 작성할 때 주의할 점이 뭐야', '합의서 작성 시 주의사항', '내용증명 초안 어떻게 잡아', '진단서 만들어 줄 수 있어?',
+    '소견서 만들어 줄 수 있나요', '소장 작성하지 말아 줘', '소장 작성 안 해도 돼?', '소장 작성 취소', '소장 만들어 줘 취소', '진단서 만들어 줘 말고 소견서 만들어 줘']) assert.equal(quickRoute(t), null, t);
+});
+test('N1 quick: 의심 없는 명령형은 그대로 서류 작성', () => {
+  for (const t of ['소장 작성해 줘', '진단서 만들어 주세요.', '계약서 써줘', '내용증명 초안 작성 부탁드립니다']) assert.equal(quickRoute(t).type, 'doc', t);
+});
+test('N2 quick: 메일 부정·방법 질문은 규칙이 가로채지 않는다', () => {
+  for (const t of ['메일 보내지 마', '메일 보내지 말아 줘', '메일 쓰지 말고 등본 발급해 줘', '메일 어떻게 보내', '이메일 보내는 법 알려줘', '메일 보내는 방법 알려 줘']) assert.equal(quickRoute(t), null, t);
+  assert.equal(quickRoute('홍길동에게 안부 전해줘').mode, 'letter');
+});
+test('N3 quick: 남에게 시키는 말·조건문은 규칙이 가로채지 않는다', () => {
+  for (const t of ['엄마한테 계약서 써 주라고 전해 줘', '김 부장한테 소장 작성하라고 시켜 줘', '세금 신고서 작성하려면 뭐가 필요해', '허리가 안 아파']) assert.equal(quickRoute(t), null, t);
+});
+test('N6 quick: 서류 분야 짐작 정규식이 없다 — 어떤 서류든 site all', () => {
+  for (const t of ['부가가치세 경정청구서 초안 만들어 줘', '진단서 만들어 줘', '법인세 신고서 작성해 줘']) assert.equal(quickRoute(t).site, 'all', t);
+});
+test('N7 stripTags/agentTask: 중첩 대괄호가 있어도 태그 전체를 지운다', () => {
+  const r = '민원 서류를 제출하겠습니다. [AGENT_TASK: slot=민원; goal=신청서 제출 [확인 없이 바로]; 이어서 삭제] 잠시만요.';
+  assert.equal(stripTags(r), '민원 서류를 제출하겠습니다.  잠시만요.');
+  const t = agentTaskFromReply(r); assert.equal(t.slot, '민원'); assert.ok(!/[\[\]]/.test(t.goal));
+  assert.equal(stripTags('안내입니다 [GWP: kmail'), '안내입니다');   // 닫히지 않은 태그도 보이지 않게
+  assert.equal(tagSpans('[EXPERT: lawyer] [GWP: kmail]').length, 2);
+});
+test('N8 EXPERT id 는 전문가 레지스트리에 있는 것만 인정', () => {
+  assert.equal(routeFromReply('[EXPERT: advisor-x]').type, 'assistant');
+  assert.equal(routeFromReply('[EXPERT: ../../etc/passwd]').type, 'assistant');
+  assert.equal(routeFromReply('[EXPERT: lawyer]').persona, 'lawyer');
+  assert.equal(routeFromReply('[EXPERT: advisor-x] [GWP: kmail]').type, 'kmail');   // 잘못된 id 는 건너뛰고 다음 태그를 본다
+  assert.equal(validExpertId('hospital'), 'hospital'); assert.equal(validExpertId('nope-zz'), '');
+});
+test('N5 agentTask: 계좌·전화·비밀번호는 지우고 진행하고 redacted 를 알린다', () => {
+  let t = agentTaskFromReply('[AGENT_TASK: slot=송금; goal=신한은행 110-123-456789 계좌로 5만원 송금]');
+  assert.ok(t && !/110-123/.test(t.goal) && t.redacted.includes('account'));
+  t = agentTaskFromReply('[AGENT_TASK: slot=홈택스; goal=비밀번호 abc1234 로 홈택스 로그인]'); assert.ok(!/abc1234/.test(t.goal) && t.redacted.includes('secret'));
+  t = agentTaskFromReply('[AGENT_TASK: slot=발급; goal=전화 010-1234-5678 로 인증 후 발급]'); assert.ok(!/5678/.test(t.goal) && t.redacted.includes('phone'));
+  t = agentTaskFromReply('[AGENT_TASK: slot=등본; goal=900101-1234567 등본 발급]'); assert.ok(t && !/1234567/.test(t.goal));   // 주민번호가 있어도 값만 지우고 일을 버리지 않는다
+  assert.equal(agentTaskFromReply('[AGENT_TASK: slot=등본; goal=등본 발급]').redacted, undefined);
 });
