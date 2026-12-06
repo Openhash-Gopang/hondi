@@ -8,8 +8,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { app, BrowserWindow, dialog, ipcMain, safeStorage, webFrameMain } = require('electron');
 const { createVault, hostOf, hostMatches, maskId } = require('./site-vault.js');
+const { createSync, makeAdapter } = require('./vault-sync.js');
+const WORKER = 'https://hondi-proxy.tensor-city.workers.dev';
 
-let vault = null, ui = null;
+let vault = null, ui = null, sync = null, sessionToken = '', syncTimer = null, syncBusy = false;
 const asked = new Map();   // `${wcId}|${host}` → { at, accepted }
 const COOLDOWN_DECLINED = 5 * 60 * 1000, COOLDOWN_ACCEPTED = 60 * 1000;
 
@@ -31,9 +33,45 @@ const defaultUi = {
 };
 function init(opts) {
   const o = opts || {};
-  vault = o.vault || createVault(electronIo()); ui = o.ui || defaultUi;
+  ui = o.ui || defaultUi;
+  vault = o.vault || createVault(electronIo(), { onChange: () => scheduleSync() });
+  sync = o.sync || makeSync(o);
   if (!o.noIpc) wireIpc();
   return vault;
+}
+
+/* ── 다른 기기와 맞추기(PDV 중심 기기·백업) — 로그인 토큰은 나비웹 화면이 알려 준 것을 메모리에만 둔다 ── */
+function syncStateIo() {
+  const f = () => path.join(app.getPath('userData'), 'pdv-sync.json');
+  return { get() { try { return JSON.parse(fs.readFileSync(f(), 'utf8')); } catch (e) { return {}; } }, set(o) { fs.writeFileSync(f(), JSON.stringify(o)); } };
+}
+function keystoreIo() {   // 열쇠는 OS 보안 저장소로 감싸 이 PC 에만 둔다
+  const f = () => path.join(app.getPath('userData'), 'pdv-key.bin');
+  return {
+    load() { try { return safeStorage.decryptString(fs.readFileSync(f())); } catch (e) { return null; } },
+    save(b64) { if (safeStorage.isEncryptionAvailable()) fs.writeFileSync(f(), safeStorage.encryptString(b64)); },
+    clear() { try { fs.unlinkSync(f()); } catch (e) { /* 없음 */ } },
+  };
+}
+function makeSync(o) {
+  const device = (() => { const f = path.join(app.getPath('userData'), 'device-id'); try { return fs.readFileSync(f, 'utf8').trim(); } catch (e) { const d = 'pc' + crypto.randomBytes(8).toString('hex'); try { fs.writeFileSync(f, d); } catch (x) { /* 못 쓰면 이번 실행만 */ } return d; } })();
+  return createSync({ vault, adapter: makeAdapter({ worker: o.worker || WORKER, getToken: () => sessionToken, fetchImpl: o.fetchImpl }), device, state: syncStateIo(), keystore: keystoreIo() });
+}
+function scheduleSync() {   // 금고가 바뀌면 잠시 뒤 한 번에 올린다(열쇠가 풀려 있고 로그인된 때만)
+  if (!sync || !sessionToken || !sync.status().unlocked) return;
+  clearTimeout(syncTimer); syncTimer = setTimeout(() => { runSync().catch(() => { }); }, 4000);
+  if (syncTimer.unref) syncTimer.unref();
+}
+async function runSync() {
+  if (!sync || syncBusy) return { ok: false, busy: true };
+  syncBusy = true;
+  try { const r = await sync.sync(); return { ok: true, ...r }; }
+  catch (e) { return { ok: false, code: e && e.code || '', message: String(e && e.message || e).slice(0, 160) }; }
+  finally { syncBusy = false; }
+}
+function setSession(token) {
+  const had = !!sessionToken; sessionToken = typeof token === 'string' && token.length > 8 && token.length < 4096 ? token : '';
+  if (sessionToken && !had && sync && sync.status().hasSavedKey) { runSync().catch(() => { }); }
 }
 
 /* ── 로그인 화면 찾기·채우기(페이지 안에서 실행되는 스크립트) ── */
@@ -199,6 +237,14 @@ function wireIpc() {
   if (ipcWired) return; ipcWired = true;
   ipcMain.on('vault:capture', onCapture);
   ipcMain.handle('vault:ui-list', (e) => (fromVaultWin(e) ? { items: vault.list(), methods: vault.METHODS, canStorePasswords: vault.canStorePasswords() } : null));
+  const sstat = () => ({ ...sync.status(), loggedIn: !!sessionToken, centers: sync.CENTERS });
+  ipcMain.handle('vault:sync-status', async (e) => { if (!fromVaultWin(e)) return null; try { await sync.ready(); } catch (x) { /* 상태만 */ } return sstat(); });
+  ipcMain.handle('vault:sync-center', async (e, c) => { if (!fromVaultWin(e)) return null; try { await sync.setCenter(String(c)); return { ok: true, status: sstat() }; } catch (x) { return { ok: false, message: String(x.message || x) }; } });
+  ipcMain.handle('vault:sync-unlock', async (e, phrase, confirm) => { if (!fromVaultWin(e)) return null; try { const r = await sync.unlock(String(phrase || ''), confirm === undefined ? undefined : String(confirm)); const s = await runSync(); return { ok: true, created: r.created, sync: s, status: sstat() }; } catch (x) { return { ok: false, code: x.code || '', message: String(x.message || x) }; } });
+  ipcMain.handle('vault:sync-now', async (e) => { if (!fromVaultWin(e)) return null; const r = await runSync(); return { ...r, status: sstat() }; });
+  ipcMain.handle('vault:sync-lock', (e) => { if (!fromVaultWin(e)) return null; sync.lock(); return { ok: true, status: sstat() }; });
+  ipcMain.on('vault:open', (e) => { const f = e.senderFrame, C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return; openVaultWindow(); });
+  ipcMain.on('vault:session', (e, token) => { const f = e.senderFrame, C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return; setSession(token); });
   ipcMain.handle('vault:ui-put', (e, inp) => (fromVaultWin(e) ? vault.put(inp || {}) : { ok: false }));
   ipcMain.handle('vault:ui-remove', async (e, id) => {
     if (!fromVaultWin(e)) return { ok: false };
@@ -207,6 +253,6 @@ function wireIpc() {
     return pick === 0 ? vault.remove(id) : { ok: false, cancelled: true };
   });
   /* 나비웹 화면(PDV)에는 목록(비밀번호 제외)만 준다 */
-  ipcMain.handle('vault:list', (e) => { const f = e.senderFrame; const C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return null; return vault.list().map(({ id, host, label, method, methodLabel, username, hasSecret, updatedAt, lastUsed }) => ({ id, host, label, method, methodLabel, username: maskId(username), hasSecret, updatedAt, lastUsed })); });
+  ipcMain.handle('vault:list', (e) => { const f = e.senderFrame; const C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return null; return vault.list().map(({ id, host, label, method, methodLabel, username, hasSecret, updatedAt, lastUsed, lastLoginAt, keypad }) => ({ id, host, label, method, methodLabel, username: maskId(username), hasSecret, updatedAt, lastUsed, lastLoginAt, keypad: !!keypad })); });
 }
-module.exports = { init, watch, startKeeper, keepSweep, openVaultWindow, onCapture, fillCode, DETECT, _setUi: (u) => { ui = u; }, _vault: () => vault };
+module.exports = { init, watch, startKeeper, keepSweep, openVaultWindow, onCapture, fillCode, DETECT, _setUi: (u) => { ui = u; }, _vault: () => vault, _sync: () => sync, _setSession: setSession, _runSync: runSync };

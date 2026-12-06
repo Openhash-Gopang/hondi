@@ -1,7 +1,7 @@
 {
   "name": "naviweb-desktop",
   "productName": "나비웹",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "나비웹 데스크톱 — naviweb.kr 을 PC 프로그램으로. 폰과 실시간 연동, 트레이 상주, 자동 갱신.",
   "main": "src/main.js",
   "author": "AI City Inc. <contact@naviweb.kr>",
@@ -11,7 +11,7 @@
     "start": "electron .",
     "test:helper": "electron --no-sandbox test/helper-e2e.js",
     "test:vault": "electron --no-sandbox test/vault-e2e.js",
-    "test:unit": "node test/site-vault.test.js",
+    "test:unit": "node test/site-vault.test.js && node test/vault-sync.test.js",
     "dist": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
@@ -26,7 +26,8 @@
     "productName": "나비웹",
     "artifactName": "NaviwebDesktop-Setup.${ext}",
     "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**", "helper/**", "build/tray.png", "build/icon.png", "package.json"],
+    "files": ["src/**", "helper/**",
+      "pdv/**", "build/tray.png", "build/icon.png", "package.json"],
     "protocols": [{ "name": "naviweb", "schemes": ["naviweb"] }],
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
     "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "deleteAppDataOnUninstall": false },

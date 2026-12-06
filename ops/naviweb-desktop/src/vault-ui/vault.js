@@ -15,14 +15,14 @@ async function load() {
     const ed = mk('button', '수정'); ed.onclick = () => edit(it); if (it.auto) ed.hidden = true; const rm = mk('button', '삭제', { className: 'dng' }); rm.style.marginLeft = '6px'; rm.onclick = async () => { await window.vaultApi.remove(it.id); load(); };
     td.append(ed, rm); tr.append(td); tb.append(tr);
   });
-  $('empty').hidden = r.items.length > 0; sync();
+  $('empty').hidden = r.items.length > 0; fsync();
 }
-function sync() { const pw = $('f-method').value === 'password'; $('f-user').disabled = false; $('f-pass').disabled = !pw || !state.canStorePasswords;
+function fsync() { const pw = $('f-method').value === 'password'; $('f-user').disabled = false; $('f-pass').disabled = !pw || !state.canStorePasswords;
   $('f-hint').textContent = pw ? '' : '이 방식은 비밀번호를 저장하지 않습니다. 사이트·인증 방식만 기록합니다.'; }
 function edit(it) { editing = it; $('ftitle').textContent = '수정: ' + (it.label || it.host); $('f-host').value = it.host; $('f-label').value = it.label || ''; $('f-method').value = it.method; $('f-user').value = it.username || ''; $('f-pass').value = ''; $('f-url').value = it.loginUrl || '';
-  $('f-passnote').textContent = it.hasSecret ? '(비워 두면 그대로 유지)' : ''; $('f-cancel').hidden = false; sync(); $('f-host').focus(); }
-function reset() { editing = null; $('ftitle').textContent = '사이트 추가'; ['f-host', 'f-label', 'f-user', 'f-pass', 'f-url'].forEach((i) => { $(i).value = ''; }); $('f-passnote').textContent = ''; $('f-cancel').hidden = true; sync(); }
-$('f-method').onchange = sync; $('f-cancel').onclick = reset;
+  $('f-passnote').textContent = it.hasSecret ? '(비워 두면 그대로 유지)' : ''; $('f-cancel').hidden = false; fsync(); $('f-host').focus(); }
+function reset() { editing = null; $('ftitle').textContent = '사이트 추가'; ['f-host', 'f-label', 'f-user', 'f-pass', 'f-url'].forEach((i) => { $(i).value = ''; }); $('f-passnote').textContent = ''; $('f-cancel').hidden = true; fsync(); }
+$('f-method').onchange = fsync; $('f-cancel').onclick = reset;
 $('f-save').onclick = async () => {
   const x = { id: editing && editing.id, host: $('f-host').value, label: $('f-label').value, method: $('f-method').value, username: $('f-user').value, loginUrl: $('f-url').value };
   const pw = $('f-pass').value; if (x.method === 'password' && pw) x.password = pw; if (x.method !== 'password') x.password = '';
@@ -30,4 +30,31 @@ $('f-save').onclick = async () => {
   $('msg').className = r && r.ok ? 'ok' : 'err'; $('msg').textContent = r && r.ok ? '저장했습니다.' : (r && r.error) || '저장하지 못했습니다.';
   if (r && r.ok) { reset(); load(); }
 };
+/* ── PDV 중심 기기·백업 ── */
+let sst = null;
+const when = (t) => (t ? new Date(t).toLocaleString('ko-KR') : '아직 없음');
+function syncUi() {
+  const r = sst; if (!r) return;
+  const sel = $('s-center'); if (!sel.options.length) Object.entries(r.centers).forEach(([k, v]) => sel.appendChild(mk('option', v, { value: k })));
+  sel.value = r.center;
+  const role = r.center === 'pc' ? '이 PC가 중심(원본)입니다. 폰·태블릿은 백업입니다.' : '중심은 ' + r.centerLabel + '입니다. 이 PC는 백업이며, 여기서 저장한 로그인 정보도 합쳐 올립니다.';
+  let st = role + ' 마지막 맞춤: ' + when(r.lastSyncAt) + '.';
+  if (!r.loggedIn) st += ' 나비웹 화면에서 로그인하면 맞출 수 있습니다.';
+  if (r.lastError) st += ' (최근 오류: ' + r.lastError + ')';
+  $('s-state').textContent = st;
+  const open = !r.unlocked; $('s-lock').hidden = !open; $('s-unlock').hidden = !open; $('s-now').hidden = open; $('s-forget').hidden = !r.hasSavedKey && open;
+  $('s-forget').hidden = open && !r.hasSavedKey;
+}
+async function syncLoad() { sst = await window.vaultApi.syncStatus(); syncUi(); }
+function smsg(t, ok) { $('s-msg').className = ok ? 'ok' : 'err'; $('s-msg').textContent = t; }
+$('s-center').onchange = async () => { const r = await window.vaultApi.setCenter($('s-center').value); if (r && r.ok) { sst = r.status; smsg('중심 기기를 바꿨습니다.', true); } else smsg((r && r.message) || '바꾸지 못했습니다.'); syncUi(); };
+$('s-unlock').onclick = async () => {
+  const p = $('s-phrase').value, c = $('s-phrase2').value; const r = await window.vaultApi.unlock(p, c || undefined); $('s-phrase').value = ''; $('s-phrase2').value = '';
+  if (r && r.ok) { sst = r.status; smsg(r.created ? '복구 암호를 정하고 시작했습니다. 암호를 꼭 적어 두세요.' : '열쇠를 풀었습니다.', true); load(); }
+  else if (r && r.code === 'LOGIN_REQUIRED') smsg('나비웹 화면에서 먼저 로그인해 주세요.'); else smsg((r && r.message) || '시작하지 못했습니다.');
+  syncUi();
+};
+$('s-now').onclick = async () => { const r = await window.vaultApi.syncNow(); if (r && r.status) sst = r.status; smsg(r && r.ok ? '맞췄습니다.' : (r && r.message) || '맞추지 못했습니다.', r && r.ok); load(); syncUi(); };
+$('s-forget').onclick = async () => { const r = await window.vaultApi.lock(); if (r) sst = r.status; smsg('이 PC의 열쇠를 지웠습니다. 다시 맞추려면 복구 암호가 필요합니다.', true); syncUi(); };
+syncLoad();
 load();
