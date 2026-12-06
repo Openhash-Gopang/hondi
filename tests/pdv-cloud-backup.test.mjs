@@ -80,7 +80,7 @@ test('PocketBase 저장소: 필터 이스케이프와 upsert', async () => {
 
 test('연결: worker 라우트·마이그레이션·화면 기본값(L1)·PC 복원 버튼', () => {
   const w = read('worker.js'), h = read('pdv.html');
-  assert.match(w, /\/pdv\\\/backup\\\/\(put\|get\|list\|remove\)/);
+  assert.match(w, /\/pdv\\\/backup\\\/\(put\|get\|list\|remove\|append\|since\)/);
   assert.match(w, /sigMsg: `pdv-backup-\$\{op\}:\$\{b\.guid\}:\$\{b\.ts\}`/);
   assert.match(read('pb_migrations/1795600001_created_pdv_backups.js'), /"name": "pdv_backups"/);
   assert.match(h, /name="pdv-cloud" value="l1" checked/);

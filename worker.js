@@ -1789,7 +1789,7 @@ async function handleCaptureApi(request, env, corsHeaders, op) {
   return new Response(JSON.stringify(r.json), { status: r.status, headers: corsHeaders });
 }
 
-// POST /pdv/backup/{put|get|list|remove} — PDV 암호화 백업(L1 pdv_backups). 서버는 암호문만 본다. 본인 인증 필수.
+// POST /pdv/backup/{put|get|list|remove|append|since} — PDV 암호화 백업(L1 pdv_backups). 서버는 암호문만 본다. 본인 인증 필수.
 async function handlePdvBackup(request, env, corsHeaders, op) {
   const body = await request.json().catch(() => null);
   const srv = makePdvBackupServer({
@@ -15115,7 +15115,7 @@ export default {
     if (pathname === '/pdv/relay/pull'            && request.method === 'POST') return handlePdvRelayPull(request, env, corsHeaders);
     if (pathname === '/pdv/relay/ack'            && request.method === 'POST') return handlePdvRelayAck(request, env, corsHeaders);
     // PDV 클라우드 백업(방식 C, 기본 저장소 L1 PocketBase) — 암호문만 보관 (2026-11-08)
-    if (/^\/pdv\/backup\/(put|get|list|remove)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
+    if (/^\/pdv\/backup\/(put|get|list|remove|append|since)$/.test(pathname) && request.method === 'POST') return handlePdvBackup(request, env, corsHeaders, pathname.split('/').pop());
     // 과제 동기화 — Worker 가 암호화해 L1 에 보관 (2026-11-29)
     if (/^\/task\/sync\/(pull|push|erase|dlist|dget|dput|bget|bput)$/.test(pathname) && request.method === 'POST') return handleTaskSync(request, env, corsHeaders, pathname.split('/').pop());
     if (pathname === '/chat/sync/ws' && request.method === 'GET') return handleChatSyncWs(request, env);

@@ -25,10 +25,10 @@ const maskId = (u) => { const s = String(u || ''); return s.length <= 2 ? s[0] +
 
 /** io: { read(): object|null, write(obj), enc(str)->base64|null, dec(base64)->str, canEncrypt(): bool, now(): number, id(): string } */
 function createVault(io, hooks) {
-  const changed = () => { try { if (hooks && hooks.onChange) hooks.onChange(); } catch (e) { /* 알림 실패는 무시 */ } };
+  const changed = (ev) => { try { if (hooks && hooks.onChange) hooks.onChange(ev); } catch (e) { /* 알림 실패는 무시 */ } };
   const load = () => { const o = io.read(); return o && Array.isArray(o.items) ? o : { v: 1, items: [], ignored: [], keypad: [] }; };
   const save = (o) => io.write(o);
-  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
+  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, conflict: !!r.conflict, keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
   return {
     METHODS,
     canStorePasswords: () => !!io.canEncrypt(),
@@ -60,42 +60,76 @@ function createVault(io, hooks) {
       r.host = host; r.method = method; r.username = username; r.label = clip(inp.label, 60).trim() || host;
       r.loginUrl = /^https:\/\//i.test(inp.loginUrl || '') ? clip(inp.loginUrl, 300) : (r.loginUrl || '');
       if (inp.noAsk !== undefined) r.noAsk = !!inp.noAsk;
-      r.updatedAt = io.now();
-      save(o); changed(); return { ok: true, id: r.id, created: isNew };
+      r.updatedAt = io.now(); r.rev = (r.rev || 0) + 1; delete r.conflict;
+      save(o); changed({ id: r.id, op: 'put' }); return { ok: true, id: r.id, created: isNew };
     },
     remove(id) {
-      if (String(id).startsWith('kp:')) { const o0 = load(), h = String(id).slice(3), n0 = (o0.keypad || []).length; o0.keypad = (o0.keypad || []).filter((x) => x !== h); save(o0); return { ok: o0.keypad.length < n0 }; }
+      if (String(id).startsWith('kp:')) { const o0 = load(), h = String(id).slice(3), n0 = (o0.keypad || []).length; o0.keypad = (o0.keypad || []).filter((x) => x !== h); save(o0); if (o0.keypad.length < n0) changed({ id: 'kp:' + h, op: 'kpdel', host: h }); return { ok: o0.keypad.length < n0 }; }
       const o = load(), n = o.items.length; o.items = o.items.filter((x) => x.id !== id);
-      if (o.items.length < n) o.tombs = [...(o.tombs || []).filter((t) => t.id !== id), { id, at: io.now() }].slice(-500);
-      save(o); if (o.items.length < n) changed(); return { ok: o.items.length < n }; },
+      const gone = o.items.length < n; const was = gone ? (load().items.find((x) => x.id === id) || {}) : {};
+      if (gone) o.tombs = [...(o.tombs || []).filter((t) => t.id !== id), { id, rev: (was.rev || 1) + 1, at: io.now() }].slice(-500);
+      save(o); if (gone) changed({ id, op: 'del' }); return { ok: o.items.length < n }; },
     /** 같은 사이트·아이디의 비밀번호가 지금 값과 같은가 — 로그인 때 바뀐 비밀번호를 알아채는 데 쓴다. */
     sameSecret(host, username, password) { const r = load().items.find((x) => x.host === host && x.username === username && x.secret); if (!r) return null; try { return io.dec(r.secret) === password; } catch (e) { return false; } },
     find(host, username) { const r = load().items.find((x) => x.host === host && x.username === username && x.method === 'password'); return r ? pub(r) : null; },
     /** 앱 안에서 입력칸에 채울 때만 부른다. 값은 호출한 쪽이 곧바로 쓰고 버린다. */
     secretFor(id) { const r = load().items.find((x) => x.id === id); if (!r || !r.secret) return null; try { return { username: r.username, password: io.dec(r.secret) }; } catch (e) { return null; } },
-    /** 다른 기기와 맞추기용 — 비밀번호를 복호화한 원본(앱 안에서 암호화해 올릴 때만 쓴다. 나비웹 화면·AI 에는 주지 않는다) */
-    exportAll() { const o = load(); return { records: o.items.map((r) => { const { secret, ...rest } = r; let password; if (secret) { try { password = io.dec(secret); } catch (e) { /* 풀 수 없으면 비밀번호 없이 */ } } return password === undefined ? rest : { ...rest, password }; }), tombs: (o.tombs || []).slice(), keypad: (o.keypad || []).slice() }; },
-    /** 합쳐진 결과를 반영한다. records: exportAll 꼴, tombs: [{id,at}]. 변경 알림은 보내지 않는다(되풀이 방지). */
-    importMerged(records, tombs, keypad) {
-      const o = load(); const byId = new Map(o.items.map((r) => [r.id, r]));
-      let added = 0, updated = 0, removed = 0;
-      for (const t of tombs || []) { const r = byId.get(t.id); if (r && (r.updatedAt || 0) <= t.at) { byId.delete(t.id); removed++; } }
-      for (const rec of records || []) {
-        if (!rec || !rec.id || !hostOf(rec.host)) continue;
-        const cur = byId.get(rec.id); if (cur && (cur.updatedAt || 0) >= (rec.updatedAt || 0)) continue;
-        const { password, ...rest } = rec; const n = { ...rest, host: hostOf(rec.host), method: METHODS[rec.method] ? rec.method : 'other', lastUsed: cur ? cur.lastUsed : (rec.lastUsed || 0) };
-        if (n.method === 'password' && typeof password === 'string' && password) { if (!io.canEncrypt()) continue; const e = io.enc(clip(password, 200)); if (!e) continue; n.secret = e; } else if (cur && cur.secret && n.method === 'password' && password === undefined) n.secret = cur.secret; else delete n.secret;
-        byId.set(n.id, n); cur ? updated++ : added++;
+    /* ── 다른 기기와 맞추기(변경 기록) ── 복제하는 필드만 내보낸다: 사이트·이름·방식·아이디·비밀번호·로그인 주소·묻지 않기·세션 유지·rev. 마지막 사용·로그인 시각은 기기마다 따로다. */
+    /** 항목 1건의 복제용 원본(비밀번호 복호화) — 앱 안에서 암호화해 올릴 때만 쓴다. 나비웹 화면·AI 에는 주지 않는다. */
+    exportRecord(id) {
+      const r = load().items.find((x) => x.id === id); if (!r) return null;
+      const out = { id: r.id, host: r.host, label: r.label, method: r.method, username: r.username, loginUrl: r.loginUrl || '', noAsk: !!r.noAsk, keepSession: r.keepSession === true, createdAt: r.createdAt || 0, updatedAt: r.updatedAt || 0, rev: r.rev || 1 };
+      if (r.secret) { try { out.password = io.dec(r.secret); } catch (e) { /* 풀 수 없으면 비밀번호 없이 */ } }
+      return out;
+    },
+    exportAll() { const o = load(); return { records: o.items.map((r) => this.exportRecord(r.id)), tombs: (o.tombs || []).slice(), keypad: (o.keypad || []).slice() }; },
+    rev(id) { const r = load().items.find((x) => x.id === id); return r ? (r.rev || 1) : 0; },
+    /** 다른 기기의 변경 1건을 반영한다(서버 순서대로 호출). 같은 항목을 두 기기가 같은 기준에서 고쳤으면(충돌) 나중 것을 쓰되 이전 값은 history 에 남기고 conflict 로 표시한다.
+     *  반환: 'added'|'updated'|'conflict'|'removed'|'noop'|'skipped'. 변경 알림(changed)은 보내지 않는다 — 되돌아 올리는 일을 막는다. */
+    applyChange(c) {
+      const o = load();
+      if (c.op === 'kp' || c.op === 'kpdel') {
+        const h = hostOf(c.host); if (!h) return 'noop'; const has = (o.keypad || []).includes(h);
+        if (c.op === 'kp' && !has) { o.keypad = [...(o.keypad || []), h].slice(-300); save(o); return 'added'; }
+        if (c.op === 'kpdel' && has) { o.keypad = o.keypad.filter((x) => x !== h); save(o); return 'removed'; }
+        return 'noop';
       }
-      o.items = [...byId.values()]; o.tombs = [...(o.tombs || []), ...(tombs || [])].reduce((m, t) => (m.some((x) => x.id === t.id && x.at >= t.at) ? m : [...m.filter((x) => x.id !== t.id), t]), []).slice(-500);
-      o.keypad = [...new Set([...(o.keypad || []), ...(keypad || []).filter((h) => hostOf(h))])].slice(-300);
-      save(o); return { added, updated, removed };
+      const cur = o.items.find((x) => x.id === c.id);
+      if (c.op === 'del') {
+        if (!cur) { o.tombs = [...(o.tombs || []).filter((t) => t.id !== c.id), { id: c.id, rev: c.rev || 0, at: io.now() }].slice(-500); save(o); return 'noop'; }
+        o.items = o.items.filter((x) => x.id !== c.id); o.tombs = [...(o.tombs || []).filter((t) => t.id !== c.id), { id: c.id, rev: Math.max(cur.rev || 1, c.rev || 0), at: io.now() }].slice(-500); save(o); return 'removed';
+      }
+      const rec = c.rec; if (c.op !== 'put' || !rec || !rec.id || !hostOf(rec.host)) return 'noop';
+      const n = { id: rec.id, host: hostOf(rec.host), label: clip(rec.label, 60) || hostOf(rec.host), method: METHODS[rec.method] ? rec.method : 'other', username: clip(rec.username, 120), loginUrl: /^https:\/\//i.test(rec.loginUrl || '') ? clip(rec.loginUrl, 300) : '', noAsk: !!rec.noAsk, createdAt: rec.createdAt || 0, updatedAt: rec.updatedAt || 0 };
+      if (rec.keepSession === true) n.keepSession = true;
+      if (n.method === 'password' && typeof rec.password === 'string' && rec.password) { if (!io.canEncrypt()) return 'skipped'; const e = io.enc(clip(rec.password, 200)); if (!e) return 'skipped'; n.secret = e; }
+      if (!cur) {
+        const twin = o.items.find((x) => x.host === n.host && x.username === n.username && x.method === n.method);   // 기기마다 따로 만든 같은 사이트·아이디 — 상대 id 로 합친다
+        if (twin) { n.rev = Math.max(twin.rev || 1, rec.rev || 1); n.lastUsed = twin.lastUsed; n.lastLoginAt = twin.lastLoginAt; if (!n.secret && twin.secret && n.method === 'password' && rec.password === undefined) n.secret = twin.secret; o.items = o.items.map((x) => (x === twin ? n : x)); save(o); return 'updated'; }
+        n.rev = rec.rev || 1; o.items.push(n); o.tombs = (o.tombs || []).filter((t) => t.id !== n.id); save(o); return 'added';
+      }
+      const clean = (cur.rev || 1) === (rec.rev || 1) - 1;
+      if (!clean) {   // 같은 기준에서 따로 고친 경우 — 이전(이 PC 의) 값을 남겨 둔다
+        const hist = [{ at: io.now(), rev: cur.rev || 1, host: cur.host, label: cur.label, method: cur.method, username: cur.username, secret: cur.secret || null }, ...(cur.history || [])].slice(0, 3);
+        n.history = hist; n.conflict = true;
+      } else if (cur.history) n.history = cur.history;
+      n.rev = Math.max((cur.rev || 1) + 1, rec.rev || 1); n.lastUsed = cur.lastUsed; n.lastLoginAt = cur.lastLoginAt;
+      Object.keys(cur).forEach((k) => { if (!(k in n) && !['secret', 'history', 'conflict', 'keepSession'].includes(k)) n[k] = cur[k]; });
+      o.items = o.items.map((x) => (x.id === n.id ? n : x)); save(o); return clean ? 'updated' : 'conflict';
+    },
+    /** 스냅샷(전체 상태)을 반영한다 — 이미 있는 항목은 rev 가 더 큰 것만 바꾼다. dirty: 이 PC 에서 아직 올리지 못한 항목 id(건드리지 않는다) */
+    applySnapshot(snap, dirty) {
+      const skip = new Set(dirty || []); let n = 0;
+      for (const t of snap.tombs || []) { const cur = load().items.find((x) => x.id === t.id); if (cur && !skip.has(t.id) && (cur.rev || 1) <= (t.rev || 0)) { this.applyChange({ op: 'del', id: t.id, rev: t.rev }); n++; } }
+      for (const rec of snap.records || []) { if (!rec || skip.has(rec.id)) continue; const cur = load().items.find((x) => x.id === rec.id); if (cur && (cur.rev || 1) >= (rec.rev || 1)) continue; if (!cur && (load().tombs || []).some((t) => t.id === rec.id && (t.rev || 0) >= (rec.rev || 1))) continue; const r = this.applyChange({ op: 'put', rec: cur ? { ...rec, rev: Math.max(rec.rev || 1, (cur.rev || 1) + 1) } : rec }); if (r !== 'noop' && r !== 'skipped') n++; }
+      for (const h of snap.keypad || []) if (!skip.has('kp:' + h) && this.applyChange({ op: 'kp', host: h }) === 'added') n++;
+      return n;
     },
     /** "이 사이트는 저장을 묻지 않기" */
     isIgnored(host) { return (load().ignored || []).includes(host); },
     ignore(host) { const o = load(); o.ignored = [...new Set([...(o.ignored || []), host])].slice(-200); save(o); },
     /** 보안 키패드를 쓰는 사이트로 기록 — 자동 입력이 안 되므로 로그인 승인을 묻지 않고 직접 로그인하도록 안내한다 */
-    markKeypad(host) { const o = load(); if (!(o.keypad || []).includes(host)) { o.keypad = [...(o.keypad || []), host].slice(-300); save(o); return true; } return false; },
+    markKeypad(host) { const o = load(); if (!(o.keypad || []).includes(host)) { o.keypad = [...(o.keypad || []), host].slice(-300); save(o); changed({ id: 'kp:' + host, op: 'kp', host }); return true; } return false; },
     isKeypad(host) { return (load().keypad || []).some((h) => hostMatches(h, host) || hostMatches(host, h)); },
     hasRecord(host) { return load().items.some((r) => hostMatches(r.host, host)); },
     /** 로그인된 것을 확인했을 때: 기록이 있으면 마지막 로그인 시각을 갱신하고, 없고 방식을 알면 새로 기록한다 */
@@ -103,7 +137,7 @@ function createVault(io, hooks) {
       const o = load(); let r = o.items.find((x) => x.host === host) || o.items.find((x) => hostMatches(x.host, host));
       if (r) { if (!r.lastLoginAt || io.now() - r.lastLoginAt > 300000) { r.lastLoginAt = io.now(); save(o); } return { ok: true, id: r.id, created: false }; }
       if (!METHODS[method]) return { ok: false };
-      r = { id: io.id(), host, label: host, method, username: '', loginUrl: '', createdAt: io.now(), updatedAt: io.now(), lastLoginAt: io.now() }; o.items.push(r); save(o); return { ok: true, id: r.id, created: true };
+      r = { id: io.id(), host, label: host, method, username: '', loginUrl: '', createdAt: io.now(), updatedAt: io.now(), lastLoginAt: io.now(), rev: 1 }; o.items.push(r); save(o); changed({ id: r.id, op: 'put' }); return { ok: true, id: r.id, created: true };
     },
     /** 로그인 상태(세션)를 오래 유지할 사이트 — 비밀번호를 저장하지 않고 직접 로그인하는 방식(인증서·문자·간편·기타)과 보안 키패드 사이트 */
     keepHosts() { const o = load(); return [...new Set([...o.items.filter((r) => r.method !== 'password' || r.keepSession === true).map((r) => r.host), ...(o.keypad || [])])]; },

@@ -10,7 +10,7 @@ async function load() {
   const tb = $('rows'); tb.replaceChildren();
   r.items.forEach((it) => {
     const tr = mk('tr');
-    tr.append(mk('td', (it.label || it.host) + (it.label && it.label !== it.host ? ' (' + it.host + ')' : '')), mk('td', it.username || '—'), mk('td', it.methodLabel), mk('td', it.hasSecret ? '저장됨' : (it.method === 'password' ? '없음' : '해당 없음')), mk('td', it.keypad ? '보안 키패드 — 직접 입력' : (it.method === 'password' ? '' : '직접 로그인 · 상태 유지')), mk('td', fmt(Math.max(it.lastUsed || 0, it.lastLoginAt || 0))));
+    tr.append(mk('td', (it.label || it.host) + (it.label && it.label !== it.host ? ' (' + it.host + ')' : '')), mk('td', it.username || '—'), mk('td', it.methodLabel), mk('td', it.hasSecret ? '저장됨' : (it.method === 'password' ? '없음' : '해당 없음')), mk('td', (it.keypad ? '보안 키패드 — 직접 입력' : (it.method === 'password' ? '' : '직접 로그인 · 상태 유지')) + (it.conflict ? (it.keypad || it.method !== 'password' ? ' · ' : '') + '다른 기기와 동시에 수정됨 — 이전 값은 보관됨' : '')), mk('td', fmt(Math.max(it.lastUsed || 0, it.lastLoginAt || 0))));
     const td = mk('td'); td.style.whiteSpace = 'nowrap';
     const ed = mk('button', '수정'); ed.onclick = () => edit(it); if (it.auto) ed.hidden = true; const rm = mk('button', '삭제', { className: 'dng' }); rm.style.marginLeft = '6px'; rm.onclick = async () => { await window.vaultApi.remove(it.id); load(); };
     td.append(ed, rm); tr.append(td); tb.append(tr);
@@ -40,6 +40,8 @@ function syncUi() {
   const role = r.center === 'pc' ? '이 PC가 중심(원본)입니다. 폰·태블릿은 백업입니다.' : '중심은 ' + r.centerLabel + '입니다. 이 PC는 백업이며, 여기서 저장한 로그인 정보도 합쳐 올립니다.';
   let st = role + ' 마지막 맞춤: ' + when(r.lastSyncAt) + '.';
   if (!r.loggedIn) st += ' 나비웹 화면에서 로그인하면 맞출 수 있습니다.';
+  if (r.pending) st += ' 아직 올리지 못한 변경 ' + r.pending + '건(연결되면 자동으로 올립니다).';
+  if (r.warn) st += ' ⚠ ' + r.warn;
   if (r.lastError) st += ' (최근 오류: ' + r.lastError + ')';
   $('s-state').textContent = st;
   const open = !r.unlocked; $('s-lock').hidden = !open; $('s-unlock').hidden = !open; $('s-now').hidden = open; $('s-forget').hidden = !r.hasSavedKey && open;
