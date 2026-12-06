@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 04:48 KST · 기준 커밋 c58d3fb2
+- 갱신: 2026-12-07 05:00 KST · 기준 커밋 b271f455
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1418 from Openhash-Gopang/fix-app-update-fallback
+- 2026-12-07 fix(desktop): 새 창도 내장 도우미·같은 로그인으로 열고, 내려받은 업데이트를 사용 중이 아닐 때 자동 적용 (0.5.5)
 - 2026-12-07 Merge pull request #1417 from Openhash-Gopang/fix-offer-answered-elsewhere
 - 2026-12-07 fix: 한 기기에서 대화 요청에 응답하면 다른 기기의 수락 팝업을 닫는다
 - 2026-12-07 Merge pull request #1416 from Openhash-Gopang/feat-desktop-chat-notify
@@ -42,8 +44,6 @@
 - 2026-12-06 fix: 나비 로고를 코드에 넣어 깨짐 방지, 데스크톱 창 제목에 버전·최신 여부 표시 (0.1.5)
 - 2026-12-06 Merge pull request #1399 from Openhash-Gopang/fix-gpu
 - 2026-12-06 feat(desktop): 그래픽 가속 끄기 메뉴·프로세스 종료 기록 (0.1.4)
-- 2026-12-06 Merge pull request #1398 from Openhash-Gopang/fix-badge-name
-- 2026-12-06 fix: 우측 상단 이름을 나비가 부르는 닉네임으로 표시(없으면 메일 아이디)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
