@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+
 <link rel="icon" href="data:,">
 <meta charset="UTF-8">
 <script src="/store-mode.js?v=2026120103"></script>
+<script src="/assets/navi-theme.js?v=20261207a"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <!-- ── SEO / OpenGraph (JS로 동적 교체) ── -->
@@ -181,10 +183,10 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f9fafb;color:
 /* ── 필 버튼 (아웃라인 / 옅은 채움) ── */
 .pill-wrap{padding:14px 20px;text-align:center;border-top:1px solid #f1f3f5}
 .btn-pill-outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:none;border-radius:4px;background:transparent;color:#00796B;
+  border:none;border-radius:4px;background:transparent;color:var(--m3-primary,#2563EB);
   font-size:14px;font-weight:600;letter-spacing:.04em;font-family:inherit;cursor:pointer}
 .btn-pill-filled{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:none;border-radius:4px;background:#00796B;color:#fff;
+  border:none;border-radius:4px;background:var(--m3-primary,#2563EB);color:#fff;
   font-size:14px;font-weight:600;letter-spacing:.04em;font-family:inherit;cursor:pointer}
 
 /* ── 누락된 정보 추가 (본인 프로필 전용) ── */
@@ -1574,7 +1576,7 @@ function _showHondiCodeModal(dataURL) {
         <img id="hondi-code-view-img" style="width:100%;border-radius:8px;border:1px solid #f3f4f6">
         <button onclick="document.getElementById('hondi-code-view-modal').remove()"
           style="margin-top:14px;min-height:44px;padding:0 22px;border:none;border-radius:4px;
-                 background:#00796B;color:#fff;font-weight:600;letter-spacing:.04em;font-size:14px;cursor:pointer">닫기</button>
+                 background:var(--m3-primary,#2563EB);color:#fff;font-weight:600;letter-spacing:.04em;font-size:14px;cursor:pointer">닫기</button>
       </div>`;
     document.body.appendChild(modal);
   }

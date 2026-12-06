@@ -35,10 +35,10 @@ test('하단 내비는 대화·사람·금고·서비스 네 곳이고 기존 �
   for (const k of ['chat', 'people', 'vault', 'apps']) assert.match(js, new RegExp('data-dest="' + k + '"'));
   for (const f of ['openLeftMenu', 'openP2PSearch', 'openPDV', 'openRightMenu']) assert.ok(js.includes(f), f);
 });
-test('치수: 앱 바 64 · 입력 56 · 하단 내비 80, 누르는 영역 48', () => {
+test('치수: 앱 바 64 · 입력 56 · 하단 패널 손잡이 32 + 메뉴 72, 누르는 영역 48', () => {
   assert.match(css, /#m3-appbar\{[^}]*height:calc\(64px/);
   assert.match(css, /\.ci-card\{[^}]*min-height:56px/);
-  assert.match(css, /#m3-nav\{[^}]*height:calc\(80px/);
+  assert.match(css, /--m3-nav-h:calc\(var\(--m3-grab-h\) \+ var\(--m3-dests-h\)/);
   assert.match(css, /\.m3-ib\{[^}]*width:48px;height:48px/);
 });
 test('모든 규칙은 html.m3 아래에만 있다(스낵바 제외)', () => {
@@ -65,7 +65,7 @@ test('왼쪽 메뉴: 나비웹 제목, 56dp 알약 항목, 용어 정리', () =>
 
 const rmenu = rd('right-menu.html');
 test('서비스 탭: 하단 내비 위까지 가득 채우고, 앱 바·검색 칸이 설계 치수를 따른다', () => {
-  assert.match(css, /html\.m3 \.right-menu-overlay\{bottom:calc\(80px/);
+  assert.match(css, /html\.m3 \.right-menu-overlay\{bottom:var\(--m3-nav-h\)/);
   assert.match(css, /html\.m3 \.right-menu-drawer\{width:100%;max-width:none/);
   assert.match(rmenu, /\.menu-header\{[^}]*height:calc\(64px/);
   assert.match(rmenu, /\.menu-search\{[^}]*height:56px/);
@@ -80,7 +80,7 @@ test('금고: 부모 화면이 새 레이아웃이면 같이 켜고, 하단 내�
   assert.match(pdv, /parent\.document\.documentElement\.classList\.contains\('m3'\)\)document\.documentElement\.classList\.add\('m3'\)/);
   assert.match(pdv, /html\.m3:root:root\{--teal:#1A56DB/);
   assert.match(pdv, /id="m3-back"[^>]*aria-label="대화로 돌아가기"/);
-  assert.match(css, /html\.m3 \.pdv-overlay\{bottom:calc\(80px/);
+  assert.match(css, /html\.m3 \.pdv-overlay\{bottom:var\(--m3-nav-h\)/);
   assert.match(css, /\.pdv-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
 });
 
@@ -96,7 +96,7 @@ test('사람 탭: 대화 상대·메시지 수신함 화면이 있고 내비가 
   assert.match(m3js, /hondi_frequent_users_v1:/);
   assert.match(m3js, /startP2PCall/);
   assert.match(m3js, /id="m3-pfind"/);
-  assert.match(css, /html\.m3 #m3-people\{[^}]*bottom:calc\(80px/);
+  assert.match(css, /html\.m3 #m3-people\{[^}]*bottom:var\(--m3-nav-h\)/);
   assert.match(css, /\.m3-tabbadge/);
 });
 
@@ -122,4 +122,16 @@ test('설치 안내: 전체 화면 보라색 대신 M3 하단 시트(뒤에 메�
   assert.match(gate, /id="navi-gate-skip"/);
   assert.match(gate, /height:56px/);
   assert.match(rd('webapp.html'), /install-gate\.js\?v=20261207b/);
+});
+
+test('하단 패널: 손잡이로 끌어올리고 내리며, 접힘 상태를 기억한다', () => {
+  assert.match(js, /id="m3-grab"/);
+  assert.match(js, /navi_nav_collapsed/);
+  assert.match(js, /setPointerCapture/);
+  assert.match(css, /html\.m3\.m3-nav-collapsed\{--m3-nav-h:/);
+  assert.match(css, /\.m3-grab span\{[^}]*width:32px;height:4px/);
+});
+test('상단 앱 바: 글자 대신 나비 공식 로고', () => {
+  assert.match(js, /navi-logo-mark\.png/);
+  assert.ok(!js.includes('class="m3-name"'));
 });

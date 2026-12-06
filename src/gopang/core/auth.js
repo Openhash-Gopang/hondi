@@ -1641,8 +1641,8 @@ function _showPhonePopupLegacy(resolve) {
         #_mode-tabs .md-tab:focus-visible{outline:none;background:rgba(0,121,107,.12)}
         #_mode-tabs .md-tab:active{background:rgba(0,121,107,.16)}
         #_mode-tabs .md-tab::after{content:"";position:absolute;left:18%;right:18%;bottom:0;height:3px;border-radius:3px 3px 0 0;
-          background:#00796B;transform:scaleX(0);transition:transform .2s cubic-bezier(.2,0,0,1)}
-        #_mode-tabs .md-tab[aria-selected="true"]{color:#00796B}
+          background:var(--m3-primary,#2563EB);transform:scaleX(0);transition:transform .2s cubic-bezier(.2,0,0,1)}
+        #_mode-tabs .md-tab[aria-selected="true"]{color:var(--m3-primary,#2563EB)}
         #_mode-tabs .md-tab[aria-selected="true"]::after{transform:scaleX(1)}
       </style>
       <div id="_mode-tabs" role="tablist">
@@ -1682,7 +1682,7 @@ function _showPhonePopupLegacy(resolve) {
       </div>
       <div id="_phone-error" class="mp-error" style="display:none"></div>
       <!-- 나비 숫자 코드 — 전화번호가 그대로 코드가 된다(2026-11-15, 주피터 지시). 정하는 칸은 없다. -->
-      <div id="_code-box" style="display:none;border:1.5px solid #00796B;border-radius:12px;padding:10px 8px;background:#fff;margin:0 0 12px">
+      <div id="_code-box" style="display:none;border:1.5px solid var(--m3-primary,#2563EB);border-radius:12px;padding:10px 8px;background:#fff;margin:0 0 12px">
         <img id="_code-img" alt="내 나비 숫자 코드" style="display:block;width:100%;height:auto;border-radius:8px">
         <div id="_code-val" style="display:none"></div>
       </div>
@@ -2012,7 +2012,7 @@ function _showPhonePopupLegacy(resolve) {
   });
 
   phoneInput.focus();
-  phoneInput.addEventListener('focus', () => phoneField.style.borderColor = '#00796B');
+  phoneInput.addEventListener('focus', () => phoneField.style.borderColor = 'var(--m3-primary,#2563EB)');
   phoneInput.addEventListener('blur',  () => phoneField.style.borderColor = '#e5e7eb');
   phoneInput.addEventListener('input', () => {
     const need = selectedCountry === 'KR' ? _krNeededDigits() : COUNTRIES[selectedCountry].digits;
@@ -2030,7 +2030,7 @@ function _showPhonePopupLegacy(resolve) {
   });
 
   nickInput.focus === undefined; // no-op (스타일 정리용)
-  nickInput.addEventListener('focus', () => nickField.style.borderColor = '#00796B');
+  nickInput.addEventListener('focus', () => nickField.style.borderColor = 'var(--m3-primary,#2563EB)');
   nickInput.addEventListener('blur',  () => nickField.style.borderColor = '#e5e7eb');
 
   // ── 이메일 ID(메일 아이디) — 형식·예약어·중복을 서버(공개 조회)에 물어 실시간으로 안내 ──
@@ -2038,7 +2038,7 @@ function _showPhonePopupLegacy(resolve) {
   const midErr   = document.getElementById('_mid-error');
   const midHint  = document.getElementById('_mid-hint');
   const midField = document.getElementById('_mid-field');
-  midInput.addEventListener('focus', () => midField.style.borderColor = '#00796B');
+  midInput.addEventListener('focus', () => midField.style.borderColor = 'var(--m3-primary,#2563EB)');
   midInput.addEventListener('blur',  () => midField.style.borderColor = '#e5e7eb');
   // → { ok:true, id } | { ok:false, message } | { ok:null }(조회 실패 — 가입 직후 서버가 다시 검사한다)
   async function _checkMailIdAvailable(raw) {
