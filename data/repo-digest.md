@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 06:04 KST · 기준 커밋 a0183965
+- 갱신: 2026-12-07 06:07 KST · 기준 커밋 cbfbcc50
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1422 from Openhash-Gopang/fix-phone-m3-drawer
+- 2026-12-07 fix(phone): 서랍에서 알림·메시지 수신함(준비 중) 항목을 뺀다
 - 2026-12-07 Merge pull request #1421 from Openhash-Gopang/feat-phone-m3
 - 2026-12-07 feat(phone): 폰 화면을 Material 3 레이아웃으로 (앱 바·하단 내비·입력 56dp·메뉴 서랍)
 - 2026-12-07 Merge pull request #1420 from Openhash-Gopang/feat-r2-upload-on
@@ -42,8 +44,6 @@
 - 2026-12-06 feat(desktop): 보안 키패드 사이트 기록·안내, 로그인 방식 기록과 로그인 상태 유지 (0.3.1)
 - 2026-12-06 Merge pull request #1403 from Openhash-Gopang/feat-desktop-site-vault
 - 2026-12-06 feat(desktop): 사이트 로그인 금고 — 승인 후 대신 로그인, 저장·갱신 제안 (0.3.0)
-- 2026-12-06 Merge pull request #1402 from Openhash-Gopang/feat-desktop-builtin-helper
-- 2026-12-06 feat(desktop): 내장 도우미 — 확장 프로그램 설치 없이 앱 안에서 도우미 실행 (0.2.0)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
