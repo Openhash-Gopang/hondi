@@ -229,6 +229,7 @@ async function start() {
   taskSession = session.fromPartition(TASK_PARTITION);
   /* 사이트에는 평범한 Chrome 으로 보인다(Electron·앱 이름을 빼서 접속을 막는 사이트를 피한다) */
   taskSession.setUserAgent(taskSession.getUserAgent().replace(/\sElectron\/\S+/, '').replace(/\s(naviweb-desktop|나비웹|NaviwebDesktop)\/\S+/, ''));
+  try { require('./login-assist.js').startKeeper(taskSession); } catch (e) { /* 로그인 상태 유지 없이도 작업은 한다 */ }
   taskSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'clipboard-sanitized-write' || perm === 'fullscreen'));
   taskSession.on('will-download', (e, item) => {
     const dir = path.join(app.getPath('userData'), 'helper-downloads');

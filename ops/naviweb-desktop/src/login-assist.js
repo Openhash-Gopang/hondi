@@ -37,7 +37,12 @@ function init(opts) {
 }
 
 /* ── 로그인 화면 찾기·채우기(페이지 안에서 실행되는 스크립트) ── */
-const DETECT = '(function(){const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"};return [...document.querySelectorAll("input[type=password]")].some(v)})()';
+const DETECT = '(function(){const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"};' +
+  'const pw=[...document.querySelectorAll("input[type=password]")].find(v);if(!pw)return{pw:false,keypad:false};' +
+  'const KP=/keypad|transkey|nprotect|npk|touchen|veraport|secure.?key|virtual.?key|보안\\s*키|키패드|가상\\s*키보드/i;' +
+  'const near=e=>{for(let n=e,i=0;n&&i<4;n=n.parentElement,i++){if(KP.test((n.id||"")+" "+(typeof n.className==="string"?n.className:"")))return true}return false};' +
+  'const box=[...document.querySelectorAll("[id*=keypad i],[class*=keypad i],[id*=transkey i],[class*=transkey i]")].some(v);' +
+  'return{pw:true,keypad:!!(pw.readOnly||pw.hasAttribute("npkencrypt")||pw.hasAttribute("data-keypad")||near(pw)||box)}})()';
 const fillCode = (a) => '(function(a){const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"};' +
   'const pw=[...document.querySelectorAll("input[type=password]")].find(v);if(!pw)return{ok:false,why:"nopw"};' +
   'const all=[...document.querySelectorAll("input")].filter(v),i=all.indexOf(pw);let user=null;' +
@@ -49,12 +54,17 @@ const fillCode = (a) => '(function(a){const v=e=>{const r=e.getBoundingClientRec
   'if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();else if(f)f.submit()}catch(e){}},250)}' +
   'return{ok:true,user:!!user}})(' + JSON.stringify(a) + ')';
 
+/* 로그인된 화면인가 — 화면에 보이는 "로그아웃" 단추·링크와 "○○○ 님의 MyGOV"·"로그인 시간 연장" 문구만 본다(이름·번호 등 내용은 읽지 않는다) */
+const LOGGED_IN = '(function(){const re=/^(로그\\s*아웃|log\\s*out|logout|sign\\s*out)(?:\\s*[(\\[]?[\\d:\\s분초]*[)\\]]?)?$/i;const vis=el=>{const r=el.getBoundingClientRect(),cs=getComputedStyle(el);return r.width>0&&r.height>0&&cs.visibility!=="hidden"&&cs.display!=="none"};' +
+  'for(const el of document.querySelectorAll("a,button,[role=button],input[type=button],input[type=submit]")){const t=(el.tagName==="INPUT"?el.value:el.textContent||"").replace(/\\s+/g," ").trim();if(t.length>20||!re.test(t))continue;if(vis(el))return true}' +
+  'try{if(/님의\\s*MyGOV|(로그인|세션)\\s*(시간\\s*)?연장/.test(document.body?document.body.innerText:""))return true}catch(e){}return false})()';
 const tabHost = (wc) => { try { return new URL(wc.getURL()).hostname.toLowerCase(); } catch (e) { return ''; } };
 const frameHost = (f) => { try { return new URL(f.url).hostname.toLowerCase(); } catch (e) { return ''; } };
 
 async function offerLogin(wc, win, frame) {
   if (!vault || wc.isDestroyed()) return;
   const host = frameHost(frame); if (!host) return;
+  if (vault.isKeypad(host)) return;
   const recs = vault.forHost(host).filter((r) => r.method === 'password' && r.hasSecret);
   if (!recs.length) return;
   const key = wc.id + '|' + host, prev = asked.get(key);
@@ -70,16 +80,81 @@ async function offerLogin(wc, win, frame) {
   let r; try { r = await frame.executeJavaScript(fillCode({ u: sec.username, p: sec.password, submit: true })); } catch (e) { r = { ok: false, why: 'error' }; }
   sec.password = '';
   if (r && r.ok) vault.touch(shown[pick].id);
-  else ui.note(win, r && r.why === 'rejected' ? '이 사이트는 보안 키패드 등으로 입력을 막아 자동 입력이 되지 않습니다. 직접 로그인해 주세요.' : '로그인 칸을 찾지 못했습니다. 직접 로그인해 주세요.');
+  else if (r && r.why === 'rejected') { vault.markKeypad(host); ui.note(win, '이 사이트는 보안 키패드 등으로 입력을 막아 자동 입력이 되지 않습니다. 사이트 목록에 "보안 키패드 — 직접 입력"으로 기록했습니다. 직접 로그인해 주세요. 로그인하시면 나비웹이 로그인 상태를 기억합니다.'); }
+  else ui.note(win, '로그인 칸을 찾지 못했습니다. 직접 로그인해 주세요.');
 }
 
 /** 작업 창(탭)마다 한 번 건다 */
 function watch(wc, win) {
+  const seen = new Set();   // 이 창에서 로그인 화면을 본 사이트
   const check = async (frame) => {
-    try { if (!frame || frame.detached || !vault) return; const host = frameHost(frame); if (!host || !vault.forHost(host).length) return; if (await frame.executeJavaScript(DETECT)) await offerLogin(wc, win, frame); } catch (e) { /* 이 화면은 건너뜀 */ }
+    try {
+      if (!frame || frame.detached || !vault) return; const host = frameHost(frame); if (!host) return;
+      const d = await frame.executeJavaScript(DETECT);
+      if (d && d.pw) {
+        seen.add(host);
+        if (d.keypad || vault.isKeypad(host)) { if (d.keypad) vault.markKeypad(host); await noteKeypad(wc, win, host); return; }
+        if (vault.forHost(host).length) await offerLogin(wc, win, frame);
+        return;
+      }
+      /* 로그인된 화면: 기록이 있으면 마지막 로그인 시각을 갱신하고, 방금 직접 로그인한 새 사이트면 방식을 기록할지 묻는다 */
+      if (frame === wc.mainFrame && await frame.executeJavaScript(LOGGED_IN)) await onLoggedIn(wc, win, host, seen);
+    } catch (e) { /* 이 화면은 건너뜀 */ }
   };
-  wc.on('did-frame-finish-load', (e, isMain, pid, rid) => { let f = null; try { f = webFrameMain.fromId(pid, rid); } catch (x) { /* 사라진 액자 */ } if (f) setTimeout(() => check(f), 700); });
-  wc.once('destroyed', () => { for (const k of [...asked.keys()]) if (k.startsWith(wc.id + '|')) asked.delete(k); });
+  wc.on('did-frame-finish-load', (e, isMain, pid, rid) => { let f = null; try { f = webFrameMain.fromId(pid, rid); } catch (x) { /* 사라진 액자 */ } if (f) setTimeout(() => { check(f); keepSweep(); }, 700); });
+  wc.once('destroyed', () => { for (const k of [...asked.keys()]) if (k.startsWith(wc.id + '|') || k.startsWith('kp|' + wc.id + '|') || k.startsWith('li|' + wc.id + '|')) asked.delete(k); });
+}
+/* 보안 키패드 사이트: 자동 입력이 안 된다는 점을 알리고 직접 로그인하게 한다(같은 창에서 1시간에 한 번만) */
+async function noteKeypad(wc, win, host) {
+  const key = 'kp|' + wc.id + '|' + host, prev = asked.get(key);
+  if (prev && Date.now() - prev.at < 60 * 60 * 1000) return;
+  asked.set(key, { at: Date.now() });
+  ui.note(win, host + '은(는) 보안 키패드를 써서 나비웹이 대신 입력할 수 없습니다. 직접 로그인해 주세요.\n사이트 목록에 \"보안 키패드 — 직접 입력\"으로 기록했고, 로그인하시면 로그인 상태를 기억합니다.');
+}
+const METHOD_BUTTONS = [['cert', '공동인증서'], ['sms', '이동통신 문자 인증'], ['simple', '간편인증'], ['password', '아이디·비밀번호(키패드 등)']];
+async function onLoggedIn(wc, win, host, seen) {
+  const rec = vault.hasRecord(host);
+  if (rec) { vault.noteLogin(host); return; }
+  if (!seen.size) return;   // 이 창에서 로그인 화면을 본 적이 없으면(이미 로그인돼 있던 곳) 묻지 않는다. 로그인 뒤 다른 주소(www)로 넘어가는 사이트도 있어 호스트는 따지지 않는다
+  if (vault.isIgnored(host)) return;
+  const key = 'li|' + wc.id + '|' + host, prev = asked.get(key);
+  if (prev && Date.now() - prev.at < 24 * 60 * 60 * 1000) return;
+  asked.set(key, { at: Date.now() });
+  const buttons = [...METHOD_BUTTONS.map((m) => m[1]), '기록 안 함', '이 사이트는 묻지 않기'];
+  const pick = await ui.ask(win, { message: host + '에 로그인되었습니다. 어떤 방식으로 로그인하셨나요?', detail: '기록해 두면 나비웹이 이 사이트의 로그인 상태를 오래 유지하고(사이트가 허용하는 동안), 다음 방문 때 인증 방식을 안내합니다. 인증서·비밀번호 값은 저장하지 않습니다.', buttons, cancelId: METHOD_BUTTONS.length });
+  if (pick === METHOD_BUTTONS.length + 1) { vault.ignore(host); return; }
+  if (pick >= METHOD_BUTTONS.length) return;
+  vault.noteLogin(host, METHOD_BUTTONS[pick][0]);
+}
+
+/* ── 로그인 상태 유지: 기록된 사이트(직접 로그인 방식·보안 키패드)의 세션 쿠키가 앱을 닫으면 사라지지 않게 한다(사이트가 서버에서 만료시키면 그때는 다시 로그인) ── */
+const KEEP_MS = 12 * 3600 * 1000;
+let keepSes = null;
+function keepOne(ses, c) {
+  const dom = String(c.domain || '').replace(/^\./, '').toLowerCase();
+  const url = (c.secure ? 'https://' : 'http://') + dom + (c.path || '/');
+  const o = { url, name: c.name, value: c.value, path: c.path || '/', secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: Math.floor((Date.now() + KEEP_MS) / 1000) };
+  if (c.sameSite) o.sameSite = c.sameSite;
+  if (!c.hostOnly) o.domain = c.domain;
+  return ses.cookies.set(o);
+}
+/** 기록된 사이트의 세션 쿠키에 유지 기간을 붙인다 — 이벤트를 놓쳐도 쓸어 담아 처리한다(창 불러오기 뒤·1분마다·종료 직전) */
+async function keepSweep(ses) {
+  ses = ses || keepSes; if (!ses || !vault) return;
+  try {
+    const hosts = vault.keepHosts(); if (!hosts.length) return;
+    for (const c of await ses.cookies.get({})) {
+      if (!c.session) continue;
+      const dom = String(c.domain || '').replace(/^\./, '').toLowerCase();
+      if (hosts.some((h) => hostMatches(h, dom) || hostMatches(dom, h))) await keepOne(ses, c).catch(() => { /* 못 늘려도 세션 쿠키로 남는다 */ });
+    }
+    await ses.cookies.flushStore();
+  } catch (x) { /* 유지만 빠진다 */ }
+}
+function startKeeper(ses) {
+  if (!ses || !ses.cookies) return; keepSes = ses;
+  setInterval(() => keepSweep(ses), 60 * 1000).unref();
+  try { app.on('before-quit', () => { keepSweep(ses); }); } catch (x) { /* 종료 직전 처리만 빠진다 */ }
 }
 
 /* ── 사용자가 직접 로그인할 때: 저장·갱신 제안 ── */
@@ -134,4 +209,4 @@ function wireIpc() {
   /* 나비웹 화면(PDV)에는 목록(비밀번호 제외)만 준다 */
   ipcMain.handle('vault:list', (e) => { const f = e.senderFrame; const C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return null; return vault.list().map(({ id, host, label, method, methodLabel, username, hasSecret, updatedAt, lastUsed }) => ({ id, host, label, method, methodLabel, username: maskId(username), hasSecret, updatedAt, lastUsed })); });
 }
-module.exports = { init, watch, openVaultWindow, onCapture, fillCode, DETECT, _setUi: (u) => { ui = u; }, _vault: () => vault };
+module.exports = { init, watch, startKeeper, keepSweep, openVaultWindow, onCapture, fillCode, DETECT, _setUi: (u) => { ui = u; }, _vault: () => vault };
