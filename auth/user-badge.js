@@ -106,7 +106,7 @@
       var id = i > 4 ? t.slice(4, i) : t.slice(4);
       return { loggedIn: true, kind: 'test', source: 'cookie', label: id };
     }
-    return { loggedIn: true, kind: 'user', source: 'cookie', label: (mailInfo && (mailInfo.mail_id || mailInfo.nickname)) || cachedMailId() || '로그인됨', avatar: (mailInfo && mailInfo.avatar_url) || '' };   // 전화번호는 아이디로 쓰지 않는다
+    return { loggedIn: true, kind: 'user', source: 'cookie', label: (mailInfo && (mailInfo.nickname || mailInfo.mail_id)) || cachedNick() || cachedMailId() || '로그인됨', avatar: (mailInfo && mailInfo.avatar_url) || '' };   // 전화번호는 아이디로 쓰지 않는다
   }
   function testIdSaved() {
     try { return global.localStorage.getItem('hondi_test_id') || ''; } catch (e) { return ''; }
@@ -344,6 +344,14 @@
   function cachedMailId() {
     try { var v = JSON.parse(global.sessionStorage.getItem(MID_CACHE) || 'null'); return (v && v.id && Date.now() - v.t < 600000) ? v.id : ''; } catch (e) { return ''; }
   }
+  // 2026-12-06(주피터 지시): 우측 상단에는 나비가 사용자를 부르는 이름(닉네임)을 보인다. 닉네임이 없으면 메일 아이디. 첫 그림에서 이름이 바뀌어 보이지 않게 닉네임도 잠시 기억한다.
+  var NICK_CACHE = 'hondi_nick_label';
+  function cachedNick() {
+    try { var v = JSON.parse(global.sessionStorage.getItem(NICK_CACHE) || 'null'); return (v && v.n && Date.now() - v.t < 600000) ? v.n : ''; } catch (e) { return ''; }
+  }
+  function cacheNick(n) {
+    try { if (n) global.sessionStorage.setItem(NICK_CACHE, JSON.stringify({ n: n, t: Date.now() })); else global.sessionStorage.removeItem(NICK_CACHE); } catch (e) {}
+  }
   function cacheMailId(id) {
     try { if (id) global.sessionStorage.setItem(MID_CACHE, JSON.stringify({ id: id, t: Date.now() })); else global.sessionStorage.removeItem(MID_CACHE); } catch (e) {}
   }
@@ -360,7 +368,7 @@
     mailInfoBusy = true; mailInfoTriedAt = Date.now();
     return getJson('/kmail/mail-id/status?phone_verify_token=' + encodeURIComponent(readCookie(C_TOKEN))).then(function (x) {
       mailInfoBusy = false;
-      if (x.d && x.d.ok) { mailInfo = x.d; mailInfoAt = Date.now(); cacheMailId(x.d.mail_id || x.d.nickname); render(true); maybePromptMailId(); }
+      if (x.d && x.d.ok) { mailInfo = x.d; mailInfoAt = Date.now(); cacheMailId(x.d.mail_id || x.d.nickname); cacheNick(x.d.nickname || ''); render(true); maybePromptMailId(); }
       return mailInfo;
     }, function () { mailInfoBusy = false; return mailInfo; });
   }
@@ -553,7 +561,7 @@
     });
   }
   function logout() {
-    mailInfo = null; mailPrompted = false; cacheMailId('');
+    mailInfo = null; mailPrompted = false; cacheMailId(''); cacheNick('');
     var id = identity();
     // 테스트 기간 아이디는 접속하면 자동 입장되므로, 로그아웃이 유지되도록 자동 입장을 끈다.
     if (id.kind === 'test') { try { global.localStorage.setItem('hondi_test_optout', '1'); } catch (e) {} }
