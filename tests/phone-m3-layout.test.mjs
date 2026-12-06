@@ -62,3 +62,12 @@ test('왼쪽 메뉴: 나비웹 제목, 56dp 알약 항목, 용어 정리', () =>
   assert.match(menu, /\.menu-item\{min-height:56px/);
   assert.ok(!menu.includes('상단 검색(🔍)'));
 });
+
+const rmenu = rd('right-menu.html');
+test('서비스 탭: 하단 내비 위까지 가득 채우고, 앱 바·검색 칸이 설계 치수를 따른다', () => {
+  assert.match(css, /html\.m3 \.right-menu-overlay\{bottom:calc\(80px/);
+  assert.match(css, /html\.m3 \.right-menu-drawer\{width:100%;max-width:none/);
+  assert.match(rmenu, /\.menu-header\{[^}]*height:calc\(64px/);
+  assert.match(rmenu, /\.menu-search\{[^}]*height:56px/);
+  assert.match(rmenu, /aria-label="대화로 돌아가기"/);
+});
