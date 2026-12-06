@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 15:25 KST · 기준 커밋 75091425
+- 갱신: 2026-12-07 03:48 KST · 기준 커밋 5df638a9
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1411 from Openhash-Gopang/fix-notify-popup-approve-close-20261207
+- 2026-12-07 fix(ui): 알림 허용 팝업 '네' 기본 선택·글자 1px 축소, 폰 승인 완료 후 창 자동 닫기
 - 2026-12-06 Merge pull request #1410 from Openhash-Gopang/claude/loving-feynman-m2p3ox
 - 2026-12-06 feat(desktop): 설치 파일·자동 업데이트를 Cloudflare R2 로 옮김, 실패 시 GitHub 릴리스로 되돌아감 (0.5.4)
 - 2026-12-06 Merge pull request #1409 from Openhash-Gopang/fix-desktop-http2
@@ -42,8 +44,6 @@
 - 2026-12-06 fix: 폰·패널 말풍선에도 중앙 정화기 적용(내부 표식 누출 방지)
 - 2026-12-06 Merge pull request #1392 from Openhash-Gopang/feat/panel-phone-photo
 - 2026-12-06 feat(panel): 폰 연동 중 카메라 단추=폰 카메라, 폰 쪽 사진 요청 카드(촬영·압축·전송은 사용자 조작)
-- 2026-12-06 Merge pull request #1391 from Openhash-Gopang/feat/chat-sync-photo
-- 2026-12-06 feat(chat-sync): 사진 채널 — PC 가 폰 카메라 사진을 요청·수령(암호화, 10분 만료, 1회 수령 후 삭제)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
