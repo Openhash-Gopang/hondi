@@ -1,5 +1,6 @@
 name: desktop-build
-# 나비웹 데스크톱 Windows 설치 파일을 만들어 릴리스 desktop-latest 에 올린다(자동 갱신 서버 겸용).
+# 나비웹 데스크톱 Windows 설치 파일을 만들어 Cloudflare R2(download.naviweb.kr/desktop/)와 릴리스 desktop-latest 에 올린다(자동 갱신 서버 겸용).
+# 앱은 R2 를 먼저 쓰고, 안 되면 GitHub 릴리스로 되돌아간다. R2 시크릿이 없으면 R2 단계는 건너뛴다.
 on:
   workflow_dispatch:
   push:
@@ -36,3 +37,22 @@ jobs:
         run: |
           gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "나비웹 데스크톱(최신)" --notes "자동 갱신용 릴리스. 설치: NaviwebDesktop-Setup.exe" --latest=false
           gh release upload desktop-latest dist/NaviwebDesktop-Setup.exe dist/NaviwebDesktop-Setup.exe.blockmap dist/latest.yml --clobber
+      - name: Cloudflare R2 업로드(시크릿이 있을 때만)
+        env:
+          R2_ACCESS_KEY_ID: '${{ secrets.R2_ACCESS_KEY_ID }}'
+          R2_SECRET_ACCESS_KEY: '${{ secrets.R2_SECRET_ACCESS_KEY }}'
+          R2_ACCOUNT_ID: '${{ secrets.R2_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}'
+          R2_BUCKET: "${{ secrets.R2_BUCKET || vars.R2_BUCKET || 'naviweb-desktop' }}"
+          R2_PREFIX: 'desktop/'
+        run: |
+          if [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_ACCOUNT_ID" ]; then
+            echo "::notice::R2 시크릿(R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ACCOUNT_ID)이 없어 R2 업로드를 건너뜁니다. GitHub 릴리스에는 올렸습니다."
+            exit 0
+          fi
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
+          EP="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          # 설치 파일·blockmap 을 먼저 올리고 latest.yml 은 마지막에 올린다(새 버전 안내가 파일보다 앞서지 않게).
+          aws s3 cp dist/NaviwebDesktop-Setup.exe "s3://${R2_BUCKET}/${R2_PREFIX}NaviwebDesktop-Setup.exe" --endpoint-url "$EP" --content-type application/octet-stream --cache-control 'public, max-age=300'
+          aws s3 cp dist/NaviwebDesktop-Setup.exe.blockmap "s3://${R2_BUCKET}/${R2_PREFIX}NaviwebDesktop-Setup.exe.blockmap" --endpoint-url "$EP" --content-type application/octet-stream --cache-control 'public, max-age=300'
+          aws s3 cp dist/latest.yml "s3://${R2_BUCKET}/${R2_PREFIX}latest.yml" --endpoint-url "$EP" --content-type 'text/yaml; charset=utf-8' --cache-control 'no-cache'
+          echo "R2 업로드 완료: https://download.naviweb.kr/${R2_PREFIX}"
