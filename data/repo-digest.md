@@ -1,9 +1,13 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 14:42 KST · 기준 커밋 ec768215
+- 갱신: 2026-12-06 15:25 KST · 기준 커밋 75091425
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1410 from Openhash-Gopang/claude/loving-feynman-m2p3ox
+- 2026-12-06 feat(desktop): 설치 파일·자동 업데이트를 Cloudflare R2 로 옮김, 실패 시 GitHub 릴리스로 되돌아감 (0.5.4)
+- 2026-12-06 Merge pull request #1409 from Openhash-Gopang/fix-desktop-http2
+- 2026-12-06 fix(desktop): 업데이트 확인 실패(ERR_HTTP2_PROTOCOL_ERROR) — HTTP/1.1 사용·재시도 (0.5.3)
 - 2026-12-06 Merge pull request #1408 from Openhash-Gopang/fix-desktop-update-size
 - 2026-12-06 fix(desktop): 업데이트 실제 크기·진행률 표시, 업데이트 뒤 실제 버전 알림 (0.5.2)
 - 2026-12-06 Merge pull request #1407 from Openhash-Gopang/fix-pdv-log-subrequests
@@ -40,10 +44,6 @@
 - 2026-12-06 feat(panel): 폰 연동 중 카메라 단추=폰 카메라, 폰 쪽 사진 요청 카드(촬영·압축·전송은 사용자 조작)
 - 2026-12-06 Merge pull request #1391 from Openhash-Gopang/feat/chat-sync-photo
 - 2026-12-06 feat(chat-sync): 사진 채널 — PC 가 폰 카메라 사진을 요청·수령(암호화, 10분 만료, 1회 수령 후 삭제)
-- 2026-12-06 Merge pull request #1390 from Openhash-Gopang/feat/naviweb-desktop
-- 2026-12-06 feat(desktop): 나비웹 데스크톱 프로그램(Electron) 0.1 + 기기의 앱 종류 기록
-- 2026-12-06 Merge pull request #1389 from Openhash-Gopang/feat/panel-projection
-- 2026-12-06 feat(webapp): 대화창이 호스트가 비춰 주는 말풍선·선택지를 받는다(단일 대화 표면 1단계)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
