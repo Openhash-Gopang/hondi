@@ -24,15 +24,18 @@
   var canSkip = true;
 
   var st = document.createElement('style');
-  st.textContent = '#navi-pwa-gate{display:none;position:fixed;inset:0;z-index:2147483000;background:#5C6BC0;color:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:24px;text-align:center}' +
+  // 2026-12-07(주피터 지시): 전체 화면을 덮던 보라색 안내를 Material 3 하단 시트로 바꾼다 — 뒤에 나비웹 폰 화면(메인)이 그대로 보인다.
+  //  설치 안내 내용과 "이번만 브라우저로 계속"은 그대로다.
+  st.textContent = '#navi-pwa-gate{display:none;position:fixed;inset:0;z-index:2147483000;background:rgba(27,31,42,.4);align-items:flex-end;justify-content:center;font-family:"Noto Sans KR",Pretendard,sans-serif}' +
     'html.navi-need-pwa body.gopang-authed #navi-pwa-gate{display:flex}' +
-    '#navi-pwa-gate .g-box{max-width:340px;width:100%;margin:auto}' +
-    '#navi-pwa-gate h1{font-size:1.35rem;margin:0 0 12px}' +
-    '#navi-pwa-gate p{font-size:1rem;line-height:1.6;margin:0 0 14px}' +
-    '#navi-pwa-gate .g-btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:#FFD54F;color:#3B2F00;font-size:1.05rem;font-weight:700;margin:0 0 12px;cursor:pointer;text-decoration:none}' +
-    '#navi-pwa-gate .g-steps{background:rgba(255,255,255,.15);border-radius:12px;padding:12px 14px;text-align:left;font-size:.95rem;line-height:1.6;margin:0 0 14px}' +
-    '#navi-pwa-gate .g-hint{font-size:.9rem;opacity:.95}' +
-    '#navi-pwa-gate .g-skip{display:inline-block;margin-top:10px;color:#fff;opacity:1;font-size:.95rem;text-decoration:underline;padding:10px;background:none;border:0;cursor:pointer}';
+    '#navi-pwa-gate .g-box{box-sizing:border-box;width:100%;max-width:600px;max-height:90%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#FAFBFF;color:#1B1F2A;border-radius:28px 28px 0 0;padding:12px 24px calc(24px + env(safe-area-inset-bottom,0px));text-align:left;box-shadow:0 -2px 12px rgba(27,31,42,.18)}' +
+    '#navi-pwa-gate .g-grab{width:32px;height:4px;border-radius:2px;background:#C5CAD8;margin:0 auto 20px}' +
+    '#navi-pwa-gate h1{font-size:22px;line-height:28px;font-weight:500;margin:0 0 12px}' +
+    '#navi-pwa-gate p{font-size:14px;line-height:20px;color:#4A5062;margin:0 0 16px}' +
+    '#navi-pwa-gate .g-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;height:56px;border:0;border-radius:28px;background:#1A56DB;color:#fff;font:500 16px "Noto Sans KR",sans-serif;margin:0 0 16px;cursor:pointer;text-decoration:none}' +
+    '#navi-pwa-gate .g-steps{background:#EEF1F8;border-radius:16px;padding:16px;font-size:14px;line-height:22px;color:#1B1F2A;margin:0 0 16px}' +
+    '#navi-pwa-gate .g-hint{font-size:14px;line-height:20px;color:#4A5062}' +
+    '#navi-pwa-gate .g-skip{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:4px;padding:8px 16px;border:0;border-radius:24px;background:none;color:#1A56DB;font:500 14px/20px "Noto Sans KR",sans-serif;text-align:center;cursor:pointer}';
   document.head.appendChild(st);
   document.documentElement.classList.add('navi-need-pwa');
 
@@ -40,7 +43,7 @@
     if (document.getElementById('navi-pwa-gate')) return;
     var el = document.createElement('div');
     el.id = 'navi-pwa-gate';
-    var h = '<div class="g-box"><h1>나비는 앱으로 사용합니다</h1>' +
+    var h = '<div class="g-box" role="dialog" aria-modal="true" aria-label="나비 앱 설치"><div class="g-grab"></div><h1>나비는 앱으로 사용합니다</h1>' +
       '<p>대화 호출과 알림이 화면이 꺼져 있어도 소리와 함께 도착하려면 바탕화면에 나비 앱을 설치해야 합니다.</p>';
     if (inApp) {
       h += '<p>지금은 다른 앱 안의 브라우저입니다. ' + (isIOS ? 'Safari' : 'Chrome') + '에서 열어 설치해 주세요.</p>';
