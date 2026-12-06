@@ -74,24 +74,23 @@ app.whenReady().then(async () => {
   await vw.webContents.executeJavaScript('(()=>{document.getElementById("f-host").value="hometax.go.kr";document.getElementById("f-label").value="홈택스";document.getElementById("f-method").value="cert";document.getElementById("f-method").dispatchEvent(new Event("change"));document.getElementById("f-save").click()})()'); await sleep(800);
   assert(vault.list().some((x) => x.host === 'hometax.go.kr' && x.method === 'cert' && !x.hasSecret), '관리 창에서 공동인증서 사이트 추가(방식만 기록)');
   // 5-2) PDV 중심 기기·백업(서버는 가짜 — 암호문만 오가는지 본다)
-  const objs = new Map(); const realFetch = globalThis.fetch;
+  const PBH = await import(require('url').pathToFileURL(require('path').join(__dirname, '../../../src/worker/pdv-backup-handler.js')).href);
+  const objs = new Map(); const kk = (g, n) => g + '\u0000' + n; const realFetch = globalThis.fetch;
+  const mem = { async get(g, n) { return objs.get(kk(g, n)) || null; }, async put(g, n, v) { objs.set(kk(g, n), v); }, async list(g, p) { return [...objs.keys()].filter((x) => x.startsWith(g + '\u0000')).map((x) => x.split('\u0000')[1]).filter((n) => n.startsWith(p)); }, async remove(g, n) { objs.delete(kk(g, n)); }, async count() { return 0; } };
+  const fsrv = PBH.makePdvBackupServer({ store: mem, auth: async (b) => (b.phone_verify_token === 'tok-12345678' ? { ok: true, guid: 'usr1' } : { ok: false, status: 401, code: 'AUTH_REQUIRED', message: '토큰 불일치' }) });
   globalThis.fetch = async (url, init) => {
     if (!/\/pdv\/backup\//.test(String(url))) return realFetch(url, init);
-    const op = String(url).split('/').pop(), b = JSON.parse(init.body); if (b.phone_verify_token !== 'tok-12345678') return { ok: false, status: 401, json: async () => ({ ok: false, message: '토큰 불일치' }) };
-    const res = (j, st) => ({ ok: !st, status: st || 200, json: async () => j });
-    if (op === 'put') { objs.set(b.name, b.data); return res({ ok: true }); }
-    if (op === 'get') return objs.has(b.name) ? res({ ok: true, data: objs.get(b.name) }) : res({ ok: false, code: 'NOT_FOUND', message: '없음' }, 404);
-    if (op === 'list') return res({ ok: true, names: [...objs.keys()].filter((k) => k.startsWith(b.prefix || '')).sort() });
-    return res({ ok: true });
+    const r = await fsrv[String(url).split('/').pop()](JSON.parse(init.body));
+    return { ok: r.status < 400, status: r.status, json: async () => r.json };
   };
   let st = await vw.webContents.executeJavaScript('window.vaultApi.syncStatus()'); assert(st.center === 'phone' && !st.loggedIn && !st.unlocked, '기본 중심은 폰, 아직 로그인·열쇠 없음');
   let ur = await vw.webContents.executeJavaScript('window.vaultApi.unlock("e2e recovery phrase 1", "e2e recovery phrase 1")'); assert(!ur.ok && ur.code === 'LOGIN_REQUIRED', '로그인 전에는 시작할 수 없다');
   LA._setSession('tok-12345678');
   ur = await vw.webContents.executeJavaScript('window.vaultApi.unlock("e2e recovery phrase 1", "e2e recovery phrase 1")'); assert(ur.ok && ur.created && ur.sync.ok, '복구 암호를 정하고 올림: ' + JSON.stringify(ur));
-  const blob = [...objs.values()].map((d) => Buffer.from(d, 'base64').toString('latin1')).join('|');
-  assert([...objs.keys()].some((k) => /^pdv\/sitelogin-/.test(k)) && !/n3w-pass|hong1234|gov\.kr/.test(blob), '서버에는 암호문만 있다');
+  const blob = [...objs.values()].map((d) => Buffer.from(d.data, 'base64').toString('latin1')).join('|');
+  assert([...objs.keys()].some((k) => /pdv\/slog-/.test(k)) && !/n3w-pass|hong1234|gov\.kr/.test(blob), '서버에는 암호문만 있다');
   const cr2 = await vw.webContents.executeJavaScript('window.vaultApi.setCenter("pc")'); assert(cr2.ok && cr2.status.center === 'pc', '중심 기기를 이 PC 로 바꿈');
-  assert(objs.has('pdv/center.json'), '중심 설정이 클라우드에 기록됨');
+  assert(objs.has(kk('usr1', 'pdv/center.json')), '중심 설정이 클라우드에 기록됨');
   globalThis.fetch = realFetch;
   // 6) 보안 키패드 사이트: 목록에 기록하고 안내한다
   asks.length = 0; answer = 0;

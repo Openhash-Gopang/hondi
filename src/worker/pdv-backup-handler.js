@@ -10,10 +10,20 @@
 export const NAME_RE = /^pdv\/[A-Za-z0-9._-]{1,100}$/;
 export const GUID_RE = /^[A-Za-z0-9:._-]{3,100}$/;   // 계정 guid 는 2601:db80:xxxx:… 꼴이라 ':' 이 들어간다(2026-11-29: 빠져 있어 모든 요청이 BAD_GUID 였다)
 export const MAX_OBJECT_B64 = 8_000_000; // base64 문자 수 (원본 약 6MB)
-export const MAX_OBJECTS = 300;          // 사용자당 객체 수 (헤더·인덱스·스냅샷 포함)
+export const MAX_OBJECTS = 300;
+// 변경 기록(2026-12-06): 어느 기기든 PDV 를 바꾸면 암호화한 변경 1건을 먼저 여기에 추가(append)하고, 다른 기기는 "번호 N 이후"(since)를 받아 반영한다.
+// 서버가 순서 번호(seq)를 매겨 기기 시계와 무관한 순서를 만든다. 내용은 서버가 읽지 못한다(암호문만).
+export const LOG_PREFIX = 'pdv/slog-';
+export const LOG_RE = /^pdv\/slog-(\d{10})-([a-f0-9]{8,32})\.bin$/;
+export const MAX_LOG_ENTRIES = 1500;     // 정리(스냅샷 뒤 삭제) 없이 쌓을 수 있는 변경 기록 수
+export const MAX_LOG_B64 = 1_000_000;    // 변경 1건 크기
+const SINCE_MAX_ENTRIES = 40, SINCE_MAX_B64 = 3_000_000;
+const pad10 = (n) => String(n).padStart(10, '0');          // 사용자당 객체 수 (헤더·인덱스·스냅샷 포함)
 
 const err = (status, code, message) => ({ status, json: { ok: false, code, message } });
 const ok = (extra) => ({ status: 200, json: { ok: true, ...extra } });
+
+function logSeqs(names) { const out = []; for (const n of names) { const m = LOG_RE.exec(n); if (m) out.push({ seq: Number(m[1]), nonce: m[2], name: n }); } return out; }
 
 export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
   if (typeof auth !== 'function' || !store) throw new Error('makePdvBackupServer: auth, store 필요');
@@ -52,8 +62,43 @@ export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
     },
     async remove(body) {
       const g = await gate(body, true); if (g.e) return g.e;
+      const lm = LOG_RE.exec(String(body.name));
+      if (lm) {   // 가장 높은 번호의 기록은 지우지 못한다 — 다 지우면 번호가 처음부터 다시 매겨져 기기들이 새 기록을 놓친다
+        const head = logSeqs(await store.list(g.guid, LOG_PREFIX)).reduce((m, x) => Math.max(m, x.seq), 0);
+        if (Number(lm[1]) >= head) return err(409, 'KEEP_HEAD', '가장 최근 변경 기록은 지울 수 없습니다');
+      }
       await store.remove(g.guid, body.name);
       return ok({});
+    },
+    /** 변경 1건을 추가한다. body: {data(base64), nonce(hex 8~32자, 기기가 정함)}. 같은 nonce 를 다시 보내면(재시도) 기존 기록을 돌려준다. */
+    async append(body) {
+      const g = await gate(body, false); if (g.e) return g.e;
+      const data = body.data, nonce = String(body.nonce || '');
+      if (!/^[a-f0-9]{8,32}$/.test(nonce)) return err(400, 'BAD_NONCE', 'nonce 형식 오류');
+      if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) return err(400, 'BAD_DATA', 'data 는 base64 문자열이어야 합니다');
+      if (data.length > MAX_LOG_B64) return err(413, 'TOO_LARGE', '변경 1건이 너무 큽니다');
+      const seqs = logSeqs(await store.list(g.guid, LOG_PREFIX));
+      const dup = seqs.find((x) => x.nonce === nonce); if (dup) return ok({ seq: dup.seq, name: dup.name, dup: true });
+      if (seqs.length >= MAX_LOG_ENTRIES) return err(409, 'LOG_FULL', '변경 기록이 가득 찼습니다. 스냅샷을 만들고 오래된 기록을 정리해야 합니다');
+      const seq = seqs.reduce((m, x) => Math.max(m, x.seq), 0) + 1;
+      const name = `${LOG_PREFIX}${pad10(seq)}-${nonce}.bin`;
+      await store.put(g.guid, name, { data, size: data.length, ts: now() });
+      return ok({ seq, name, ts: now() });
+    },
+    /** 번호 N 이상의 변경 기록을 번호 순으로 돌려준다. 같은 번호가 둘 이상일 수 있다(동시에 추가된 경우) — 기기는 변경 id 로 중복을 걸러 반영한다. */
+    async since(body) {
+      const g = await gate(body, false); if (g.e) return g.e;
+      const from = Math.max(0, Math.floor(Number(body.seq) || 0));
+      const seqs = logSeqs(await store.list(g.guid, LOG_PREFIX)).filter((x) => x.seq >= from).sort((a, b) => a.name < b.name ? -1 : 1);
+      const head = logSeqs(await store.list(g.guid, LOG_PREFIX)).reduce((m, x) => Math.max(m, x.seq), 0);
+      const entries = []; let used = 0, more = false;
+      for (const x of seqs) {
+        if (entries.length >= SINCE_MAX_ENTRIES) { more = true; break; }
+        const row = await store.get(g.guid, x.name); if (!row) continue;
+        if (entries.length && used + row.data.length > SINCE_MAX_B64) { more = true; break; }
+        used += row.data.length; entries.push({ seq: x.seq, name: x.name, data: row.data, ts: row.ts });
+      }
+      return ok({ head, entries, more });
     },
   };
 }
@@ -111,7 +156,7 @@ export function makePocketBasePdvBackupStore({ base, getToken, fetchImpl = fetch
       if (!r.ok && r.status !== 404) throw new Error(`L1 삭제 실패 (HTTP ${r.status})`);
     },
     async count(guid) {
-      const f = `guid='${q(guid)}' && name!~'pdv/tsync' && name!~'pdv/tdraft2-' && name!~'pdv/tblob2-'`;   // 과제 동기화 객체는 한도가 따로다
+      const f = `guid='${q(guid)}' && name!~'pdv/tsync' && name!~'pdv/tdraft2-' && name!~'pdv/tblob2-' && name!~'pdv/slog-'`;   // 과제 동기화 객체는 한도가 따로다
       const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=id&perPage=1`), { headers: await hdr() });
       if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
       return (await r.json()).totalItems || 0;

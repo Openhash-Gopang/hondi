@@ -34,7 +34,7 @@ const defaultUi = {
 function init(opts) {
   const o = opts || {};
   ui = o.ui || defaultUi;
-  vault = o.vault || createVault(electronIo(), { onChange: () => scheduleSync() });
+  vault = o.vault || createVault(electronIo(), { onChange: (ev) => { try { if (sync) sync.markDirty(ev); } catch (e) { /* 다음 변경 때 다시 */ } scheduleSync(); } });
   sync = o.sync || makeSync(o);
   if (!o.noIpc) wireIpc();
   return vault;
