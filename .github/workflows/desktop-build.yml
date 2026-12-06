@@ -49,6 +49,10 @@ jobs:
             echo "::notice::R2 시크릿(R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ACCOUNT_ID)이 없어 R2 업로드를 건너뜁니다. GitHub 릴리스에는 올렸습니다."
             exit 0
           fi
+          # 시크릿을 붙여 넣을 때 끝에 줄바꿈·공백이 따라오면 AWS_ERROR_HTTP_INVALID_HEADER_VALUE 로 실패한다 — 공백류를 모두 지운다.
+          R2_ACCESS_KEY_ID="$(printf '%s' "$R2_ACCESS_KEY_ID" | tr -d '[:space:]')"
+          R2_SECRET_ACCESS_KEY="$(printf '%s' "$R2_SECRET_ACCESS_KEY" | tr -d '[:space:]')"
+          R2_ACCOUNT_ID="$(printf '%s' "$R2_ACCOUNT_ID" | tr -d '[:space:]')"
           export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true
           EP="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
           # 설치 파일·blockmap 을 먼저 올리고 latest.yml 은 마지막에 올린다(새 버전 안내가 파일보다 앞서지 않게).
