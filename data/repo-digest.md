@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 06:12 KST · 기준 커밋 71e14920
+- 갱신: 2026-12-07 06:15 KST · 기준 커밋 e960c751
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 feat(phone): 금고(PDV) 화면 Material 3 — 하단 내비 위·600 기둥·뒤로 가기
 - 2026-12-07 Merge pull request #1425 from Openhash-Gopang/fix-phone-m3-column
 - 2026-12-07 fix(phone): 넓은 창에서 서랍·서비스 화면을 600 폭 기둥 안에 둔다
 - 2026-12-07 Merge pull request #1424 from Openhash-Gopang/fix-phone-m3-cachebust
@@ -43,7 +44,6 @@
 - 2026-12-06 Merge pull request #1407 from Openhash-Gopang/fix-pdv-log-subrequests
 - 2026-12-06 fix(pdv): 변경 기록 동기화 — 시나리오 시험으로 찾은 갈라짐 수정 (desktop 0.5.1)
 - 2026-12-06 Merge pull request #1406 from Openhash-Gopang/feat-pdv-change-log
-- 2026-12-06 feat(pdv): 클라우드를 먼저 거치는 암호화 변경 기록 동기화 — 서버 append/since, 데스크톱 0.5.0, 폰용 규약 문서
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
