@@ -25,13 +25,17 @@ const maskId = (u) => { const s = String(u || ''); return s.length <= 2 ? s[0] +
 
 /** io: { read(): object|null, write(obj), enc(str)->base64|null, dec(base64)->str, canEncrypt(): bool, now(): number, id(): string } */
 function createVault(io) {
-  const load = () => { const o = io.read(); return o && Array.isArray(o.items) ? o : { v: 1, items: [], ignored: [] }; };
+  const load = () => { const o = io.read(); return o && Array.isArray(o.items) ? o : { v: 1, items: [], ignored: [], keypad: [] }; };
   const save = (o) => io.write(o);
-  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, noAsk: !!r.noAsk });
+  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
   return {
     METHODS,
     canStorePasswords: () => !!io.canEncrypt(),
-    list() { return load().items.map(pub).sort((a, b) => a.host.localeCompare(b.host) || a.username.localeCompare(b.username)); },
+    list() {
+      const o = load(), rows = o.items.map(pub);
+      /* 기록(아이디·인증 방식)은 없지만 보안 키패드를 쓴다고 알아낸 사이트도 목록에 보인다 */
+      (o.keypad || []).forEach((h) => { if (!rows.some((r) => hostMatches(h, r.host) || hostMatches(r.host, h))) rows.push({ id: 'kp:' + h, host: h, label: h, loginUrl: '', method: 'other', methodLabel: '아직 기록 안 됨', username: '', hasSecret: false, updatedAt: 0, lastUsed: 0, lastLoginAt: 0, noAsk: false, keypad: true, auto: true }); });
+      return rows.sort((a, b) => a.host.localeCompare(b.host) || a.username.localeCompare(b.username)); },
     /** 이 호스트(탭 주소)에 해당하는 항목들(비밀번호 있는 것 포함, 비밀번호 값은 없음). */
     forHost(tabHost) { return load().items.filter((r) => hostMatches(r.host, tabHost)).map(pub); },
     /** 추가·수정. 같은 사이트·아이디가 있으면 갱신한다. password 가 undefined 면 기존 비밀번호를 유지, ''이면 지운다. */
@@ -58,7 +62,9 @@ function createVault(io) {
       r.updatedAt = io.now();
       save(o); return { ok: true, id: r.id, created: isNew };
     },
-    remove(id) { const o = load(), n = o.items.length; o.items = o.items.filter((x) => x.id !== id); save(o); return { ok: o.items.length < n }; },
+    remove(id) {
+      if (String(id).startsWith('kp:')) { const o0 = load(), h = String(id).slice(3), n0 = (o0.keypad || []).length; o0.keypad = (o0.keypad || []).filter((x) => x !== h); save(o0); return { ok: o0.keypad.length < n0 }; }
+      const o = load(), n = o.items.length; o.items = o.items.filter((x) => x.id !== id); save(o); return { ok: o.items.length < n }; },
     /** 같은 사이트·아이디의 비밀번호가 지금 값과 같은가 — 로그인 때 바뀐 비밀번호를 알아채는 데 쓴다. */
     sameSecret(host, username, password) { const r = load().items.find((x) => x.host === host && x.username === username && x.secret); if (!r) return null; try { return io.dec(r.secret) === password; } catch (e) { return false; } },
     find(host, username) { const r = load().items.find((x) => x.host === host && x.username === username && x.method === 'password'); return r ? pub(r) : null; },
@@ -67,6 +73,19 @@ function createVault(io) {
     /** "이 사이트는 저장을 묻지 않기" */
     isIgnored(host) { return (load().ignored || []).includes(host); },
     ignore(host) { const o = load(); o.ignored = [...new Set([...(o.ignored || []), host])].slice(-200); save(o); },
+    /** 보안 키패드를 쓰는 사이트로 기록 — 자동 입력이 안 되므로 로그인 승인을 묻지 않고 직접 로그인하도록 안내한다 */
+    markKeypad(host) { const o = load(); if (!(o.keypad || []).includes(host)) { o.keypad = [...(o.keypad || []), host].slice(-300); save(o); return true; } return false; },
+    isKeypad(host) { return (load().keypad || []).some((h) => hostMatches(h, host) || hostMatches(host, h)); },
+    hasRecord(host) { return load().items.some((r) => hostMatches(r.host, host)); },
+    /** 로그인된 것을 확인했을 때: 기록이 있으면 마지막 로그인 시각을 갱신하고, 없고 방식을 알면 새로 기록한다 */
+    noteLogin(host, method) {
+      const o = load(); let r = o.items.find((x) => x.host === host) || o.items.find((x) => hostMatches(x.host, host));
+      if (r) { if (!r.lastLoginAt || io.now() - r.lastLoginAt > 300000) { r.lastLoginAt = io.now(); save(o); } return { ok: true, id: r.id, created: false }; }
+      if (!METHODS[method]) return { ok: false };
+      r = { id: io.id(), host, label: host, method, username: '', loginUrl: '', createdAt: io.now(), updatedAt: io.now(), lastLoginAt: io.now() }; o.items.push(r); save(o); return { ok: true, id: r.id, created: true };
+    },
+    /** 로그인 상태(세션)를 오래 유지할 사이트 — 비밀번호를 저장하지 않고 직접 로그인하는 방식(인증서·문자·간편·기타)과 보안 키패드 사이트 */
+    keepHosts() { const o = load(); return [...new Set([...o.items.filter((r) => r.method !== 'password' || r.keepSession === true).map((r) => r.host), ...(o.keypad || [])])]; },
     touch(id) { const o = load(), r = o.items.find((x) => x.id === id); if (r) { r.lastUsed = io.now(); save(o); } },
   };
 }

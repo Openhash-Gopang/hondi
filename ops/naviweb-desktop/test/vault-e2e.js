@@ -5,7 +5,7 @@ const path = require('path'), fs = require('fs'), os = require('os'), https = re
 const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naviweb-vault-'));
 app.setPath('userData', dir);
-app.commandLine.appendSwitch('host-resolver-rules', 'MAP gov.test 127.0.0.1, MAP nlogin.gov.test 127.0.0.1');
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP gov.test 127.0.0.1, MAP nlogin.gov.test 127.0.0.1, MAP kp.gov.test 127.0.0.1, MAP rej.gov.test 127.0.0.1, MAP cert.gov.test 127.0.0.1');
 app.commandLine.appendSwitch('ignore-certificate-errors'); app.commandLine.appendSwitch('no-proxy-server'); app.commandLine.appendSwitch('password-store', 'basic');
 app.on('window-all-closed', () => { /* 시험 중에는 창이 모두 닫혀도 끝내지 않는다 */ });
 const PORT = 18444;
@@ -13,7 +13,14 @@ const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('o
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 cp.execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${dir}/k.pem -out ${dir}/c.pem -days 2 -subj "/CN=localhost" 2>/dev/null`);
 const LOGIN = `<!doctype html><title>로그인</title><body><form id=f onsubmit="event.preventDefault();document.title='제출:'+document.getElementById('u').value+'/'+document.getElementById('p').value;"><input id=u name=u placeholder=아이디><input id=p type=password name=p placeholder=비밀번호><button id=go type=submit>로그인</button></form>`;
-const server = https.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs.readFileSync(dir + '/c.pem') }, (req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(LOGIN); });
+const KEYPAD = `<!doctype html><title>키패드</title><body><div class="transkey_wrap"><input id=p type=password></div><input id=u>`;
+const REJECT = `<!doctype html><title>거부</title><body><input id=u><input id=p type=password oninput="this.value=''"><button id=go>로그인</button>`;
+const INSIDE = `<!doctype html><title>내 정보</title><body><a href="#">로그아웃</a>`;
+const server = https.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs.readFileSync(dir + '/c.pem') }, (req, res) => {
+  const u = req.url.split('?')[0], h = { 'content-type': 'text/html; charset=utf-8' };
+  if (u === '/in') h['set-cookie'] = 'sid=abc123; Path=/; Secure; HttpOnly';
+  res.writeHead(200, h); res.end(u === '/keypad' ? KEYPAD : u === '/reject' ? REJECT : u === '/in' ? INSIDE : LOGIN);
+});
 
 app.whenReady().then(async () => {
   await new Promise((r) => server.listen(PORT, r));
@@ -25,7 +32,7 @@ app.whenReady().then(async () => {
   assert(vault.canStorePasswords(), '이 환경에서 보안 저장소 암호화 사용 가능(password-store=basic)');
   const H = require('../src/helper-host.js'); await H.start(); await sleep(800);
   const ch = H._chrome;
-  const open = async () => { const t = await ch.tabs.create({ url: `https://nlogin.gov.test:${PORT}/` }); await sleep(1800); return t; };
+  const open = async () => { const t = await ch.tabs.create({ url: `https://nlogin.gov.test:${PORT}/` }); for (let i = 0; i < 40 && (await ch.tabs.get(t.id)).title !== '로그인'; i++) await sleep(250); await sleep(300); return t; };
   const ev = (t, code) => ch.scripting.executeScript({ target: { tabId: t.id }, func: new Function('return (' + code + ')') }).then((r) => r[0].result);
 
   // 1) 직접 로그인 → 저장 제안 → 저장
@@ -66,5 +73,28 @@ app.whenReady().then(async () => {
   assert(/^1\|/.test(rows) && /hong1234/.test(rows) && /저장됨/.test(rows) && !/n3w-pass/.test(rows), '관리 창에 사이트·아이디·저장됨 표시, 비밀번호는 안 보임');
   await vw.webContents.executeJavaScript('(()=>{document.getElementById("f-host").value="hometax.go.kr";document.getElementById("f-label").value="홈택스";document.getElementById("f-method").value="cert";document.getElementById("f-method").dispatchEvent(new Event("change"));document.getElementById("f-save").click()})()'); await sleep(800);
   assert(vault.list().some((x) => x.host === 'hometax.go.kr' && x.method === 'cert' && !x.hasSecret), '관리 창에서 공동인증서 사이트 추가(방식만 기록)');
+  // 6) 보안 키패드 사이트: 목록에 기록하고 안내한다
+  asks.length = 0; answer = 0;
+  t = await ch.tabs.create({ url: `https://kp.gov.test:${PORT}/keypad` }); await sleep(2200);
+  assert(asks.some((a) => a.note && /보안 키패드/.test(a.note)), '보안 키패드 안내가 뜸');
+  const kp = vault.list().find((x) => x.host === 'kp.gov.test'); assert(kp && kp.keypad && kp.auto, '목록에 보안 키패드 사이트로 기록됨');
+  await ch.tabs.remove(t.id); await sleep(300);
+  // 7) 입력이 거부되는 사이트: 승인 → 거부됨 → 키패드로 기록
+  vault.put({ host: 'rej.gov.test', username: 'u1', password: 'pw1', label: '거부' });
+  asks.length = 0; answer = 0;
+  t = await ch.tabs.create({ url: `https://rej.gov.test:${PORT}/reject` }); await sleep(3000);
+  assert(asks.some((a) => /로그인할까요/.test(a.message || '')) && asks.some((a) => a.note && /보안 키패드/.test(a.note)), '입력이 거부되면 안내하고');
+  assert(vault.isKeypad('rej.gov.test'), '보안 키패드 사이트로 기록');
+  await ch.tabs.remove(t.id); await sleep(300);
+  // 8) 직접 로그인(방식 기록) + 세션 유지
+  asks.length = 0; answer = 0; // 0 = 공동인증서
+  t = await ch.tabs.create({ url: `https://cert.gov.test:${PORT}/` }); await sleep(2000);
+  const wcT = require('electron').webContents.fromId(t.id);
+  await wcT.loadURL(`https://cert.gov.test:${PORT}/in`); await sleep(2500);
+  assert(asks.some((a) => /어떤 방식으로 로그인/.test(a.message || '')), '로그인 뒤 방식을 묻는다');
+  const cr = vault.list().find((x) => x.host === 'cert.gov.test'); assert(cr && cr.method === 'cert' && cr.lastLoginAt > 0 && !cr.hasSecret, '인증 방식과 마지막 로그인이 기록됨(비밀번호 없음)');
+  await wcT.loadURL(`https://cert.gov.test:${PORT}/in`); await sleep(1500);   // 세션 쿠키를 다시 받으면 유지 기간이 붙는다
+  const ck = await require('electron').session.fromPartition('persist:naviweb-task').cookies.get({ name: 'sid' });
+  assert(ck.length && !ck[0].session && ck[0].expirationDate > Date.now() / 1000 + 3600, '세션 쿠키가 앱을 닫아도 남도록 유지 기간이 붙음');
   console.log('ALL PASS'); server.close(); app.exit(0);
 }).catch((e) => { console.error(e.stack || e); app.exit(1); });
