@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 06:54 KST · 기준 커밋 7fbe9516
+- 갱신: 2026-12-07 06:59 KST · 기준 커밋 0242dcb2
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 feat(invite): 수신함 대화 요청 목록·수락/거절 (서버 list·respond, 거절 7일 억제)
 - 2026-12-07 fix(phone): 사람 화면 아이콘 윤곽선
 - 2026-12-07 feat(phone): 사람 탭 — 대화 상대 목록·메시지 수신함·상대 찾기
 - 2026-12-07 fix(phone): 넓은 창에서 닫힌 서랍·서비스 화면이 기둥 밖으로 비치지 않게 자름
@@ -43,7 +44,6 @@
 - 2026-12-06 Merge pull request #1409 from Openhash-Gopang/fix-desktop-http2
 - 2026-12-06 fix(desktop): 업데이트 확인 실패(ERR_HTTP2_PROTOCOL_ERROR) — HTTP/1.1 사용·재시도 (0.5.3)
 - 2026-12-06 Merge pull request #1408 from Openhash-Gopang/fix-desktop-update-size
-- 2026-12-06 fix(desktop): 업데이트 실제 크기·진행률 표시, 업데이트 뒤 실제 버전 알림 (0.5.2)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
