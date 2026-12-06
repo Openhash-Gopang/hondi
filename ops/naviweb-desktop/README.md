@@ -15,3 +15,6 @@ naviweb.kr/desktop 을 PC 프로그램(Electron)으로 엽니다. 화면은 사�
 코드 서명 인증서가 없는 동안에는 Windows SmartScreen 이 경고를 보일 수 있습니다(추가 정보 → 실행).
 
 로컬 실행: `cd ops/naviweb-desktop && npm i && npm start`
+
+## Electron 버전 주의 (2026-12-06)
+나비웹의 키 서명은 WebCrypto `Ed25519`를 쓴다. 이 알고리즘은 Chromium 137부터 기본 지원이므로 Electron 33(Chromium 130)에서는 로그인 시 `generateKey ... Unrecognized name` 오류가 났다. Electron은 40 이상을 유지한다.
