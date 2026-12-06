@@ -76,6 +76,7 @@ function refreshTray() {
     { type: 'separator' },
     { label: '로그인 시 자동 실행', type: 'checkbox', checked: store.get('autostart', true), click: (m) => { store.set('autostart', m.checked); applyAutostart(); } },
     { label: '그래픽 가속 끄기(화면이 겹쳐 보일 때)', type: 'checkbox', checked: !!store.get('gpuOff', false), click: (m) => { store.set('gpuOff', m.checked); dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'info', title: '나비웹', message: '다시 시작하면 적용됩니다. 지금 다시 시작할까요?', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1 }).then((r) => { if (r.response === 0) { quitting = true; app.relaunch(); app.quit(); } }).catch(() => {}); } },
+    { label: '사이트 로그인 정보…', click: () => require('./login-assist.js').openVaultWindow(win) },
     { label: '이 PC는 내 PC입니다', type: 'checkbox', checked: store.get('ownPc', true), click: (m) => { store.set('ownPc', m.checked); if (win) win.webContents.reload(); } },
     { type: 'separator' },
     updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
@@ -172,6 +173,7 @@ ipcMain.on('navi:focus', () => showWindow());
 
 app.whenReady().then(() => {
   setupSecurity(); createWindow(); buildTray(); applyAutostart(); setupUpdater();
+  try { require('./login-assist.js').init(); } catch (e) { logUpdate('로그인 금고를 시작하지 못했습니다: ' + (e && e.stack || e)); }
   require('./helper-host.js').start().catch((e) => logUpdate('내장 도우미를 시작하지 못했습니다: ' + (e && e.stack || e)));   // 확장 프로그램 없이 앱 안에서 도우미를 돌린다
   try { globalShortcut.register(C.HOTKEY, toggleWindow); } catch (e) { /* 다른 프로그램이 쓰는 단축키면 건너뜀 */ }
   setInterval(checkSite, C.SITE_CHECK_EVERY_MS); setTimeout(checkSite, 15000);

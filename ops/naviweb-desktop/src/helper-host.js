@@ -63,6 +63,7 @@ function taskWebPreferences() {
 }
 function watchTaskWindow(wc, win, openerId) {
   const t = registerTab(wc, win, { task: true, openerTabId: openerId });
+  try { require('./login-assist.js').watch(wc, win); } catch (e) { /* 로그인 도우미 없이도 작업은 한다 */ }
   wc.setWindowOpenHandler(({ url }) => {
     if (!/^(https?:|about:blank$)/i.test(url)) return { action: 'deny' };
     return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: taskWebPreferences() } };

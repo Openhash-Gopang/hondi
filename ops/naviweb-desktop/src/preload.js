@@ -16,6 +16,8 @@ try {
       builtinHelper: true,
       /** 알림을 눌렀을 때 창을 앞으로 가져온다. */
       focus: () => ipcRenderer.send('navi:focus'),
+      /** 사이트 로그인 금고의 목록(비밀번호·아이디 일부 가림) — 내 데이터 금고(PDV) 화면이 사이트 목록을 보여 줄 때 쓴다. 비밀번호는 주지 않는다. */
+      vaultList: () => ipcRenderer.invoke('vault:list'),
     }));
   }
 } catch (e) { /* 알리지 못해도 사이트는 그대로 동작한다 */ }
