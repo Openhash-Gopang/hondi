@@ -10,7 +10,7 @@ async function load() {
   const tb = $('rows'); tb.replaceChildren();
   r.items.forEach((it) => {
     const tr = mk('tr');
-    tr.append(mk('td', (it.label || it.host) + (it.label && it.label !== it.host ? ' (' + it.host + ')' : '')), mk('td', it.username || '—'), mk('td', it.methodLabel), mk('td', it.hasSecret ? '저장됨' : (it.method === 'password' ? '없음' : '해당 없음')), mk('td', (it.keypad ? '보안 키패드 — 직접 입력' : (it.method === 'password' ? '' : '직접 로그인 · 상태 유지')) + (it.conflict ? (it.keypad || it.method !== 'password' ? ' · ' : '') + '다른 기기와 동시에 수정됨 — 이전 값은 보관됨' : '')), mk('td', fmt(Math.max(it.lastUsed || 0, it.lastLoginAt || 0))));
+    tr.append(mk('td', (it.label || it.host) + (it.label && it.label !== it.host ? ' (' + it.host + ')' : '')), mk('td', it.username || '—'), mk('td', it.methodLabel), mk('td', it.hasSecret ? '저장됨' : (it.method === 'password' ? '없음' : '해당 없음')), mk('td', (it.keypad ? '보안 키패드 — 직접 입력' : (it.method === 'password' ? '' : '직접 로그인 · 상태 유지')) + (it.conflict ? (it.keypad || it.method !== 'password' ? ' · ' : '') + '다른 기기와 동시에 수정됨 — 이전 값은 보관됨' : '') + (it.dup ? ' · 같은 사이트·아이디가 둘 있습니다(기기마다 따로 만든 경우) — 하나를 삭제해 주세요' : '')), mk('td', fmt(Math.max(it.lastUsed || 0, it.lastLoginAt || 0))));
     const td = mk('td'); td.style.whiteSpace = 'nowrap';
     const ed = mk('button', '수정'); ed.onclick = () => edit(it); if (it.auto) ed.hidden = true; const rm = mk('button', '삭제', { className: 'dng' }); rm.style.marginLeft = '6px'; rm.onclick = async () => { await window.vaultApi.remove(it.id); load(); };
     td.append(ed, rm); tr.append(td); tb.append(tr);

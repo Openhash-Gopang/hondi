@@ -47,3 +47,41 @@ test('가득 차면 거절한다', async () => {
   for (let i = 0; i < MAX_LOG_ENTRIES; i++) await s2.append({ nonce: i.toString(16).padStart(8, '0'), data: 'AAAA' });
   assert.equal((await s2.append({ nonce: 'ffffffff', data: 'AAAA' })).status, 409);
 });
+
+// ── PocketBase 저장소 + 요청 횟수(워커의 요청당 외부 호출 한도: 무료 50회) ──
+import { makePocketBasePdvBackupStore } from '../src/worker/pdv-backup-handler.js';
+function fakePB() {
+  const rows = []; let id = 0, calls = 0;
+  const clause = (c) => {   // guid='x' / name~'y' / name!~'y' / name>='z' / name='z'
+    let m;
+    if ((m = /^(\w+)='((?:[^'\\]|\\.)*)'$/.exec(c))) return (r) => r[m[1]] === m[2].replace(/\\(.)/g, '$1');
+    if ((m = /^(\w+)!~'((?:[^'\\]|\\.)*)'$/.exec(c))) return (r) => !String(r[m[1]]).includes(m[2].replace(/\\(.)/g, '$1'));
+    if ((m = /^(\w+)~'((?:[^'\\]|\\.)*)'$/.exec(c))) return (r) => String(r[m[1]]).includes(m[2].replace(/\\(.)/g, '$1'));
+    if ((m = /^(\w+)>='((?:[^'\\]|\\.)*)'$/.exec(c))) return (r) => String(r[m[1]]) >= m[2];
+    throw new Error('지원하지 않는 필터: ' + c);
+  };
+  const fetchImpl = async (u, init = {}) => {
+    calls++; const url = new URL(u); const method = init.method || 'GET'; const path = url.pathname.replace(/^.*\/records/, '');
+    const J = (o, st = 200) => ({ ok: st < 400, status: st, json: async () => o });
+    if (method === 'POST') { const r = { id: 'r' + (++id), ...JSON.parse(init.body) }; rows.push(r); return J(r); }
+    if (method === 'PATCH') { Object.assign(rows.find((x) => x.id === path.slice(1)), JSON.parse(init.body)); return J({}); }
+    if (method === 'DELETE') { const i = rows.findIndex((x) => x.id === path.slice(1)); if (i >= 0) rows.splice(i, 1); return J({}, 204); }
+    const f = url.searchParams.get('filter') || ''; const conds = f.split(' && ').map(clause);
+    let out = rows.filter((r) => conds.every((c) => c(r)));
+    const sort = url.searchParams.get('sort'); if (sort) out = out.sort((a, b) => (a[sort.replace('-', '')] < b[sort.replace('-', '')] ? -1 : 1) * (sort.startsWith('-') ? -1 : 1));
+    const per = Number(url.searchParams.get('perPage') || 30); const total = out.length; const fields = (url.searchParams.get('fields') || '').split(',').filter(Boolean);
+    return J({ items: out.slice(0, per).map((r) => (fields.length ? Object.fromEntries(fields.map((k) => [k, r[k]])) : r)), totalItems: total, totalPages: Math.ceil(total / per) || 1 });
+  };
+  return { fetchImpl, rows, calls: () => calls, reset: () => { calls = 0; } };
+}
+test('PocketBase 저장소: 변경 기록 append/since 가 요청 몇 회로 끝난다(무료 플랜 한도 안)', async () => {
+  const pb = fakePB(); const store = makePocketBasePdvBackupStore({ base: 'http://pb', getToken: async () => 't', fetchImpl: pb.fetchImpl });
+  const s = makePdvBackupServer({ store, now: () => 5, auth: async () => ({ ok: true, guid: 'usr1' }) });
+  let max = 0;
+  for (let i = 1; i <= 60; i++) { pb.reset(); const r = await s.append({ nonce: i.toString(16).padStart(8, '0'), data: 'QUJD' }); assert.equal(r.json.seq, i); max = Math.max(max, pb.calls()); }
+  assert.ok(max <= 8, 'append 요청 횟수 ' + max);
+  pb.reset(); const r1 = await s.since({ seq: 0 }); assert.equal(r1.json.entries.length, 40); assert.equal(r1.json.more, true); assert.equal(r1.json.head, 60); assert.ok(pb.calls() <= 4, 'since 요청 횟수 ' + pb.calls());
+  pb.reset(); const r2 = await s.since({ seq: 40 }); assert.equal(r2.json.entries[0].seq, 40); assert.equal(r2.json.entries.length, 21); assert.equal(r2.json.more, false);
+  pb.reset(); const d = await s.append({ nonce: '00000005', data: 'QUJD' }); assert.equal(d.json.dup, true); assert.equal(d.json.seq, 5);
+  const names = r1.json.entries.map((e) => e.name); assert.equal((await s.remove({ name: names[0] })).status, 200); assert.equal((await s.remove({ name: r2.json.entries.at(-1).name })).status, 409);
+});

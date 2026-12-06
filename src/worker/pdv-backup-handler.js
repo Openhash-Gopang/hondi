@@ -27,6 +27,16 @@ function logSeqs(names) { const out = []; for (const n of names) { const m = LOG
 
 export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
   if (typeof auth !== 'function' || !store) throw new Error('makePdvBackupServer: auth, store 필요');
+  // 변경 기록 조회 — 저장소가 전용 조회(logHead/logFind/logCount/logRows)를 주면 그것을 쓴다(워커의 요청당 외부 호출 한도 때문에 목록 전체를 읽지 않는다). 없으면 목록으로 대신한다.
+  const logHead = async (g) => (store.logHead ? store.logHead(g) : logSeqs(await store.list(g, LOG_PREFIX)).reduce((m, x) => Math.max(m, x.seq), 0));
+  const logFind = async (g, nonce) => { if (store.logFind) return store.logFind(g, nonce); const x = logSeqs(await store.list(g, LOG_PREFIX)).find((y) => y.nonce === nonce); return x ? x.name : null; };
+  const logCount = async (g) => (store.logCount ? store.logCount(g) : logSeqs(await store.list(g, LOG_PREFIX)).length);
+  const logRows = async (g, fromSeq, limit) => {
+    if (store.logRows) return store.logRows(g, fromSeq, limit);
+    const names = logSeqs(await store.list(g, LOG_PREFIX)).filter((x) => x.seq >= fromSeq).sort((a, b) => (a.name < b.name ? -1 : 1)).slice(0, limit); const out = [];
+    for (const x of names) { const row = await store.get(g, x.name); if (row) out.push({ name: x.name, data: row.data, ts: row.ts }); }
+    return out;
+  };
 
   async function gate(body, needName) {
     if (!body || typeof body !== 'object') return { e: err(400, 'INVALID_JSON', 'JSON body 필수') };
@@ -64,7 +74,7 @@ export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
       const g = await gate(body, true); if (g.e) return g.e;
       const lm = LOG_RE.exec(String(body.name));
       if (lm) {   // 가장 높은 번호의 기록은 지우지 못한다 — 다 지우면 번호가 처음부터 다시 매겨져 기기들이 새 기록을 놓친다
-        const head = logSeqs(await store.list(g.guid, LOG_PREFIX)).reduce((m, x) => Math.max(m, x.seq), 0);
+        const head = await logHead(g.guid);
         if (Number(lm[1]) >= head) return err(409, 'KEEP_HEAD', '가장 최근 변경 기록은 지울 수 없습니다');
       }
       await store.remove(g.guid, body.name);
@@ -77,10 +87,10 @@ export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
       if (!/^[a-f0-9]{8,32}$/.test(nonce)) return err(400, 'BAD_NONCE', 'nonce 형식 오류');
       if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/=]+$/.test(data)) return err(400, 'BAD_DATA', 'data 는 base64 문자열이어야 합니다');
       if (data.length > MAX_LOG_B64) return err(413, 'TOO_LARGE', '변경 1건이 너무 큽니다');
-      const seqs = logSeqs(await store.list(g.guid, LOG_PREFIX));
-      const dup = seqs.find((x) => x.nonce === nonce); if (dup) return ok({ seq: dup.seq, name: dup.name, dup: true });
-      if (seqs.length >= MAX_LOG_ENTRIES) return err(409, 'LOG_FULL', '변경 기록이 가득 찼습니다. 스냅샷을 만들고 오래된 기록을 정리해야 합니다');
-      const seq = seqs.reduce((m, x) => Math.max(m, x.seq), 0) + 1;
+      const dupName = await logFind(g.guid, nonce);
+      if (dupName) { const m = LOG_RE.exec(dupName); return ok({ seq: m ? Number(m[1]) : 0, name: dupName, dup: true }); }
+      if ((await logCount(g.guid)) >= MAX_LOG_ENTRIES) return err(409, 'LOG_FULL', '변경 기록이 가득 찼습니다. 스냅샷을 만들고 오래된 기록을 정리해야 합니다');
+      const seq = (await logHead(g.guid)) + 1;
       const name = `${LOG_PREFIX}${pad10(seq)}-${nonce}.bin`;
       await store.put(g.guid, name, { data, size: data.length, ts: now() });
       return ok({ seq, name, ts: now() });
@@ -89,14 +99,14 @@ export function makePdvBackupServer({ auth, store, now = () => Date.now() }) {
     async since(body) {
       const g = await gate(body, false); if (g.e) return g.e;
       const from = Math.max(0, Math.floor(Number(body.seq) || 0));
-      const seqs = logSeqs(await store.list(g.guid, LOG_PREFIX)).filter((x) => x.seq >= from).sort((a, b) => a.name < b.name ? -1 : 1);
-      const head = logSeqs(await store.list(g.guid, LOG_PREFIX)).reduce((m, x) => Math.max(m, x.seq), 0);
+      const rows = await logRows(g.guid, from, SINCE_MAX_ENTRIES + 1);
+      const head = await logHead(g.guid);
       const entries = []; let used = 0, more = false;
-      for (const x of seqs) {
+      for (const row of rows) {
+        const m = LOG_RE.exec(row.name); if (!m) continue;
         if (entries.length >= SINCE_MAX_ENTRIES) { more = true; break; }
-        const row = await store.get(g.guid, x.name); if (!row) continue;
         if (entries.length && used + row.data.length > SINCE_MAX_B64) { more = true; break; }
-        used += row.data.length; entries.push({ seq: x.seq, name: x.name, data: row.data, ts: row.ts });
+        used += row.data.length; entries.push({ seq: Number(m[1]), name: row.name, data: row.data, ts: row.ts });
       }
       return ok({ head, entries, more });
     },
@@ -148,6 +158,31 @@ export function makePocketBasePdvBackupStore({ base, getToken, fetchImpl = fetch
         if (page >= (d.totalPages || 1)) break;
       }
       return out;
+    },
+    /* 변경 기록 전용 조회 — 요청 1회씩(워커의 외부 호출 한도를 아끼려고 목록 전체를 읽지 않는다) */
+    async logHead(guid) {
+      const f = `guid='${q(guid)}' && name~'pdv/slog-'`;
+      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name&sort=-name&perPage=1`), { headers: await hdr() });
+      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+      const it = ((await r.json()).items || [])[0]; const m = it && LOG_RE.exec(it.name); return m ? Number(m[1]) : 0;
+    },
+    async logFind(guid, nonce) {
+      const f = `guid='${q(guid)}' && name~'-${q(nonce)}.bin' && name~'pdv/slog-'`;
+      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name&perPage=1`), { headers: await hdr() });
+      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+      const it = ((await r.json()).items || [])[0]; return it && LOG_RE.test(it.name) ? it.name : null;
+    },
+    async logCount(guid) {
+      const f = `guid='${q(guid)}' && name~'pdv/slog-'`;
+      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=id&perPage=1`), { headers: await hdr() });
+      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+      return (await r.json()).totalItems || 0;
+    },
+    async logRows(guid, fromSeq, limit) {
+      const f = `guid='${q(guid)}' && name~'pdv/slog-' && name>='pdv/slog-${pad10(fromSeq)}'`;
+      const r = await fetchImpl(url(`?filter=${encodeURIComponent(f)}&fields=name,data,ts&sort=name&perPage=${Math.min(200, limit)}`), { headers: await hdr() });
+      if (!r.ok) throw new Error(`L1 조회 실패 (HTTP ${r.status})`);
+      return ((await r.json()).items || []).filter((it) => LOG_RE.test(it.name)).map((it) => ({ name: it.name, data: it.data, ts: Number(it.ts) || 0 }));
     },
     async remove(guid, name) {
       const row = await find(guid, name, 'id');

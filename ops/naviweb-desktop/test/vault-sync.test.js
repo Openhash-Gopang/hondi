@@ -68,10 +68,11 @@ function mkDevice(tag, adapter, kind) {
   clock.t = 7000; const hid = C.v.list().find((x) => x.host === 'hometax.go.kr').id; C.v.remove(hid); C.v.remove('kp:bank.kr'); await C.sync.sync(); await P.sync.sync();
   assert(!P.v.list().some((x) => x.host === 'hometax.go.kr'), '삭제가 전파'); assert(!P.v.isKeypad('bank.kr'));
 
-  // 새 기기가 이미 같은 사이트·아이디를 갖고 시작 → 중복 없이 합쳐진다
+  // 새 기기가 이미 같은 사이트·아이디를 갖고 시작 → 자동으로 합치지 않는다(적용 순서에 따라 기기마다 결과가 갈라지므로). 둘 다 남기고 중복 표시만 한다
   D.v.put({ host: 'a.kr', username: 'u1', password: 'tablet-own' }); await D.sync.unlock('correct horse battery'); clock.t = 8000; await D.sync.sync();
-  assert.strictEqual(D.v.list().filter((x) => x.host === 'a.kr').length, 1, '같은 사이트·아이디는 하나로');
-  await C.sync.sync(); await P.sync.sync(); assert.strictEqual(P.v.list().filter((x) => x.host === 'a.kr').length, 1); assert.strictEqual(C.v.list().filter((x) => x.host === 'a.kr').length, 1);
+  assert.strictEqual(D.v.list().filter((x) => x.host === 'a.kr').length, 2, '둘 다 남는다'); assert(D.v.list().filter((x) => x.host === 'a.kr').every((x) => x.dup), '중복 표시');
+  await C.sync.sync(); await P.sync.sync(); assert.strictEqual(P.v.list().filter((x) => x.host === 'a.kr').length, 2); assert.strictEqual(C.v.list().filter((x) => x.host === 'a.kr').length, 2);
+  const dupId = D.v.list().find((x) => x.host === 'a.kr' && x.id.startsWith('tabC')).id; D.v.remove(dupId); await D.sync.sync(); await P.sync.sync(); assert.strictEqual(P.v.list().filter((x) => x.host === 'a.kr').length, 1, '하나를 지우면 모든 기기에서 정리된다');
 
   // 서버가 번호를 건너뛰게 만들면(기록 숨김) 경고
   const names = [...m.keys()].filter((x) => /slog-/.test(x)).map((x) => x.split('\u0000')[1]).sort(); const mid = names[Math.floor(names.length / 2)];
