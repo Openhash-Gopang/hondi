@@ -19,3 +19,10 @@ test('웹 푸시를 새로 구독하지 않는다(로컬 알림만)', () => {
   const fn = src.slice(src.indexOf('function _desktopIncomingNotice('), src.indexOf('export async function handleIncomingOffer'));
   assert.doesNotMatch(fn, /PushManager|pushManager|subscribe/);
 });
+
+test('다른 기기에서 응답해 요청이 서버에서 사라지면 떠 있는 수락 팝업을 닫는다', () => {
+  assert.match(src, /function _watchOfferAnsweredElsewhere\(sigId, callId\)/);
+  assert.match(src, /if \(!sigs\.some\(x => x\.id === sigId\) && _pendingModalCallId === callId && _activeModalDismiss\)/);
+  assert.match(src, /const _stopWatch = _tapped \? \(\) => \{\} : _watchOfferAnsweredElsewhere\(signal\.id, callId\);/);
+  assert.match(src, /_stopWatch\(\);\n/);
+});

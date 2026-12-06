@@ -470,6 +470,27 @@ function _desktopIncomingNotice(fromName, callId) {
   } catch (e) { return null; }
 }
 
+// 2026-12-07 — 대화 요청은 사용자의 모든 기기(폰·PC)로 가고, 어느 기기로든 응답할 수 있다. 한 기기가 수락·거절하면 서버에서 요청이 지워지므로,
+// 아직 팝업이 떠 있는 다른 기기는 요청이 사라진 것을 보고 팝업을 닫는다(두 기기에서 모두 수락해 연결이 두 번 만들어지는 일을 막는다).
+function _watchOfferAnsweredElsewhere(sigId, callId) {
+  if (!sigId) return () => {};
+  let stopped = false, busy = false;
+  const t = setInterval(async () => {
+    if (stopped || busy) return;
+    busy = true;
+    try {
+      const sigs = await _signalFetchMine(_USER?.ipv6);
+      if (stopped) return;
+      if (!sigs.some(x => x.id === sigId) && _pendingModalCallId === callId && _activeModalDismiss) {
+        diag('호출:다른 기기에서 응답됨', { callId: String(callId || '').slice(0, 8) });
+        _activeModalDismiss('이 요청은 다른 기기에서 이미 응답했거나 만료되었습니다.');
+      }
+    } catch (e) { /* 일시 오류는 다음 주기에 다시 본다 */ }
+    finally { busy = false; }
+  }, 3000);
+  return () => { stopped = true; clearInterval(t); };
+}
+
 export async function handleIncomingOffer(signal) {
   const fromGuid    = signal.from_guid;
   const _caller    = await _verifiedCaller(fromGuid);
@@ -537,7 +558,9 @@ export async function handleIncomingOffer(signal) {
   _pendingModalCallId = callId;
   const _tapped = (window.__naviAcceptUntil || 0) > Date.now();
   const _deskNote = _tapped ? null : _desktopIncomingNotice(fromName, callId);
+  const _stopWatch = _tapped ? () => {} : _watchOfferAnsweredElsewhere(signal.id, callId);
   const accepted = _tapped ? true : await _showIncomingCallModal(fromName);
+  _stopWatch();
   try { if (_deskNote) _deskNote.close(); } catch (e) { /* 이미 닫힘 */ }
   if (_tapped) window.__naviAcceptUntil = 0;
   _pendingModalCallId = null;
