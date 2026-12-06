@@ -20,6 +20,9 @@ const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없
   set(k, v) { const o = this.read(); o[k] = v; this.write(o); },
 };
 
+/* 화면이 겹쳐 보이거나 이미지가 깨질 때(그래픽 가속 문제) 트레이 메뉴에서 가속을 끌 수 있다. 앱이 켜지기 전에 적용해야 한다. */
+const gpuOff = store.get('gpuOff', false);
+if (gpuOff) { try { app.disableHardwareAcceleration(); } catch (e) { /* 이미 시작됨 */ } }
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 app.on('second-instance', (e, argv) => { showWindow(); const l = C.linkFromArgv(argv); if (l) openLink(l); });
 app.on('open-url', (e, url) => { e.preventDefault(); openLink(url); });   // macOS
@@ -63,6 +66,7 @@ function refreshTray() {
     { label: '새로 고침', click: () => { showWindow(); win.webContents.reloadIgnoringCache(); } },
     { type: 'separator' },
     { label: '로그인 시 자동 실행', type: 'checkbox', checked: store.get('autostart', true), click: (m) => { store.set('autostart', m.checked); applyAutostart(); } },
+    { label: '그래픽 가속 끄기(화면이 겹쳐 보일 때)', type: 'checkbox', checked: !!store.get('gpuOff', false), click: (m) => { store.set('gpuOff', m.checked); dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'info', title: '나비웹', message: '다시 시작하면 적용됩니다. 지금 다시 시작할까요?', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1 }).then((r) => { if (r.response === 0) { quitting = true; app.relaunch(); app.quit(); } }).catch(() => {}); } },
     { label: '이 PC는 내 PC입니다', type: 'checkbox', checked: store.get('ownPc', true), click: (m) => { store.set('ownPc', m.checked); if (win) win.webContents.reload(); } },
     { type: 'separator' },
     updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
@@ -163,6 +167,8 @@ app.whenReady().then(() => {
   try { powerMonitor.on('resume', () => { setTimeout(checkSite, 5000); }); } catch (e) { /* 지원하지 않는 환경 */ }
   const l = C.linkFromArgv(process.argv); if (l) openLink(l);
 });
+app.on('child-process-gone', (e, d) => logUpdate('child-process-gone ' + JSON.stringify(d)));
+app.on('render-process-gone', (e, wc, d) => logUpdate('render-process-gone ' + JSON.stringify(d)));
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) { /* 이미 해제됨 */ } });
 app.on('window-all-closed', () => { /* 트레이에 남는다 */ });
