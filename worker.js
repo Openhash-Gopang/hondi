@@ -565,7 +565,6 @@ async function handlePhoneOtpRequest(request, env, corsHeaders) {
   // REVIEW_OTP_CODE 값을 인증번호로 쓴다. 시크릿이 등록되지 않으면 이 분기는
   // 꺼진 채 일반 흐름과 동일하다(끄려면 시크릿 삭제). 다른 번호에는 영향이 없다.
   const reviewCode = _reviewOtpCodeFor(env, e164);
-  if (e164 === REVIEW_PHONE_E164) console.log('[ReviewOTP] active=' + !!reviewCode + ' secretLen=' + (env.REVIEW_OTP_CODE ? String(env.REVIEW_OTP_CODE).length : 0));
   const code = reviewCode || _generateOtpCode();
   const otpKey = `otp:${e164}`;
   await env.QR_SESSIONS_KV.put(otpKey, JSON.stringify({ code, attempts: 0 }), { expirationTtl: OTP_TTL_SECONDS });
@@ -625,7 +624,6 @@ async function handlePhoneOtpRequest(request, env, corsHeaders) {
   return new Response(JSON.stringify({
     ok: true, expires_in: OTP_TTL_SECONDS,
     existingAccountBiometricChallenge: existingAccountChallenge,
-    ...(e164 === REVIEW_PHONE_E164 ? { review_diag: { active: !!reviewCode, secret_len: env.REVIEW_OTP_CODE ? String(env.REVIEW_OTP_CODE).length : 0 } } : {}),
   }), { status: 200, headers: corsHeaders });
 }
 
