@@ -1,9 +1,13 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 13:46 KST · 기준 커밋 bc677036
+- 갱신: 2026-12-06 14:38 KST · 기준 커밋 4ca74e20
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1407 from Openhash-Gopang/fix-pdv-log-subrequests
+- 2026-12-06 fix(pdv): 변경 기록 동기화 — 시나리오 시험으로 찾은 갈라짐 수정 (desktop 0.5.1)
+- 2026-12-06 Merge pull request #1406 from Openhash-Gopang/feat-pdv-change-log
+- 2026-12-06 feat(pdv): 클라우드를 먼저 거치는 암호화 변경 기록 동기화 — 서버 append/since, 데스크톱 0.5.0, 폰용 규약 문서
 - 2026-12-06 Merge pull request #1405 from Openhash-Gopang/feat-desktop-pdv-center
 - 2026-12-06 feat(desktop): PDV 중심 기기 설정(기본 폰)과 사이트 로그인 정보의 암호화 백업·복원 (0.4.0)
 - 2026-12-06 Merge pull request #1404 from Openhash-Gopang/feat-desktop-vault-session
@@ -40,10 +44,6 @@
 - 2026-12-06 feat(webapp): 대화창이 호스트가 비춰 주는 말풍선·선택지를 받는다(단일 대화 표면 1단계)
 - 2026-12-06 Merge pull request #1388 from Openhash-Gopang/fix/haiku-400
 - 2026-12-06 chore(nabi): Haiku 오류 본문을 폴백 사유에 포함
-- 2026-12-06 Merge pull request #1387 from Openhash-Gopang/feat/nabi-llm-diag
-- 2026-12-06 chore(nabi): 공급자 폴백 사유를 응답(llmFallback)에 남겨 원인 점검을 가능하게 함
-- 2026-12-06 Merge pull request #1386 from Openhash-Gopang/fix/nabi-tools-tune
-- 2026-12-06 fix(nabi): tools 모드 오작동 보정 — 정보 조회·전문가 연결 범위, 남의 서류·모호한 서류명은 확인 카드
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
