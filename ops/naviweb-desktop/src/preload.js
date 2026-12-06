@@ -18,6 +18,10 @@ try {
       focus: () => ipcRenderer.send('navi:focus'),
       /** 사이트 로그인 금고의 목록(비밀번호·아이디 일부 가림) — 내 데이터 금고(PDV) 화면이 사이트 목록을 보여 줄 때 쓴다. 비밀번호는 주지 않는다. */
       vaultList: () => ipcRenderer.invoke('vault:list'),
+      /** 나비웹 로그인 토큰을 앱에 알린다(메모리에만 두며 디스크에 쓰지 않는다) — 다른 기기와 금고를 맞출 때 서버 인증에 쓴다. */
+      /** 사이트 로그인 정보 관리 창(중심 기기·백업 설정 포함)을 연다. */
+      openVault: () => { try { ipcRenderer.send('vault:open'); } catch (e) { /* 무시 */ } },
+      setSession: (token) => { try { ipcRenderer.send('vault:session', String(token || '')); } catch (e) { /* 무시 */ } },
     }));
   }
 } catch (e) { /* 알리지 못해도 사이트는 그대로 동작한다 */ }

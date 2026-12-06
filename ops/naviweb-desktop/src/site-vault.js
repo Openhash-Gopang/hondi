@@ -24,7 +24,8 @@ const hostMatches = (recHost, tabHost) => !!recHost && !!tabHost && (tabHost ===
 const maskId = (u) => { const s = String(u || ''); return s.length <= 2 ? s[0] + '*' : s.slice(0, 2) + '*'.repeat(Math.min(6, s.length - 2)); };
 
 /** io: { read(): object|null, write(obj), enc(str)->base64|null, dec(base64)->str, canEncrypt(): bool, now(): number, id(): string } */
-function createVault(io) {
+function createVault(io, hooks) {
+  const changed = () => { try { if (hooks && hooks.onChange) hooks.onChange(); } catch (e) { /* 알림 실패는 무시 */ } };
   const load = () => { const o = io.read(); return o && Array.isArray(o.items) ? o : { v: 1, items: [], ignored: [], keypad: [] }; };
   const save = (o) => io.write(o);
   const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
@@ -60,16 +61,36 @@ function createVault(io) {
       r.loginUrl = /^https:\/\//i.test(inp.loginUrl || '') ? clip(inp.loginUrl, 300) : (r.loginUrl || '');
       if (inp.noAsk !== undefined) r.noAsk = !!inp.noAsk;
       r.updatedAt = io.now();
-      save(o); return { ok: true, id: r.id, created: isNew };
+      save(o); changed(); return { ok: true, id: r.id, created: isNew };
     },
     remove(id) {
       if (String(id).startsWith('kp:')) { const o0 = load(), h = String(id).slice(3), n0 = (o0.keypad || []).length; o0.keypad = (o0.keypad || []).filter((x) => x !== h); save(o0); return { ok: o0.keypad.length < n0 }; }
-      const o = load(), n = o.items.length; o.items = o.items.filter((x) => x.id !== id); save(o); return { ok: o.items.length < n }; },
+      const o = load(), n = o.items.length; o.items = o.items.filter((x) => x.id !== id);
+      if (o.items.length < n) o.tombs = [...(o.tombs || []).filter((t) => t.id !== id), { id, at: io.now() }].slice(-500);
+      save(o); if (o.items.length < n) changed(); return { ok: o.items.length < n }; },
     /** 같은 사이트·아이디의 비밀번호가 지금 값과 같은가 — 로그인 때 바뀐 비밀번호를 알아채는 데 쓴다. */
     sameSecret(host, username, password) { const r = load().items.find((x) => x.host === host && x.username === username && x.secret); if (!r) return null; try { return io.dec(r.secret) === password; } catch (e) { return false; } },
     find(host, username) { const r = load().items.find((x) => x.host === host && x.username === username && x.method === 'password'); return r ? pub(r) : null; },
     /** 앱 안에서 입력칸에 채울 때만 부른다. 값은 호출한 쪽이 곧바로 쓰고 버린다. */
     secretFor(id) { const r = load().items.find((x) => x.id === id); if (!r || !r.secret) return null; try { return { username: r.username, password: io.dec(r.secret) }; } catch (e) { return null; } },
+    /** 다른 기기와 맞추기용 — 비밀번호를 복호화한 원본(앱 안에서 암호화해 올릴 때만 쓴다. 나비웹 화면·AI 에는 주지 않는다) */
+    exportAll() { const o = load(); return { records: o.items.map((r) => { const { secret, ...rest } = r; let password; if (secret) { try { password = io.dec(secret); } catch (e) { /* 풀 수 없으면 비밀번호 없이 */ } } return password === undefined ? rest : { ...rest, password }; }), tombs: (o.tombs || []).slice(), keypad: (o.keypad || []).slice() }; },
+    /** 합쳐진 결과를 반영한다. records: exportAll 꼴, tombs: [{id,at}]. 변경 알림은 보내지 않는다(되풀이 방지). */
+    importMerged(records, tombs, keypad) {
+      const o = load(); const byId = new Map(o.items.map((r) => [r.id, r]));
+      let added = 0, updated = 0, removed = 0;
+      for (const t of tombs || []) { const r = byId.get(t.id); if (r && (r.updatedAt || 0) <= t.at) { byId.delete(t.id); removed++; } }
+      for (const rec of records || []) {
+        if (!rec || !rec.id || !hostOf(rec.host)) continue;
+        const cur = byId.get(rec.id); if (cur && (cur.updatedAt || 0) >= (rec.updatedAt || 0)) continue;
+        const { password, ...rest } = rec; const n = { ...rest, host: hostOf(rec.host), method: METHODS[rec.method] ? rec.method : 'other', lastUsed: cur ? cur.lastUsed : (rec.lastUsed || 0) };
+        if (n.method === 'password' && typeof password === 'string' && password) { if (!io.canEncrypt()) continue; const e = io.enc(clip(password, 200)); if (!e) continue; n.secret = e; } else if (cur && cur.secret && n.method === 'password' && password === undefined) n.secret = cur.secret; else delete n.secret;
+        byId.set(n.id, n); cur ? updated++ : added++;
+      }
+      o.items = [...byId.values()]; o.tombs = [...(o.tombs || []), ...(tombs || [])].reduce((m, t) => (m.some((x) => x.id === t.id && x.at >= t.at) ? m : [...m.filter((x) => x.id !== t.id), t]), []).slice(-500);
+      o.keypad = [...new Set([...(o.keypad || []), ...(keypad || []).filter((h) => hostOf(h))])].slice(-300);
+      save(o); return { added, updated, removed };
+    },
     /** "이 사이트는 저장을 묻지 않기" */
     isIgnored(host) { return (load().ignored || []).includes(host); },
     ignore(host) { const o = load(); o.ignored = [...new Set([...(o.ignored || []), host])].slice(-200); save(o); },

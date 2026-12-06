@@ -16,6 +16,15 @@ label{display:block;font-size:13px;color:var(--mut);margin:8px 0 2px}input,selec
 <header><h1>사이트 로그인 정보</h1><p>사이트마다 다른 아이디·비밀번호·인증 방식을 한곳에 정리합니다. 로그인할 때마다 나비웹이 승인을 받고 대신 입력합니다.</p></header>
 <main>
 <div id="nocrypt" class="warn" hidden>이 PC에서는 비밀번호를 암호화할 수 없어 <b>비밀번호는 저장되지 않습니다</b>(사이트·아이디·인증 방식만 기록됩니다).</div>
+<div class="card" id="sync"><h2 style="margin:0 0 4px;font-size:16px">PDV 중심 기기와 백업</h2>
+<p class="mut" style="margin:0 0 10px">내 데이터(PDV)를 기록·갱신하는 <b>중심(원본) 기기</b>를 정합니다. 기본은 <b>폰</b>이며, 나머지 기기는 백업으로 쓰입니다. 이 목록(비밀번호 포함)은 <b>암호화되어서만</b> 클라우드에 복제되고, 서버 관리자도 볼 수 없습니다.</p>
+<div class="grid"><div><label for="s-center">중심 기기</label><select id="s-center"></select></div>
+<div><label>상태</label><div id="s-state" class="mut"></div></div></div>
+<div id="s-lock" hidden><label for="s-phrase">복구 암호(12자 이상) <span class="mut" id="s-phrase-note"></span></label><input id="s-phrase" type="password" autocomplete="off">
+<div id="s-confirm-row"><label for="s-phrase2">복구 암호 확인(처음 정할 때)</label><input id="s-phrase2" type="password" autocomplete="off"></div>
+<p class="mut">복구 암호는 서버에 보내거나 저장하지 않습니다. 잊으면 복원할 수 없으니 안전한 곳에 적어 두세요. 새 기기에서는 이 암호로 열쇠를 풉니다.</p></div>
+<div style="margin-top:10px;display:flex;gap:8px"><button class="pri" id="s-unlock" hidden>복구 암호로 시작</button><button id="s-now" hidden>지금 맞추기</button><button id="s-forget" hidden>이 PC의 열쇠 지우기</button></div>
+<div id="s-msg" class="err" role="status"></div></div>
 <div class="card"><table><thead><tr><th>사이트</th><th>아이디</th><th>인증 방식</th><th>비밀번호</th><th>특이사항</th><th>마지막 사용·로그인</th><th></th></tr></thead><tbody id="rows"></tbody></table>
 <p id="empty" class="mut" hidden>아직 저장된 사이트가 없습니다. 아래에서 추가하거나, 작업 창에서 로그인할 때 “저장”을 선택하세요.</p></div>
 <div class="card"><h2 style="margin:0 0 8px;font-size:16px" id="ftitle">사이트 추가</h2>
