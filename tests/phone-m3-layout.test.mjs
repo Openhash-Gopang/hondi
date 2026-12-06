@@ -87,3 +87,15 @@ test('금고: 부모 화면이 새 레이아웃이면 같이 켜고, 하단 내�
 test('서랍·서비스·금고 오버레이는 기둥 밖으로 비치지 않게 잘린다', () => {
   assert.match(css, /\.pdv-overlay\{overflow:hidden\}/);
 });
+
+const m3js = rd('assets/phone-m3.js');
+test('사람 탭: 대화 상대·메시지 수신함 화면이 있고 내비가 연결된다', () => {
+  assert.match(m3js, /people: function \(\) \{ People\.open\(\); \}/);
+  assert.match(m3js, /data-tab="contacts"/);
+  assert.match(m3js, /data-tab="inbox"/);
+  assert.match(m3js, /hondi_frequent_users_v1:/);
+  assert.match(m3js, /startP2PCall/);
+  assert.match(m3js, /id="m3-pfind"/);
+  assert.match(css, /html\.m3 #m3-people\{[^}]*bottom:calc\(80px/);
+  assert.match(css, /\.m3-tabbadge/);
+});
