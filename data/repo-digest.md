@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 06:17 KST · 기준 커밋 bd80ea8e
+- 갱신: 2026-12-07 06:50 KST · 기준 커밋 a5d86766
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 feat(phone): 사람 탭 — 대화 상대 목록·메시지 수신함·상대 찾기
 - 2026-12-07 fix(phone): 넓은 창에서 닫힌 서랍·서비스 화면이 기둥 밖으로 비치지 않게 자름
 - 2026-12-07 feat(phone): 금고(PDV) 화면 Material 3 — 하단 내비 위·600 기둥·뒤로 가기
 - 2026-12-07 Merge pull request #1425 from Openhash-Gopang/fix-phone-m3-column
@@ -43,7 +44,6 @@
 - 2026-12-06 Merge pull request #1408 from Openhash-Gopang/fix-desktop-update-size
 - 2026-12-06 fix(desktop): 업데이트 실제 크기·진행률 표시, 업데이트 뒤 실제 버전 알림 (0.5.2)
 - 2026-12-06 Merge pull request #1407 from Openhash-Gopang/fix-pdv-log-subrequests
-- 2026-12-06 fix(pdv): 변경 기록 동기화 — 시나리오 시험으로 찾은 갈라짐 수정 (desktop 0.5.1)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
