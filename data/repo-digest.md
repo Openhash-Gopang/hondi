@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 07:40 KST · 기준 커밋 9394ebbd
+- 갱신: 2026-12-07 08:26 KST · 기준 커밋 d7a5a79b
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 feat: 설정 패널을 Google 계정 개인 정보 화면 방식으로 (폰트·아이콘·색)
 - 2026-12-07 feat: Google Play 심사용 계정 OTP 고정 코드(시크릿 REVIEW_OTP_CODE, 전용 번호 1개)
 - 2026-12-07 feat: 개인정보처리방침 페이지(Play 등록용)
 - 2026-12-07 feat(android): 앱 설치 계정은 같은 폰의 웹 푸시 생략, 앱 안에서 웹 배터리 팝업·설치 안내 생략
@@ -43,7 +44,6 @@
 - 2026-12-07 fix: 좌측 메뉴가 닫힌 상태에서 홈 아이콘이 사라지는 오류 수정
 - 2026-12-07 Merge pull request #1411 from Openhash-Gopang/fix-notify-popup-approve-close-20261207
 - 2026-12-07 fix(ui): 알림 허용 팝업 '네' 기본 선택·글자 1px 축소, 폰 승인 완료 후 창 자동 닫기
-- 2026-12-06 Merge pull request #1410 from Openhash-Gopang/claude/loving-feynman-m2p3ox
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
