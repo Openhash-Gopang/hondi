@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 07:07 KST · 기준 커밋 1efd9447
+- 갱신: 2026-12-07 07:23 KST · 기준 커밋 2855b31c
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 feat(android): 앱 설치 계정은 같은 폰의 웹 푸시 생략, 앱 안에서 웹 배터리 팝업·설치 안내 생략
 - 2026-12-07 feat(phone): 설치 안내를 M3 하단 시트로 — 뒤에 나비웹 폰 메인 화면이 보이게
 - 2026-12-07 feat(invite): 수신함 대화 요청 목록·수락/거절 (서버 list·respond, 거절 7일 억제)
 - 2026-12-07 fix(phone): 사람 화면 아이콘 윤곽선
@@ -43,7 +44,6 @@
 - 2026-12-06 Merge pull request #1410 from Openhash-Gopang/claude/loving-feynman-m2p3ox
 - 2026-12-06 feat(desktop): 설치 파일·자동 업데이트를 Cloudflare R2 로 옮김, 실패 시 GitHub 릴리스로 되돌아감 (0.5.4)
 - 2026-12-06 Merge pull request #1409 from Openhash-Gopang/fix-desktop-http2
-- 2026-12-06 fix(desktop): 업데이트 확인 실패(ERR_HTTP2_PROTOCOL_ERROR) — HTTP/1.1 사용·재시도 (0.5.3)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
