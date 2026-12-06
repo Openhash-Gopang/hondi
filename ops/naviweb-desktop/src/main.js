@@ -28,6 +28,8 @@ const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없
 };
 
 /* 화면이 겹쳐 보이거나 이미지가 깨질 때(그래픽 가속 문제) 트레이 메뉴에서 가속을 끌 수 있다. 앱이 켜지기 전에 적용해야 한다. */
+// 일부 PC(보안 프로그램·프록시)에서 GitHub 와의 HTTP/2 연결이 net::ERR_HTTP2_PROTOCOL_ERROR 로 끊긴다 — HTTP/1.1 로 연결한다.
+app.commandLine.appendSwitch('disable-http2');
 const gpuOff = store.get('gpuOff', false);
 if (gpuOff) { try { app.disableHardwareAcceleration(); } catch (e) { /* 이미 시작됨 */ } }
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
@@ -121,16 +123,20 @@ function askRestart(v) {
 const UPDATE_BASE = 'https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 let directBusy = false;
+async function fetchRetry(url, opt, tries = 3) {
+  let last; for (let i = 0; i < tries; i++) { try { const r = await net.fetch(url, opt); if (r.ok || r.status < 500) return r; last = new Error('응답 ' + r.status); } catch (e) { last = e; logUpdate(e); } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+  throw last;
+}
 async function directUpdate() {
   if (directBusy) { say('이미 받는 중입니다. 잠시 기다려 주세요.'); return; }
   directBusy = true;
   try {
     const fs = require('fs'), crypto = require('crypto');
-    const yr = await net.fetch(UPDATE_BASE + 'latest.yml', { cache: 'no-store' }); const yml = await yr.text();
+    const yr = await fetchRetry(UPDATE_BASE + 'latest.yml', { cache: 'no-store' }); const yml = await yr.text();
     const ver = (yml.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], file = (yml.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1], sha = (yml.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1];
     if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다. (응답 ' + yr.status + ', 앞부분: ' + yml.slice(0, 80).replace(/\s+/g, ' ') + ')');
     if (!newer(ver, app.getVersion())) { say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); return; }
-    const res = await net.fetch(UPDATE_BASE + file);
+    const res = await fetchRetry(UPDATE_BASE + file);
     if (!res.ok) throw new Error('내려받지 못했습니다(' + res.status + ').');
     const total = Number(res.headers.get('content-length')) || Number((yml.match(/^\s*size:\s*(\d+)/m) || [])[1]) || 0;   // 실제 크기(서버가 알려 준 바이트 수)
     notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다' + (total ? '(' + fmtMB(total) + ')' : '') + '. 끝나면 설치를 물어봅니다.');
