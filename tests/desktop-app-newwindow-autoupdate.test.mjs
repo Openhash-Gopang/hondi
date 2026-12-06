@@ -19,3 +19,10 @@ test('내려받은 업데이트는 쓰는 중이 아닐 때 저절로 적용한�
   assert.match(main, /if \(\(visible && !idle\) \|\| helperBusy\(\)\) \{ setTimeout\(autoApplyUpdate, 60 \* 1000\); return; \}/);
   assert.match(main, /updater\.quitAndInstall\(true, true\)/);
 });
+
+test('업데이트 정보를 읽을 때 429(요청 제한)는 기다렸다 다시 시도하고, 끝내 429 면 알기 쉬운 안내를 낸다', () => {
+  assert.match(main, /r\.status < 500 && r\.status !== 429/);
+  assert.match(main, /retry-after/);
+  assert.match(main, /Math\.min\(20000, ra \* 1000\)/);
+  assert.match(main, /서버가 잠시 요청을 제한했습니다\(응답 429\)/);
+});
