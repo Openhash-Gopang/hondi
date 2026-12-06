@@ -112,3 +112,14 @@ test('수신함: 대화 요청 목록을 불러와 수락/거절하고, 수락�
   assert.match(m3js, /inviteByHandle/);
   assert.match(css, /\.m3-pbtn2/);
 });
+
+const gate = rd('src/pwa/install-gate.js');
+test('설치 안내: 전체 화면 보라색 대신 M3 하단 시트(뒤에 메인 화면이 보임)이고 건너뛰기가 있다', () => {
+  assert.doesNotMatch(gate, /#5C6BC0/);
+  assert.match(gate, /background:rgba\(27,31,42,\.4\)/);
+  assert.match(gate, /border-radius:28px 28px 0 0/);
+  assert.match(gate, /align-items:flex-end/);
+  assert.match(gate, /id="navi-gate-skip"/);
+  assert.match(gate, /height:56px/);
+  assert.match(rd('webapp.html'), /install-gate\.js\?v=20261207a/);
+});
