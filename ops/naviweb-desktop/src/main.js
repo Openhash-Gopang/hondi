@@ -40,12 +40,16 @@ function createWindow() {
   win = new BrowserWindow({ ...b, minWidth: 900, minHeight: 600, show: !process.argv.includes('--hidden'), backgroundColor: '#ffffff', title: '나비웹',
     icon: path.join(__dirname, '..', 'build', 'icon.png'), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } });
-  win.webContents.setUserAgent(win.webContents.getUserAgent().replace(/\sElectron\/\S+/, '') + ' ' + C.UA_TOKEN + '/' + app.getVersion());
+  /* 사용자 에이전트는 창이 아니라 세션에 건다 — 새 창("새 창" 단추)·내부 액자도 같은 세션이라 나비웹 데스크톱으로 알아본다.
+     (창에만 걸면 새 창이 일반 브라우저로 보여 Chrome 도우미 설치 안내·앱 설치 배너가 다시 떴다.) 한글 앱 이름 토큰은 헤더에 넣지 않는다. */
+  const _ses = session.fromPartition('persist:naviweb');
+  const _ua = _ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(/\s(naviweb-desktop|나비웹)\/\S+/, '') + ' ' + C.UA_TOKEN + '/' + app.getVersion();
+  _ses.setUserAgent(_ua); win.webContents.setUserAgent(_ua);
   win.loadURL(C.START_URL);
   win.webContents.on('page-title-updated', (e) => { e.preventDefault(); refreshTitle(); });   // 사이트 제목이 창 제목을 덮어쓰지 않게
   refreshTitle();
   win.webContents.on('will-navigate', (e, u) => { if (!C.isSiteUrl(u)) { e.preventDefault(); if (C.isExternalOk(u)) shell.openExternal(u); } });
-  win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow' }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#ffffff', icon: path.join(__dirname, '..', 'build', 'icon.png') } }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', () => { lastInput = Date.now(); });
   win.on('close', (e) => {   // 창을 닫아도 트레이에 남아 폰 지시를 계속 받는다. 처음 한 번만 알려 준다.
     if (!quitting) {
