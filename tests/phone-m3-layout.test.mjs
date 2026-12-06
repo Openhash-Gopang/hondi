@@ -72,5 +72,14 @@ test('서비스 탭: 하단 내비 위까지 가득 채우고, 앱 바·검색 �
   assert.match(rmenu, /aria-label="대화로 돌아가기"/);
 });
 test('넓은 창에서도 서랍·서비스 화면은 600 폭 기둥 안에 놓인다', () => {
-  assert.match(css, /html\.m3 \.right-menu-overlay,html\.m3 \.left-menu-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
+  assert.match(css, /html\.m3 \.right-menu-overlay,html\.m3 \.left-menu-overlay,html\.m3 \.pdv-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
+});
+
+const pdv = rd('pdv.html');
+test('금고: 부모 화면이 새 레이아웃이면 같이 켜고, 하단 내비 위까지 채우며, 뒤로 가기가 있다', () => {
+  assert.match(pdv, /parent\.document\.documentElement\.classList\.contains\('m3'\)\)document\.documentElement\.classList\.add\('m3'\)/);
+  assert.match(pdv, /html\.m3:root:root\{--teal:#1A56DB/);
+  assert.match(pdv, /id="m3-back"[^>]*aria-label="대화로 돌아가기"/);
+  assert.match(css, /html\.m3 \.pdv-overlay\{bottom:calc\(80px/);
+  assert.match(css, /\.pdv-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
 });
