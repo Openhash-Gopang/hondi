@@ -13,6 +13,9 @@ const C = require('./config.js');
 
 /* 창 제목: '나비웹 0.1.4 · 최신 버전' — 현재 버전과 최신 여부를 늘 보여 준다 */
 let verState = '확인 중';
+let pendingVer = '';
+let updNote = '';   // 직접 업데이트 중 '0.5.1 받는 중 37%' 처럼 트레이 버전 줄에 덧붙인다
+const fmtMB = (n) => (n >= 10485760 ? Math.round(n / 1048576) : Math.round(n / 104857.6) / 10) + 'MB';
 function refreshTitle() { const t = '나비웹 ' + app.getVersion() + ' · ' + verState; try { if (win && !win.isDestroyed()) win.setTitle(t); if (tray) tray.setToolTip(t); } catch (e) { /* 표시만 빠진다 */ } }
 let win = null, tray = null, quitting = false, updater = null, updateReady = false, lastStamp = '', lastInput = Date.now();
 const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없이
@@ -21,6 +24,7 @@ const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없
   write(o) { try { require('fs').writeFileSync(this.file(), JSON.stringify(o)); } catch (e) { /* 저장 못 해도 계속 */ } },
   get(k, d) { const v = this.read()[k]; return v === undefined ? d : v; },
   set(k, v) { const o = this.read(); o[k] = v; this.write(o); },
+  delete(k) { const o = this.read(); delete o[k]; this.write(o); },
 };
 
 /* 화면이 겹쳐 보이거나 이미지가 깨질 때(그래픽 가속 문제) 트레이 메뉴에서 가속을 끌 수 있다. 앱이 켜지기 전에 적용해야 한다. */
@@ -79,9 +83,9 @@ function refreshTray() {
     { label: '사이트 로그인 정보…', click: () => require('./login-assist.js').openVaultWindow(win) },
     { label: '이 PC는 내 PC입니다', type: 'checkbox', checked: store.get('ownPc', true), click: (m) => { store.set('ownPc', m.checked); if (win) win.webContents.reload(); } },
     { type: 'separator' },
-    updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
+    updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { store.set('pendingUpdate', { target: pendingVer, from: app.getVersion(), at: Date.now() }); quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
     { label: '지금 바로 업데이트(새 버전 받아 설치)', click: () => directUpdate() },
-    { label: '버전 ' + app.getVersion(), enabled: false },
+    { label: '버전 ' + app.getVersion() + (updNote ? ' → ' + updNote : ''), enabled: false },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -98,7 +102,7 @@ function setupUpdater() {
     updater.on('update-available', (i) => { verState = '새 버전 ' + i.version + ' 받는 중'; refreshTitle(); if (manualCheck) { const sz = i.files && i.files[0] && i.files[0].size; say('새 버전 ' + i.version + '을(를) 내려받는 중입니다. 끝나면 알려 드립니다' + (sz ? '(최대 약 ' + Math.round(sz / 1048576) + 'MB, 바뀐 부분만 받으면 더 적습니다)' : '') + '.'); } });
     updater.on('update-not-available', () => { verState = '최신 버전'; refreshTitle(); if (manualCheck) { manualCheck = false; say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); } });
     updater.on('update-downloaded', (i) => {
-      updateReady = true; verState = '새 버전 ' + i.version + ' 준비됨(트레이에서 다시 시작)'; refreshTitle(); refreshTray();
+      updateReady = true; pendingVer = i.version; verState = '새 버전 ' + i.version + ' 준비됨(트레이에서 다시 시작)'; refreshTitle(); refreshTray();
       if (manualCheck) { manualCheck = false; askRestart(i.version); } else notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.');
     });
     updater.on('error', (e) => { logUpdate(e); verState = '확인 실패'; refreshTitle(); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
@@ -110,7 +114,7 @@ let manualCheck = false;
 function say(msg, isErr) { try { dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: isErr ? 'warning' : 'info', title: '나비웹', message: msg, buttons: ['확인'] }); } catch (e) { notify('나비웹', msg); } }
 function askRestart(v) {
   dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹 업데이트', message: '새 버전 ' + v + '을(를) 받았습니다. 지금 다시 시작해 적용할까요?', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1 })
-    .then((r) => { if (r.response === 0) { quitting = true; updater.quitAndInstall(); } }).catch(() => {});
+    .then((r) => { if (r.response === 0) { store.set('pendingUpdate', { target: v, from: app.getVersion(), at: Date.now() }); quitting = true; updater.quitAndInstall(); } }).catch(() => {});
 }
 /* 간단 업데이트: electron-updater 와 따로, 릴리스의 latest.yml 로 새 버전을 확인해 설치 파일을 받아(무결성 sha512 확인) 실행한다.
    사용자는 메뉴 한 번과 "지금 설치" 한 번이면 된다(브라우저로 내려받아 직접 실행할 필요 없음). */
@@ -126,18 +130,31 @@ async function directUpdate() {
     const ver = (yml.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], file = (yml.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1], sha = (yml.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1];
     if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다. (응답 ' + yr.status + ', 앞부분: ' + yml.slice(0, 80).replace(/\s+/g, ' ') + ')');
     if (!newer(ver, app.getVersion())) { say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); return; }
-    notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다(약 100MB). 끝나면 설치를 물어봅니다.');
     const res = await net.fetch(UPDATE_BASE + file);
     if (!res.ok) throw new Error('내려받지 못했습니다(' + res.status + ').');
+    const total = Number(res.headers.get('content-length')) || Number((yml.match(/^\s*size:\s*(\d+)/m) || [])[1]) || 0;   // 실제 크기(서버가 알려 준 바이트 수)
+    notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다' + (total ? '(' + fmtMB(total) + ')' : '') + '. 끝나면 설치를 물어봅니다.');
     const dest = path.join(app.getPath('temp'), 'NaviwebDesktop-Setup-' + ver + '.exe'), out = fs.createWriteStream(dest), hash = crypto.createHash('sha512');
-    const reader = res.body.getReader();
-    for (;;) { const { done, value } = await reader.read(); if (done) break; hash.update(value); if (!out.write(value)) await new Promise((r) => out.once('drain', r)); }
+    const reader = res.body.getReader(); let got = 0, lastPct = -1;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break; hash.update(value); got += value.length; if (!out.write(value)) await new Promise((r) => out.once('drain', r));
+      const pct = total ? Math.floor(got * 100 / total) : -1; if (pct !== lastPct) { lastPct = pct; updNote = ver + ' 받는 중 ' + (total ? pct + '% (' + fmtMB(got) + '/' + fmtMB(total) + ')' : fmtMB(got)); verState = '새 버전 ' + updNote; refreshTitle(); if (pct % 10 === 0 || pct < 0) refreshTray(); }
+    }
     await new Promise((r, j) => { out.end(); out.on('finish', r); out.on('error', j); });
     if (sha && hash.digest('base64') !== sha) { try { fs.unlinkSync(dest); } catch (e) { /* 이미 없음 */ } throw new Error('받은 파일이 손상되었습니다. 다시 시도해 주세요.'); }
     const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹 업데이트', message: '새 버전 ' + ver + '을(를) 받았습니다. 지금 설치할까요? (앱이 잠시 종료됐다가 다시 열립니다)', buttons: ['지금 설치', '나중에'], defaultId: 0, cancelId: 1 });
-    if (r.response === 0) { quitting = true; await shell.openPath(dest); setTimeout(() => app.quit(), 500); }
+    if (r.response === 0) { store.set('pendingUpdate', { target: ver, from: app.getVersion(), at: Date.now() }); quitting = true; await shell.openPath(dest); setTimeout(() => app.quit(), 500); }
   } catch (e) { logUpdate(e); say('업데이트하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); }
-  finally { directBusy = false; }
+  finally { directBusy = false; updNote = ''; refreshTitle(); refreshTray(); }
+}
+/* 업데이트 뒤 처음 실행 — 실제로 어떤 버전이 설치되었는지 알린다(목표 버전과 다르면 적용되지 않은 것이다). */
+function reportUpdateResult() {
+  try {
+    const p = store.get('pendingUpdate'); if (!p || !p.target) return; store.delete('pendingUpdate');
+    const cur = app.getVersion();
+    if (cur === p.target) say('나비웹이 ' + p.from + ' → ' + cur + ' 버전으로 업데이트되었습니다.');
+    else say('업데이트가 적용되지 않았습니다. 지금 실행 중인 버전은 ' + cur + ' 입니다(목표 ' + p.target + '). 설치 창이 떴다면 끝까지 진행했는지 확인하고, 안 되면 트레이 메뉴 "지금 바로 업데이트"를 다시 눌러 주세요.', true);
+  } catch (e) { /* 표시만 빠진다 */ }
 }
 function logUpdate(e) { try { require('fs').appendFileSync(path.join(app.getPath('userData'), 'update.log'), new Date().toISOString() + ' ' + String((e && e.stack) || e) + '\n'); } catch (x) { /* 기록 못 해도 계속 */ } }
 function checkUpdate(manual) {
@@ -172,7 +189,7 @@ ipcMain.on('navi:info', (e) => { e.returnValue = { version: app.getVersion(), pl
 ipcMain.on('navi:focus', () => showWindow());
 
 app.whenReady().then(() => {
-  setupSecurity(); createWindow(); buildTray(); applyAutostart(); setupUpdater();
+  setupSecurity(); createWindow(); buildTray(); applyAutostart(); setupUpdater(); reportUpdateResult();
   try { require('./login-assist.js').init(); } catch (e) { logUpdate('로그인 금고를 시작하지 못했습니다: ' + (e && e.stack || e)); }
   require('./helper-host.js').start().catch((e) => logUpdate('내장 도우미를 시작하지 못했습니다: ' + (e && e.stack || e)));   // 확장 프로그램 없이 앱 안에서 도우미를 돌린다
   try { globalShortcut.register(C.HOTKEY, toggleWindow); } catch (e) { /* 다른 프로그램이 쓰는 단축키면 건너뜀 */ }
