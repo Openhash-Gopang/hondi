@@ -25,6 +25,8 @@ function _remove() { document.getElementById(OVERLAY_ID)?.remove(); }
 // 그래서 브라우저에서는 "네"를 누르면 가능한 만큼(설정 화면 열기)만 하고, 안 열리면 한 줄 안내로 끝낸다.
 const SOUND_KEY = 'navi_notify_sound_guided';
 const _isAndroid = () => /Android/i.test(navigator.userAgent || '');
+// 나비웹 데스크톱(Electron)은 FCM 이 없어 웹 푸시 구독이 항상 실패한다 — 안내를 띄우지 않는다(2026-12-07)
+const _inDesktopApp = () => /NaviwebDesktop\//i.test(navigator.userAgent || '');
 const _inNativeApp = () => /; wv\)|NaviApp/i.test(navigator.userAgent || '') || !!window.NaviAndroid;
 function _soundGuideDone() { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return true; } }
 function _markSoundGuide() { try { localStorage.setItem(SOUND_KEY, '1'); } catch {} }
@@ -107,7 +109,7 @@ function _render(state) {
 
 export async function checkNotifyGate() {
   try {
-    if (!_supported() || !_me() || _loginOpen()) return;
+    if (_inDesktopApp() || !_supported() || !_me() || _loginOpen()) return;
     let skip = 0; try { skip = Number(sessionStorage.getItem(SKIP_KEY)) || 0; } catch {}
     if (Date.now() < skip) return;
     if (Notification.permission === 'granted') {
