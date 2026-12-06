@@ -37,7 +37,8 @@ jobs:
         run: |
           gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --title "나비웹 데스크톱(최신)" --notes "자동 갱신용 릴리스. 설치: NaviwebDesktop-Setup.exe" --latest=false
           gh release upload desktop-latest dist/NaviwebDesktop-Setup.exe dist/NaviwebDesktop-Setup.exe.blockmap dist/latest.yml --clobber
-      - name: Cloudflare R2 업로드(시크릿이 있을 때만)
+      - name: Cloudflare R2 업로드(시크릿이 있고 저장소 변수 R2_UPLOAD 가 true 일 때만)
+        if: ${{ vars.R2_UPLOAD == 'true' }}
         env:
           R2_ACCESS_KEY_ID: '${{ secrets.R2_ACCESS_KEY_ID }}'
           R2_SECRET_ACCESS_KEY: '${{ secrets.R2_SECRET_ACCESS_KEY }}'

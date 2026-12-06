@@ -55,7 +55,10 @@ function createWindow() {
   win.webContents.on('page-title-updated', (e) => { e.preventDefault(); refreshTitle(); });   // 사이트 제목이 창 제목을 덮어쓰지 않게
   refreshTitle();
   win.webContents.on('will-navigate', (e, u) => { if (!C.isSiteUrl(u)) { e.preventDefault(); if (C.isExternalOk(u)) shell.openExternal(u); } });
-  win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#ffffff', icon: path.join(__dirname, '..', 'build', 'icon.png') } }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('did-create-window', (child) => { try { child.webContents.setUserAgent(_ua); } catch (e) { /* 표식만 빠진다 */ } });   // 새 창의 사용자 에이전트에도 나비웹 데스크톱 표식을 건다
+  win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, backgroundColor: '#ffffff', icon: path.join(__dirname, '..', 'build', 'icon.png'),
+      /* 새 창도 본창과 같은 세션(로그인)·같은 preload(내장 도우미 표식)로 연다 — 빠지면 새 창은 일반 브라우저로 보여 도우미 설치 안내가 뜨고 로그인이 풀린다(2026-12-07) */
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } } }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', () => { lastInput = Date.now(); });
   win.on('close', (e) => {   // 창을 닫아도 트레이에 남아 폰 지시를 계속 받는다. 처음 한 번만 알려 준다.
     if (!quitting) {
@@ -105,6 +108,7 @@ function setupUpdater() {
     updater.on('update-not-available', () => { verState = '최신 버전'; refreshTitle(); if (manualCheck) { manualCheck = false; say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); } });
     updater.on('update-downloaded', (i) => {
       updateReady = true; pendingVer = i.version; verState = '새 버전 ' + i.version + ' 준비됨(트레이에서 다시 시작)'; refreshTitle(); refreshTray();
+      setTimeout(autoApplyUpdate, 5000);
       if (manualCheck) { manualCheck = false; askRestart(i.version); } else notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.');
     });
     updater.on('error', (e) => { logUpdate(e); if (useFallbackFeed(e)) return; verState = '확인 실패'; refreshTitle(); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
@@ -112,6 +116,17 @@ function setupUpdater() {
   } catch (e) { logUpdate(e); }
 }
 let manualCheck = false;
+/* 내려받은 업데이트(내장 도우미 포함)는 쓰는 중이 아닐 때 저절로 적용한다(2026-12-07, 주피터 지시: 도우미는 항상 최신 버전으로 자동 갱신).
+   쓰는 중 = 창이 보이고 최근 AUTO_APPLY_IDLE_MS 안에 입력이 있었거나, 내장 도우미가 작업용 창을 열어 둔 때. 그때는 1분 뒤 다시 본다. */
+const AUTO_APPLY_IDLE_MS = 10 * 60 * 1000;
+function helperBusy() { try { const t = require('./helper-host.js')._tabs; return !!(t && t.size > 0); } catch (e) { return false; } }
+function autoApplyUpdate() {
+  if (!updateReady || !updater || quitting) return;
+  const visible = !!(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized());
+  const idle = Date.now() - lastInput >= AUTO_APPLY_IDLE_MS;
+  if ((visible && !idle) || helperBusy()) { setTimeout(autoApplyUpdate, 60 * 1000); return; }
+  try { store.set('pendingUpdate', { target: pendingVer, from: app.getVersion(), at: Date.now() }); quitting = true; updater.quitAndInstall(true, true); } catch (e) { quitting = false; logUpdate(e); setTimeout(autoApplyUpdate, 5 * 60 * 1000); }
+}
 // 수동 확인은 알림이 막혀 있어도(집중 지원 등) 결과가 보이도록 대화 상자로 알린다.
 function say(msg, isErr) { try { dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: isErr ? 'warning' : 'info', title: '나비웹', message: msg, buttons: ['확인'] }); } catch (e) { notify('나비웹', msg); } }
 function askRestart(v) {
