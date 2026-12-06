@@ -1,0 +1,137 @@
+/* 나비웹 데스크톱 — 사이트 로그인 도우미 (2026-12-06)
+ * 도우미가 여는 작업 창에서 로그인 화면이 보이면, 금고(site-vault.js)에 그 사이트 정보가 있을 때 사용자에게 승인을 받고(앱의 기본 대화창 — 페이지가 흉내 낼 수 없다)
+ * 아이디·비밀번호를 칸에 채워 로그인한다. 사용자가 직접 로그인할 때는 저장할지 묻고, 비밀번호가 바뀌었으면 갱신할지 묻는다.
+ * 값은 앱 안에서만 오가며 AI·나비웹 화면에는 가지 않는다. 공동인증서·문자·간편인증은 방식만 기록한다(사이트마다 인증 모듈이 달라 자동 입력은 지원하지 않는다). */
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, webFrameMain } = require('electron');
+const { createVault, hostOf, hostMatches, maskId } = require('./site-vault.js');
+
+let vault = null, ui = null;
+const asked = new Map();   // `${wcId}|${host}` → { at, accepted }
+const COOLDOWN_DECLINED = 5 * 60 * 1000, COOLDOWN_ACCEPTED = 60 * 1000;
+
+function electronIo() {
+  const file = () => path.join(app.getPath('userData'), 'site-vault.json');
+  return {
+    read() { try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch (e) { return null; } },
+    write(o) { const f = file(), t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(o)); fs.renameSync(t, f); },
+    canEncrypt: () => { try { return safeStorage.isEncryptionAvailable(); } catch (e) { return false; } },
+    enc: (s) => { try { return safeStorage.encryptString(s).toString('base64'); } catch (e) { return null; } },
+    dec: (b) => safeStorage.decryptString(Buffer.from(b, 'base64')),
+    now: () => Date.now(), id: () => crypto.randomBytes(8).toString('hex'),
+  };
+}
+const defaultUi = {
+  /** 앱의 기본 대화창으로 묻는다 — 반환: 누른 단추 번호(닫으면 취소 단추 번호) */
+  async ask(win, o) { const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹', message: o.message, detail: o.detail, buttons: o.buttons, defaultId: 0, cancelId: o.cancelId, noLink: true }); return r.response; },
+  note(win, message) { dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'info', title: '나비웹', message, buttons: ['확인'], noLink: true }).catch(() => { }); },
+};
+function init(opts) {
+  const o = opts || {};
+  vault = o.vault || createVault(electronIo()); ui = o.ui || defaultUi;
+  if (!o.noIpc) wireIpc();
+  return vault;
+}
+
+/* ── 로그인 화면 찾기·채우기(페이지 안에서 실행되는 스크립트) ── */
+const DETECT = '(function(){const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"};return [...document.querySelectorAll("input[type=password]")].some(v)})()';
+const fillCode = (a) => '(function(a){const v=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=="hidden"&&s.display!=="none"};' +
+  'const pw=[...document.querySelectorAll("input[type=password]")].find(v);if(!pw)return{ok:false,why:"nopw"};' +
+  'const all=[...document.querySelectorAll("input")].filter(v),i=all.indexOf(pw);let user=null;' +
+  'for(let k=i-1;k>=0;k--){const t=(all[k].type||"text").toLowerCase();if(["text","email","tel","number","search",""].includes(t)){user=all[k];break}}' +
+  'const set=(el,x)=>{const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");el.focus();d.set.call(el,x);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}))};' +
+  'if(user&&a.u)set(user,a.u);set(pw,a.p);' +
+  'if(pw.value!==a.p||(user&&a.u&&user.value!==a.u))return{ok:false,why:"rejected"};' +
+  'if(a.submit){setTimeout(()=>{try{const f=pw.form;const b=[...(f||document).querySelectorAll("button,input[type=submit],input[type=button],input[type=image],a,[role=button]")].filter(v).find(e=>/^\\s*(로그인|log\\s?in|sign\\s?in)\\s*$/i.test(e.innerText||e.value||e.alt||e.title||""));' +
+  'if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();else if(f)f.submit()}catch(e){}},250)}' +
+  'return{ok:true,user:!!user}})(' + JSON.stringify(a) + ')';
+
+const tabHost = (wc) => { try { return new URL(wc.getURL()).hostname.toLowerCase(); } catch (e) { return ''; } };
+const frameHost = (f) => { try { return new URL(f.url).hostname.toLowerCase(); } catch (e) { return ''; } };
+
+async function offerLogin(wc, win, frame) {
+  if (!vault || wc.isDestroyed()) return;
+  const host = frameHost(frame); if (!host) return;
+  const recs = vault.forHost(host).filter((r) => r.method === 'password' && r.hasSecret);
+  if (!recs.length) return;
+  const key = wc.id + '|' + host, prev = asked.get(key);
+  if (prev && Date.now() - prev.at < (prev.accepted ? COOLDOWN_ACCEPTED : COOLDOWN_DECLINED)) return;
+  asked.set(key, { at: Date.now(), accepted: false });
+  const shown = recs.slice(0, 3);
+  const buttons = [...shown.map((r) => '로그인: ' + maskId(r.username)), '지금은 직접 하겠습니다'];
+  const pick = await ui.ask(win, { message: (shown[0].label || host) + '에 저장된 로그인 정보로 로그인할까요?', detail: host + (shown.length > 1 ? '\n계정을 고르세요.' : '\n아이디: ' + maskId(shown[0].username)) + '\n승인하면 나비웹이 아이디·비밀번호를 입력하고 로그인 단추를 누릅니다. 값은 이 앱 안에서만 쓰이고 AI에게 전달되지 않습니다.', buttons, cancelId: buttons.length - 1 });
+  if (pick >= shown.length) return;
+  if (frame.detached || wc.isDestroyed()) return;
+  const sec = vault.secretFor(shown[pick].id); if (!sec) { ui.note(win, '저장된 비밀번호를 읽지 못했습니다. 금고에서 다시 입력해 주세요.'); return; }
+  asked.set(key, { at: Date.now(), accepted: true });
+  let r; try { r = await frame.executeJavaScript(fillCode({ u: sec.username, p: sec.password, submit: true })); } catch (e) { r = { ok: false, why: 'error' }; }
+  sec.password = '';
+  if (r && r.ok) vault.touch(shown[pick].id);
+  else ui.note(win, r && r.why === 'rejected' ? '이 사이트는 보안 키패드 등으로 입력을 막아 자동 입력이 되지 않습니다. 직접 로그인해 주세요.' : '로그인 칸을 찾지 못했습니다. 직접 로그인해 주세요.');
+}
+
+/** 작업 창(탭)마다 한 번 건다 */
+function watch(wc, win) {
+  const check = async (frame) => {
+    try { if (!frame || frame.detached || !vault) return; const host = frameHost(frame); if (!host || !vault.forHost(host).length) return; if (await frame.executeJavaScript(DETECT)) await offerLogin(wc, win, frame); } catch (e) { /* 이 화면은 건너뜀 */ }
+  };
+  wc.on('did-frame-finish-load', (e, isMain, pid, rid) => { let f = null; try { f = webFrameMain.fromId(pid, rid); } catch (x) { /* 사라진 액자 */ } if (f) setTimeout(() => check(f), 700); });
+  wc.once('destroyed', () => { for (const k of [...asked.keys()]) if (k.startsWith(wc.id + '|')) asked.delete(k); });
+}
+
+/* ── 사용자가 직접 로그인할 때: 저장·갱신 제안 ── */
+async function onCapture(e, d) {
+  try {
+    if (!vault || !d || typeof d.pass !== 'string' || !d.pass || d.pass.length > 200) return;
+    const wc = e.sender, f = e.senderFrame; if (!f || wc.isDestroyed()) return;
+    const host = frameHost(f); if (!host || vault.isIgnored(host)) return;
+    const user = String(d.user || '').slice(0, 120).trim(); if (!user) return;
+    const win = BrowserWindow.fromWebContents(wc);
+    const same = vault.sameSecret(host, user, d.pass);
+    if (same === true) return;
+    if (!vault.canStorePasswords()) return;
+    const key = 'cap|' + wc.id + '|' + host + '|' + user, prev = asked.get(key);
+    if (prev && Date.now() - prev.at < 2 * 60 * 1000) return;
+    asked.set(key, { at: Date.now() });
+    const update = same === false;
+    const buttons = [update ? '비밀번호 갱신' : '저장', '저장 안 함', '이 사이트는 묻지 않기'];
+    const pick = await ui.ask(win, { message: update ? host + '의 비밀번호가 바뀐 것 같습니다. 금고의 비밀번호를 갱신할까요?' : host + ' 로그인 정보를 나비웹 금고에 저장할까요?', detail: '아이디: ' + maskId(user) + '\n저장하면 다음부터 승인만 하면 나비웹이 대신 로그인합니다. 비밀번호는 이 PC의 보안 저장소로 암호화되어 이 앱 안에만 보관됩니다.', buttons, cancelId: 1 });
+    if (pick === 2) { vault.ignore(host); return; }
+    if (pick !== 0) return;
+    const cur = vault.find(host, user);
+    vault.put({ id: cur && cur.id, host, loginUrl: f.url, method: 'password', username: user, password: d.pass, label: cur && cur.label });
+  } catch (x) { /* 저장 제안 실패는 로그인에 영향 없다 */ }
+  finally { if (d) d.pass = ''; }
+}
+
+/* ── 금고 관리 창(트레이 메뉴) ── */
+let vaultWin = null;
+function openVaultWindow(parent) {
+  if (vaultWin && !vaultWin.isDestroyed()) { vaultWin.show(); vaultWin.focus(); return; }
+  vaultWin = new BrowserWindow({ width: 860, height: 640, minWidth: 640, minHeight: 480, title: '나비웹 — 사이트 로그인 정보', autoHideMenuBar: true, backgroundColor: '#ffffff', parent: undefined,
+    icon: path.join(__dirname, '..', 'build', 'icon.png'), webPreferences: { preload: path.join(__dirname, 'vault-preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false } });
+  vaultWin.loadFile(path.join(__dirname, 'vault-ui', 'vault.html'));
+  vaultWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  vaultWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  vaultWin.on('closed', () => { vaultWin = null; });
+}
+const fromVaultWin = (e) => vaultWin && !vaultWin.isDestroyed() && e.sender === vaultWin.webContents;
+let ipcWired = false;
+function wireIpc() {
+  if (ipcWired) return; ipcWired = true;
+  ipcMain.on('vault:capture', onCapture);
+  ipcMain.handle('vault:ui-list', (e) => (fromVaultWin(e) ? { items: vault.list(), methods: vault.METHODS, canStorePasswords: vault.canStorePasswords() } : null));
+  ipcMain.handle('vault:ui-put', (e, inp) => (fromVaultWin(e) ? vault.put(inp || {}) : { ok: false }));
+  ipcMain.handle('vault:ui-remove', async (e, id) => {
+    if (!fromVaultWin(e)) return { ok: false };
+    const r = vault.list().find((x) => x.id === id); if (!r) return { ok: false };
+    const pick = await ui.ask(vaultWin, { message: (r.label || r.host) + ' 로그인 정보를 삭제할까요?', detail: '아이디: ' + maskId(r.username) + '\n삭제하면 되돌릴 수 없습니다.', buttons: ['삭제', '취소'], cancelId: 1 });
+    return pick === 0 ? vault.remove(id) : { ok: false, cancelled: true };
+  });
+  /* 나비웹 화면(PDV)에는 목록(비밀번호 제외)만 준다 */
+  ipcMain.handle('vault:list', (e) => { const f = e.senderFrame; const C = require('./config.js'); if (!f || f !== e.sender.mainFrame || !C.isSiteUrl(f.url)) return null; return vault.list().map(({ id, host, label, method, methodLabel, username, hasSecret, updatedAt, lastUsed }) => ({ id, host, label, method, methodLabel, username: maskId(username), hasSecret, updatedAt, lastUsed })); });
+}
+module.exports = { init, watch, openVaultWindow, onCapture, fillCode, DETECT, _setUi: (u) => { ui = u; }, _vault: () => vault };

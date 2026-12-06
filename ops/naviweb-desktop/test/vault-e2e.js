@@ -1,0 +1,70 @@
+/* 로그인 금고 시험(Electron 실행): xvfb-run -a npx electron --no-sandbox test/vault-e2e.js
+   직접 로그인 → 저장 제안, 저장된 사이트 → 승인 후 대신 로그인, 거절, 비밀번호 변경 → 갱신 제안, 관리 창 목록을 확인한다. */
+'use strict';
+const path = require('path'), fs = require('fs'), os = require('os'), https = require('https'), cp = require('child_process');
+const { app, BrowserWindow, ipcMain, safeStorage } = require('electron');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'naviweb-vault-'));
+app.setPath('userData', dir);
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP gov.test 127.0.0.1, MAP nlogin.gov.test 127.0.0.1');
+app.commandLine.appendSwitch('ignore-certificate-errors'); app.commandLine.appendSwitch('no-proxy-server'); app.commandLine.appendSwitch('password-store', 'basic');
+app.on('window-all-closed', () => { /* 시험 중에는 창이 모두 닫혀도 끝내지 않는다 */ });
+const PORT = 18444;
+const assert = (c, m) => { if (!c) throw new Error('FAIL: ' + m); console.log('ok  -', m); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+cp.execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${dir}/k.pem -out ${dir}/c.pem -days 2 -subj "/CN=localhost" 2>/dev/null`);
+const LOGIN = `<!doctype html><title>로그인</title><body><form id=f onsubmit="event.preventDefault();document.title='제출:'+document.getElementById('u').value+'/'+document.getElementById('p').value;"><input id=u name=u placeholder=아이디><input id=p type=password name=p placeholder=비밀번호><button id=go type=submit>로그인</button></form>`;
+const server = https.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs.readFileSync(dir + '/c.pem') }, (req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(LOGIN); });
+
+app.whenReady().then(async () => {
+  await new Promise((r) => server.listen(PORT, r));
+  try { if (process.platform === 'linux' && safeStorage.setUsePlainTextEncryption) safeStorage.setUsePlainTextEncryption(true); } catch (e) { /* Windows 에서는 DPAPI 를 쓴다 */ }   // 시험용(Linux 에는 키링이 없다)
+  const LA = require('../src/login-assist.js');
+  const asks = []; let answer = 0;
+  LA.init({ ui: { ask: async (w, o) => { asks.push(o); return typeof answer === 'function' ? answer(o) : answer; }, note: (w, m) => asks.push({ note: m }) } });
+  const vault = LA._vault();
+  assert(vault.canStorePasswords(), '이 환경에서 보안 저장소 암호화 사용 가능(password-store=basic)');
+  const H = require('../src/helper-host.js'); await H.start(); await sleep(800);
+  const ch = H._chrome;
+  const open = async () => { const t = await ch.tabs.create({ url: `https://nlogin.gov.test:${PORT}/` }); await sleep(1800); return t; };
+  const ev = (t, code) => ch.scripting.executeScript({ target: { tabId: t.id }, func: new Function('return (' + code + ')') }).then((r) => r[0].result);
+
+  // 1) 직접 로그인 → 저장 제안 → 저장
+  let t = await open();
+  await ev(t, '(()=>{document.getElementById("u").value="hong1234";document.getElementById("p").value="s3cret!";document.getElementById("go").click();return 1})()');
+  await sleep(1200);
+  const save = asks.find((a) => /저장할까요/.test(a.message || ''));
+  assert(save && /ho\*+/.test(save.detail) && !/hong1234|s3cret/.test(JSON.stringify(save)), '저장 제안이 뜨고 아이디는 가려지며 비밀번호는 보이지 않음');
+  const list = vault.list(); assert(list.length === 1 && list[0].host === 'nlogin.gov.test' && list[0].username === 'hong1234' && list[0].hasSecret, '금고에 저장됨');
+  assert(!fs.readFileSync(dir + '/site-vault.json', 'utf8').includes('s3cret!'), '파일에 비밀번호가 평문으로 없음');
+  await ch.tabs.remove(t.id); await sleep(300);
+
+  // 2) 같은 사이트를 열면 승인 요청 → 승인 → 입력·제출
+  asks.length = 0; answer = 0; t = await open(); await sleep(1500);
+  const q = asks.find((a) => /로그인할까요/.test(a.message || ''));
+  assert(q && q.buttons[0].startsWith('로그인') && !/s3cret/.test(JSON.stringify(q)), '승인 요청이 뜸');
+  await sleep(800);
+  const title = (await ch.tabs.get(t.id)).title; assert(title === '제출:hong1234/s3cret!', '승인 뒤 아이디·비밀번호가 입력되고 로그인 단추가 눌림: ' + title);
+  assert(vault.list()[0].lastUsed > 0, '마지막 사용 기록');
+  await ch.tabs.remove(t.id); await sleep(300);
+
+  // 3) 거절하면 아무것도 입력하지 않는다
+  asks.length = 0; answer = (o) => o.buttons.length - 1; t = await open(); await sleep(1500);
+  assert(asks.some((a) => /로그인할까요/.test(a.message || '')), '다시 승인 요청(새 창)');
+  assert(await ev(t, 'document.getElementById("u").value+"|"+document.getElementById("p").value') === '|', '거절하면 칸이 비어 있음');
+  // 4) 비밀번호가 바뀐 채 직접 로그인 → 갱신 제안
+  asks.length = 0; answer = 0;
+  await ev(t, '(()=>{document.getElementById("u").value="hong1234";document.getElementById("p").value="n3w-pass";document.getElementById("go").click();return 1})()'); await sleep(1200);
+  assert(asks.some((a) => /바뀐 것/.test(a.message || '')), '비밀번호 변경 → 갱신 제안');
+  assert(vault.secretFor(vault.list()[0].id).password === 'n3w-pass', '금고 비밀번호 갱신됨');
+  await ch.tabs.remove(t.id); await sleep(300);
+
+  // 5) 관리 창
+  LA.openVaultWindow(); await sleep(1500);
+  const vw = BrowserWindow.getAllWindows().find((w) => /vault\.html/.test(w.webContents.getURL()));
+  assert(vw, '관리 창 열림');
+  const rows = await vw.webContents.executeJavaScript('document.querySelectorAll("#rows tr").length + "|" + document.getElementById("rows").innerText');
+  assert(/^1\|/.test(rows) && /hong1234/.test(rows) && /저장됨/.test(rows) && !/n3w-pass/.test(rows), '관리 창에 사이트·아이디·저장됨 표시, 비밀번호는 안 보임');
+  await vw.webContents.executeJavaScript('(()=>{document.getElementById("f-host").value="hometax.go.kr";document.getElementById("f-label").value="홈택스";document.getElementById("f-method").value="cert";document.getElementById("f-method").dispatchEvent(new Event("change"));document.getElementById("f-save").click()})()'); await sleep(800);
+  assert(vault.list().some((x) => x.host === 'hometax.go.kr' && x.method === 'cert' && !x.hasSecret), '관리 창에서 공동인증서 사이트 추가(방식만 기록)');
+  console.log('ALL PASS'); server.close(); app.exit(0);
+}).catch((e) => { console.error(e.stack || e); app.exit(1); });

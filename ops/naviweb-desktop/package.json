@@ -1,7 +1,7 @@
 {
   "name": "naviweb-desktop",
   "productName": "나비웹",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "나비웹 데스크톱 — naviweb.kr 을 PC 프로그램으로. 폰과 실시간 연동, 트레이 상주, 자동 갱신.",
   "main": "src/main.js",
   "author": "AI City Inc. <contact@naviweb.kr>",
@@ -10,6 +10,8 @@
   "scripts": {
     "start": "electron .",
     "test:helper": "electron --no-sandbox test/helper-e2e.js",
+    "test:vault": "electron --no-sandbox test/vault-e2e.js",
+    "test:unit": "node test/site-vault.test.js",
     "dist": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
