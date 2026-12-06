@@ -84,6 +84,8 @@ html.m3 .left-menu-backdrop{background:rgba(27,31,42,.4)}
 html.m3 .right-menu-overlay{bottom:calc(80px + var(--safe-b,0px))}
 html.m3 .right-menu-drawer{width:100%;max-width:none;background:var(--m3-surface);box-shadow:none}
 html.m3 .right-menu-backdrop{display:none}
+/* 넓은 창(PC)에서도 서랍·서비스 화면은 600 폭 기둥 안에만 놓는다 */
+html.m3 .right-menu-overlay,html.m3 .left-menu-overlay{left:max(0px,calc(50% - 300px));right:max(0px,calc(50% - 300px))}
 html.m3 .right-menu-drawer iframe{background:var(--m3-surface)}
 
 /* ── 스낵바 ── */

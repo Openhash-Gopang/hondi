@@ -71,3 +71,6 @@ test('서비스 탭: 하단 내비 위까지 가득 채우고, 앱 바·검색 �
   assert.match(rmenu, /\.menu-search\{[^}]*height:56px/);
   assert.match(rmenu, /aria-label="대화로 돌아가기"/);
 });
+test('넓은 창에서도 서랍·서비스 화면은 600 폭 기둥 안에 놓인다', () => {
+  assert.match(css, /html\.m3 \.right-menu-overlay,html\.m3 \.left-menu-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
+});
