@@ -4,7 +4,7 @@ naviweb.kr/desktop 을 PC 프로그램(Electron)으로 엽니다. 화면은 사�
 
 - 트레이 상주(창을 닫아도 폰 지시를 받음), 로그인 시 자동 실행, 전역 단축키 `Ctrl+Alt+N`, naviweb:// 링크, 네이티브 알림
 - 사이트 자동 반영: 10분마다 naviweb.kr 이 바뀌었는지 보고, 쓰는 중이 아닐 때 새로 불러옵니다
-- 프로그램 자동 업데이트: 4시간마다 확인해 내려받고, 다음 실행·종료 때 적용합니다(electron-updater, 릴리스 `desktop-latest`)
+- 프로그램 자동 업데이트: 4시간마다 확인해 내려받고, 다음 실행·종료 때 적용합니다(electron-updater, Cloudflare R2 `download.naviweb.kr/desktop/`, 안 되면 GitHub 릴리스 `desktop-latest`)
 - 웹에는 `window.naviwebDesktop`(앱 여부·버전·내 PC 여부)만 알리고, 사용자 에이전트에 `NaviwebDesktop/버전` 을 붙입니다
 
 ## 내장 도우미 (0.2.0)
@@ -28,8 +28,14 @@ Chrome 확장 "나비웹 도우미"를 설치하지 않아도 앱이 같은 일�
 다음 단계(설계: 사용법 고급 24장): 폰 PDV 와 잠금 백업, 공동인증서 보관.
 
 ## 빌드·배포
-`.github/workflows/desktop-build.yml` 이 Windows 설치 파일을 만들어 릴리스 `desktop-latest` 에 올립니다(수동 실행 또는 이 폴더 변경이 main 에 병합될 때).
-설치 파일 주소: https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/NaviwebDesktop-Setup.exe
+`.github/workflows/desktop-build.yml` 이 Windows 설치 파일을 만들어 Cloudflare R2 와 GitHub 릴리스 `desktop-latest` 에 올립니다(수동 실행 또는 이 폴더 변경이 main 에 병합될 때).
+설치 파일 주소: https://download.naviweb.kr/desktop/NaviwebDesktop-Setup.exe
+예비 주소(GitHub 릴리스): https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/NaviwebDesktop-Setup.exe
+
+R2 배포(0.5.4):
+- 앱의 자동 업데이트(electron-updater)와 "지금 바로 업데이트"는 R2 주소(`src/config.js` 의 `UPDATE_BASE_R2`)를 먼저 쓰고, 접속·응답에 실패하면 GitHub 릴리스(`UPDATE_BASE_GITHUB`)로 되돌아갑니다.
+- 워크플로 R2 단계에 필요한 저장소 시크릿: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`(없으면 `CLOUDFLARE_ACCOUNT_ID`). 버킷 이름은 `R2_BUCKET`(시크릿 또는 변수, 기본 `naviweb-desktop`). 시크릿이 없으면 R2 단계를 건너뛰고 GitHub 릴리스에만 올립니다.
+- 버킷에 공개 도메인 `download.naviweb.kr` 을 연결해야 R2 주소가 열립니다(Cloudflare 대시보드 → R2 → 버킷 → Settings → Custom Domains). 연결 전에는 앱이 GitHub 릴리스로 되돌아가므로 업데이트는 계속 됩니다.
 코드 서명 인증서가 없는 동안에는 Windows SmartScreen 이 경고를 보일 수 있습니다(추가 정보 → 실행).
 
 로컬 실행: `cd ops/naviweb-desktop && npm i && npm start`

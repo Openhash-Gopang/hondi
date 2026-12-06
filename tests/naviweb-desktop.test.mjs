@@ -39,6 +39,18 @@ test('웹에 알리는 정보는 앱 여부·버전·플랫폼뿐이고, 사용�
 test('빌드 설정: 설치 파일 이름이 배너의 내려받기 주소와 같고 자동 갱신 주소가 같은 릴리스를 가리킨다', () => {
   const pkg = JSON.parse(readFileSync(new URL('../ops/naviweb-desktop/package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.build.artifactName, 'NaviwebDesktop-Setup.${ext}');
-  assert.ok(pkg.build.publish[0].url.endsWith('/releases/download/desktop-latest/'));
+  assert.equal(pkg.build.publish[0].url, C.UPDATE_BASE_R2);
   assert.ok(pkg.build.files.includes('src/**'));
+});
+test('업데이트 주소: R2 공개 도메인이 먼저이고, 실패하면 GitHub 릴리스 desktop-latest 로 되돌아간다', () => {
+  assert.equal(C.UPDATE_BASE_R2, 'https://download.naviweb.kr/desktop/');
+  assert.ok(C.UPDATE_BASE_GITHUB.endsWith('/releases/download/desktop-latest/'));
+  assert.deepEqual(C.UPDATE_BASES, [C.UPDATE_BASE_R2, C.UPDATE_BASE_GITHUB]);
+  for (const u of C.UPDATE_BASES) assert.ok(u.startsWith('https://') && u.endsWith('/'), u);
+  const src = readFileSync(new URL('../ops/naviweb-desktop/src/main.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('C.UPDATE_BASES') && src.includes("setFeedURL({ provider: 'generic', url: C.UPDATE_BASE_GITHUB })"), '두 업데이트 경로 모두 되돌아가기가 있어야 한다');
+  assert.ok(!/releases\/download/.test(src), 'main.js 에 주소를 직접 쓰지 않는다(config.js 한곳)');
+  const wf = readFileSync(new URL('../.github/workflows/desktop-build.yml', import.meta.url), 'utf8');
+  assert.ok(wf.includes('gh release upload desktop-latest') && wf.includes('r2.cloudflarestorage.com'), 'GitHub 릴리스 업로드는 유지하고 R2 업로드를 더한다');
+  assert.ok(wf.indexOf('NaviwebDesktop-Setup.exe" --endpoint-url') < wf.indexOf('latest.yml" --endpoint-url'), 'latest.yml 은 설치 파일 뒤에 올린다');
 });

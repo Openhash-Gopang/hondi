@@ -9,6 +9,10 @@ const HOTKEY = 'CommandOrControl+Alt+N';
 const UPDATE_EVERY_MS = 4 * 3600 * 1000;       // 프로그램 자체 업데이트 확인 주기
 const SITE_CHECK_EVERY_MS = 10 * 60 * 1000;    // 사이트(naviweb.kr) 갱신 확인 주기
 const SITE_IDLE_RELOAD_MS = 2 * 60 * 1000;     // 쓰는 중이 아닐 때(2분 이상 입력 없음)만 새로 불러온다
+// 설치 파일·자동 업데이트 주소: Cloudflare R2(공개 도메인)가 먼저, 안 되면 GitHub 릴리스 desktop-latest 로 되돌아간다.
+const UPDATE_BASE_R2 = 'https://download.naviweb.kr/desktop/';
+const UPDATE_BASE_GITHUB = 'https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/';
+const UPDATE_BASES = [UPDATE_BASE_R2, UPDATE_BASE_GITHUB];
 
 /** 이 주소는 나비웹 사이트(앱 안에서 열어도 되는 곳)인가. https 와 지정한 호스트(하위 도메인 포함)만. */
 function isSiteUrl(u) {
@@ -48,4 +52,4 @@ function siteStamp(headers) {
 /** 웹에 알릴 앱 정보. 신뢰한 사이트에서만 쓴다. */
 function appInfo(version, platform) { return { isDesktopApp: true, version: String(version), platform: String(platform) }; }
 
-module.exports = { START_URL, SITE_HOSTS, PROTOCOL, UA_TOKEN, HOTKEY, UPDATE_EVERY_MS, SITE_CHECK_EVERY_MS, SITE_IDLE_RELOAD_MS, isSiteUrl, isExternalOk, deepLinkToUrl, linkFromArgv, shouldReload, siteStamp, appInfo };
+module.exports = { START_URL, SITE_HOSTS, PROTOCOL, UA_TOKEN, HOTKEY, UPDATE_EVERY_MS, SITE_CHECK_EVERY_MS, SITE_IDLE_RELOAD_MS, UPDATE_BASE_R2, UPDATE_BASE_GITHUB, UPDATE_BASES, isSiteUrl, isExternalOk, deepLinkToUrl, linkFromArgv, shouldReload, siteStamp, appInfo };

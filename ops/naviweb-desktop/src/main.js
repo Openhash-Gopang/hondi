@@ -107,7 +107,7 @@ function setupUpdater() {
       updateReady = true; pendingVer = i.version; verState = '새 버전 ' + i.version + ' 준비됨(트레이에서 다시 시작)'; refreshTitle(); refreshTray();
       if (manualCheck) { manualCheck = false; askRestart(i.version); } else notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.');
     });
-    updater.on('error', (e) => { logUpdate(e); verState = '확인 실패'; refreshTitle(); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
+    updater.on('error', (e) => { logUpdate(e); if (useFallbackFeed(e)) return; verState = '확인 실패'; refreshTitle(); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
     checkUpdate(false); setInterval(() => checkUpdate(false), C.UPDATE_EVERY_MS);
   } catch (e) { logUpdate(e); }
 }
@@ -120,7 +120,17 @@ function askRestart(v) {
 }
 /* 간단 업데이트: electron-updater 와 따로, 릴리스의 latest.yml 로 새 버전을 확인해 설치 파일을 받아(무결성 sha512 확인) 실행한다.
    사용자는 메뉴 한 번과 "지금 설치" 한 번이면 된다(브라우저로 내려받아 직접 실행할 필요 없음). */
-const UPDATE_BASE = 'https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/';
+/* 업데이트 주소는 R2 가 먼저, 안 되면 GitHub 릴리스(C.UPDATE_BASES 순서). */
+let feedFallback = false;   // electron-updater: R2 에서 실패하면 이번 실행 동안 GitHub 릴리스로 바꿔 한 번 더 확인한다
+function useFallbackFeed(e) {
+  if (feedFallback || !updater) return false;
+  feedFallback = true;
+  try { updater.setFeedURL({ provider: 'generic', url: C.UPDATE_BASE_GITHUB }); } catch (x) { logUpdate(x); return false; }
+  logUpdate('R2 업데이트 주소 실패 — GitHub 릴리스로 바꿔 다시 확인합니다');
+  if (e && typeof e === 'object') e.naviFellBack = true;
+  setTimeout(() => updater.checkForUpdates().catch((x) => logUpdate(x)), 0);
+  return true;
+}
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 let directBusy = false;
 async function fetchRetry(url, opt, tries = 3) {
@@ -132,12 +142,24 @@ async function directUpdate() {
   directBusy = true;
   try {
     const fs = require('fs'), crypto = require('crypto');
-    const yr = await fetchRetry(UPDATE_BASE + 'latest.yml', { cache: 'no-store' }); const yml = await yr.text();
-    const ver = (yml.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], file = (yml.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1], sha = (yml.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1];
-    if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다. (응답 ' + yr.status + ', 앞부분: ' + yml.slice(0, 80).replace(/\s+/g, ' ') + ')');
+    // R2 → GitHub 순서로 latest.yml 을 읽는다. 읽은 곳에서 설치 파일을 받고, 받지 못하면 다음 주소에서 받는다.
+    let yml = '', ver, file, sha, base = -1, why = '';
+    for (let i = 0; i < C.UPDATE_BASES.length && base < 0; i++) {
+      try {
+        const yr = await fetchRetry(C.UPDATE_BASES[i] + 'latest.yml', { cache: 'no-store' }, i === 0 ? 2 : 3); const t = await yr.text();
+        const v = (t.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], f = (t.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1];
+        if (!yr.ok || !v || !f || !/^[\w.-]+\.exe$/.test(f)) { why = '응답 ' + yr.status + ', 앞부분: ' + t.slice(0, 80).replace(/\s+/g, ' '); logUpdate(C.UPDATE_BASES[i] + ' latest.yml: ' + why); continue; }
+        yml = t; ver = v; file = f; sha = (t.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1]; base = i;
+      } catch (e) { why = String((e && e.message) || e); logUpdate(e); }
+    }
+    if (base < 0) throw new Error('업데이트 정보를 읽지 못했습니다. (' + why + ')');
     if (!newer(ver, app.getVersion())) { say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); return; }
-    const res = await fetchRetry(UPDATE_BASE + file);
-    if (!res.ok) throw new Error('내려받지 못했습니다(' + res.status + ').');
+    let res = null;
+    for (let i = base; i < C.UPDATE_BASES.length; i++) {
+      try { const r = await fetchRetry(C.UPDATE_BASES[i] + file, undefined, i === 0 ? 2 : 3); if (r.ok) { res = r; break; } why = '응답 ' + r.status; } catch (e) { why = String((e && e.message) || e); }
+      logUpdate(C.UPDATE_BASES[i] + file + ': ' + why);
+    }
+    if (!res) throw new Error('내려받지 못했습니다(' + why + ').');
     const total = Number(res.headers.get('content-length')) || Number((yml.match(/^\s*size:\s*(\d+)/m) || [])[1]) || 0;   // 실제 크기(서버가 알려 준 바이트 수)
     notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다' + (total ? '(' + fmtMB(total) + ')' : '') + '. 끝나면 설치를 물어봅니다.');
     const dest = path.join(app.getPath('temp'), 'NaviwebDesktop-Setup-' + ver + '.exe'), out = fs.createWriteStream(dest), hash = crypto.createHash('sha512');
@@ -166,7 +188,7 @@ function logUpdate(e) { try { require('fs').appendFileSync(path.join(app.getPath
 function checkUpdate(manual) {
   if (!updater) { if (manual) say('설치본에서만 업데이트를 확인합니다.'); return; }
   if (manual) { if (updateReady) { askRestart(''); return; } manualCheck = true; notify('나비웹', '업데이트를 확인하는 중입니다…'); }
-  updater.checkForUpdates().catch((e) => { logUpdate(e); if (manual) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
+  updater.checkForUpdates().catch((e) => { if (e && e.naviFellBack) return; logUpdate(e); if (manual) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
 }
 
 // ── 사이트(naviweb.kr) 갱신 반영 ─────────────────────────────────────────
