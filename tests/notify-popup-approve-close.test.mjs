@@ -20,3 +20,9 @@ test('폰 승인이 끝나면 완료 메시지 뒤 창을 스스로 닫는다', 
   const ok = approve.match(/function _onDeliverSuccess\(\) \{[\s\S]*?\n  \}/)[0];
   assert.match(ok, /_closeSelfSoon\(\)/);
 });
+
+test('데스크톱 앱(NaviwebDesktop UA)에서는 알림 등록 팝업을 띄우지 않는다', () => {
+  const src = readFileSync(new URL('../src/gopang/ui/notify-gate.js', import.meta.url), 'utf8');
+  assert.match(src, /_inDesktopApp = \(\) => \/NaviwebDesktop\\\//);
+  assert.match(src, /if \(_inDesktopApp\(\) \|\| !_supported\(\)/);
+});
