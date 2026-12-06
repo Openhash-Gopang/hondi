@@ -131,6 +131,10 @@
     'html.navi-home-badge:not(.embed) .side-logo img{visibility:hidden}';
   function mountLogo() {
     var d = g.document; if (!d || d.getElementById('navi-home-logo') || d.getElementById('ai-panel-logo')) return;
+    // 2026-12-07: 메뉴 맨 위에 자기 홈 단추(#side-logo-home — 접이식 아이콘 레일의 로고/홈 단추)가 있는 화면은 떠 있는 로고를 달지 않는다.
+    // 예전에는 떠 있는 로고가 사이드바 <img> 를 숨겼는데, 앱 안내 막대 아래로 내려온 메뉴에서는 떠 있는 로고가 엉뚱한 자리(막대 위)에 놓여
+    // 메뉴를 접었을 때 맨 위 원 안의 나비·홈 아이콘이 사라진 빈 원만 남았다.
+    if (d.getElementById('side-logo-home')) return;
     var st = d.createElement('style'); st.textContent = CSS; d.head.appendChild(st);
     var b = d.createElement('button'); b.id = 'navi-home-logo'; b.type = 'button'; var desk = isDesktopPage(); b.title = desk ? '나비웹 홈으로 가기' : '나만의 AI 비서(메인)로 가기'; b.setAttribute('aria-label', desk ? '나비웹 홈으로 가기' : '나만의 AI 비서로 가기');
     /* 2026-12-06: 다른 주소(app.naviweb.kr)에서 그림을 받으면 데스크톱 앱 등에서 깨져 보이는 일이 있어, 로고를 코드 안에 넣었다(받을 것이 없다). */
@@ -142,7 +146,7 @@
   function init() {
     try { if (g.self !== g.top) return; } catch (e) { return; }   // 다른 페이지 안에 끼워 넣은 화면(iframe)은 탭이 아니다 — 로고도 탭 등록도 하지 않는다
     var d = g.document; if (!d || (d.documentElement && d.documentElement.hasAttribute('data-navi-home-off'))) return;
-    if (d.body) mountLogo(); else d.addEventListener('DOMContentLoaded', mountLogo);
+    if (d.readyState !== 'loading' && d.body) mountLogo(); else d.addEventListener('DOMContentLoaded', mountLogo);
     if (!isMainTab() && !d.getElementById('ai-panel-logo')) registerTab();
   }
 
