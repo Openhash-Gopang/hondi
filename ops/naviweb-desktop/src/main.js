@@ -66,6 +66,7 @@ function refreshTray() {
     { label: '이 PC는 내 PC입니다', type: 'checkbox', checked: store.get('ownPc', true), click: (m) => { store.set('ownPc', m.checked); if (win) win.webContents.reload(); } },
     { type: 'separator' },
     updateReady ? { label: '업데이트 적용하고 다시 시작', click: () => { quitting = true; updater.quitAndInstall(); } } : { label: '업데이트 확인', click: () => checkUpdate(true) },
+    { label: '지금 바로 업데이트(새 버전 받아 설치)', click: () => directUpdate() },
     { label: '버전 ' + app.getVersion(), enabled: false },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit(); } },
@@ -95,6 +96,33 @@ function say(msg, isErr) { try { dialog.showMessageBox(win && !win.isDestroyed()
 function askRestart(v) {
   dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹 업데이트', message: '새 버전 ' + v + '을(를) 받았습니다. 지금 다시 시작해 적용할까요?', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1 })
     .then((r) => { if (r.response === 0) { quitting = true; updater.quitAndInstall(); } }).catch(() => {});
+}
+/* 간단 업데이트: electron-updater 와 따로, 릴리스의 latest.yml 로 새 버전을 확인해 설치 파일을 받아(무결성 sha512 확인) 실행한다.
+   사용자는 메뉴 한 번과 "지금 설치" 한 번이면 된다(브라우저로 내려받아 직접 실행할 필요 없음). */
+const UPDATE_BASE = 'https://github.com/Openhash-Gopang/hondi/releases/download/desktop-latest/';
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+let directBusy = false;
+async function directUpdate() {
+  if (directBusy) { say('이미 받는 중입니다. 잠시 기다려 주세요.'); return; }
+  directBusy = true;
+  try {
+    const fs = require('fs'), crypto = require('crypto');
+    const yml = await (await net.fetch(UPDATE_BASE + 'latest.yml', { cache: 'no-store' })).text();
+    const ver = (yml.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], file = (yml.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1], sha = (yml.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1];
+    if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다.');
+    if (!newer(ver, app.getVersion())) { say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); return; }
+    notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다(약 100MB). 끝나면 설치를 물어봅니다.');
+    const res = await net.fetch(UPDATE_BASE + file);
+    if (!res.ok) throw new Error('내려받지 못했습니다(' + res.status + ').');
+    const dest = path.join(app.getPath('temp'), 'NaviwebDesktop-Setup-' + ver + '.exe'), out = fs.createWriteStream(dest), hash = crypto.createHash('sha512');
+    const reader = res.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; hash.update(value); if (!out.write(value)) await new Promise((r) => out.once('drain', r)); }
+    await new Promise((r, j) => { out.end(); out.on('finish', r); out.on('error', j); });
+    if (sha && hash.digest('base64') !== sha) { try { fs.unlinkSync(dest); } catch (e) { /* 이미 없음 */ } throw new Error('받은 파일이 손상되었습니다. 다시 시도해 주세요.'); }
+    const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹 업데이트', message: '새 버전 ' + ver + '을(를) 받았습니다. 지금 설치할까요? (앱이 잠시 종료됐다가 다시 열립니다)', buttons: ['지금 설치', '나중에'], defaultId: 0, cancelId: 1 });
+    if (r.response === 0) { quitting = true; await shell.openPath(dest); setTimeout(() => app.quit(), 500); }
+  } catch (e) { logUpdate(e); say('업데이트하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); }
+  finally { directBusy = false; }
 }
 function logUpdate(e) { try { require('fs').appendFileSync(path.join(app.getPath('userData'), 'update.log'), new Date().toISOString() + ' ' + String((e && e.stack) || e) + '\n'); } catch (x) { /* 기록 못 해도 계속 */ } }
 function checkUpdate(manual) {
