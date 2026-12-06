@@ -20,7 +20,7 @@ const CENTER_KEY = 'pdv/center.json';
 const LOG_AAD = 'pdv/slog', SNAP_AAD = 'pdv/lsnap';
 const SNAP_RE = /^pdv\/lsnap-(\d{10})\.bin$/;
 const LOG_RE = /^pdv\/slog-(\d{10})-([a-f0-9]{8,32})\.bin$/;
-const APPLIED_KEEP = 3000, SNAP_EVERY = 200, SNAP_FORCE = 1000;
+const APPLIED_KEEP = 3000;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const pad10 = (n) => String(n).padStart(10, '0');
 const cidNew = () => crypto.randomBytes(8).toString('hex');
@@ -50,6 +50,7 @@ function makeAdapter({ worker, getToken, fetchImpl }) {
 function createSync(deps) {
   const { vault, adapter, device, state, keystore } = deps;
   const kind = deps.kind || 'pc';
+  const SNAP_EVERY = deps.snapEvery || 200, SNAP_FORCE = deps.snapForce || 1000;   // 스냅샷을 만드는 기록 수(중심 기기 / 중심이 오래 꺼져 있을 때 아무 기기)
   const now = deps.now || (() => Date.now());
   let B = null, dek = null;
   const lib = async () => B || (B = await import(pathToFileURL(path.join(__dirname, '..', 'pdv', 'backup.js')).href));
@@ -89,7 +90,8 @@ function createSync(deps) {
       if (!header) {
         const c = L.checkPhrase(phrase); if (!c.ok) throw new Error(c.reason);
         if (confirm !== undefined && confirm !== phrase) throw new Error('복구 암호 확인이 일치하지 않습니다.');
-        const r = await L.initBackup(adapter, phrase); await remember(r);
+        const r = await L.setupRecovery(phrase, deps.kdfIterations ? { iterations: deps.kdfIterations } : undefined);   // initBackup 은 rawDek 를 돌려주지 않아 이 PC 에 열쇠 사본을 둘 수 없다
+        await adapter.put(L.HEADER_KEY, enc.encode(JSON.stringify(r.header))); await remember(r);
         // 처음 시작: 이 PC 의 기존 항목을 모두 올릴 목록에 넣는다
         const d = { ...(cache().dirty || {}) }; for (const r2 of vault.exportAll().records) d[r2.id] = { op: 'put', cid: cidNew() }; patch({ dirty: d, cursor: 0 });
         return { created: true };
@@ -101,16 +103,20 @@ function createSync(deps) {
     /** 올릴 변경을 클라우드에 추가한다(서버가 번호를 매긴다) */
     async flush() {
       const k = await need(), L = await lib(); let n = 0;
+      // 지난번 올리기가 응답 없이 끝난 항목은 사실 올라갔을 수 있다 — 같은 변경을 두 번 올리면 정리로 지워진 뒤에는 서버가 못 걸러내므로, 먼저 받아서 내 변경 번호표가 이미 있는지 본다.
+      if (Object.values(cache().dirty || {}).some((x) => x && x.tried)) await this.pull();
       for (const [id, d] of Object.entries(cache().dirty || {})) {
         let c;
         if (d.op === 'kp' || d.op === 'kpdel') c = { op: d.op, host: d.host };
         else if (d.op === 'del') c = { op: 'del', id, rev: 0 };
         else { const rec = vault.exportRecord(id); if (!rec) c = { op: 'del', id, rev: 0 }; else c = { op: 'put', id, rec }; }
         const body = await L.encryptObject(k, LOG_AAD, { v: 2, cid: d.cid, dev: device, kind, at: now(), ...c });
-        const r = await adapter.append(body, d.cid);
+        let r;
+        try { r = await adapter.append(body, d.cid); } catch (e) { const c2 = cache(), d2 = { ...(c2.dirty || {}) }; if (d2[id] && d2[id].cid === d.cid) { d2[id] = { ...d2[id], tried: true }; patch({ dirty: d2 }); } throw e; }
         const cs = cache(), dd = { ...(cs.dirty || {}) }; if (dd[id] && dd[id].cid === d.cid) delete dd[id];   // 보내는 사이 다시 바뀌었으면 남긴다
-        patch({ dirty: dd, applied: [...(cs.applied || []), d.cid].slice(-APPLIED_KEEP) });
-        n++; void r;
+        const own = { ...(cs.own || {}) }; own[d.op === 'kp' || d.op === 'kpdel' ? 'kp:' + d.host : id] = r.seq;   // 이 항목의 내 최신 변경이 들어간 번호 — 그보다 앞 번호의 남의 변경은 반영하지 않는다
+        patch({ dirty: dd, own, applied: [...(cs.applied || []), d.cid].slice(-APPLIED_KEEP) });
+        n++;
       }
       return { pushed: n };
     },
@@ -125,27 +131,35 @@ function createSync(deps) {
         const last = names[names.length - 1], upto = Number(SNAP_RE.exec(last)[1]);
         if (upto <= cursor) return false;
         const snap = await L.decryptObject(k, SNAP_AAD, await adapter.get(last));
-        out.added += vault.applySnapshot(snap, dirty()); cursor = upto; patch({ cursor }); return true;
+        for (const cid of snap.cids || []) applied.add(cid);   // 스냅샷이 '이미 반영한 변경 번호표'를 나르므로, 정리로 지워진 옛 기록의 중복 사본도 모든 기기가 같이 걸러낸다
+        { const dm = cache().dirty || {}, d3 = { ...dm }; let ch = false; for (const [kk, v] of Object.entries(dm)) if (v && v.tried && applied.has(v.cid)) { delete d3[kk]; ch = true; } if (ch) patch({ dirty: d3 }); }   // 이미 올라가 있던 내 변경은 스냅샷에 들어 있다 — 지키지 말고 스냅샷 값(그 뒤 남의 수정 포함)을 받는다
+        const protect = new Set(dirty()); for (const [kk, sq] of Object.entries(cache().own || {})) if (sq > upto) protect.add(kk);   // 스냅샷 뒤에 내가 올린 것·아직 못 올린 것은 지킨다
+        out.added += vault.applySnapshot(snap, protect); cursor = upto;
+        patch({ cursor, applied: [...applied].slice(-APPLIED_KEEP) }); return true;
       };
       if (!cursor) await loadSnapshot();
       for (let guard = 0; guard < 200; guard++) {
         const r = await adapter.since(cursor);
         const seqs = [...new Set(r.entries.map((e) => e.seq))].sort((a, b) => a - b);
-        if (seqs.length && seqs[0] > cursor + 1) {   // 기록이 정리된 구간 — 스냅샷으로 따라잡고 다시 받는다
+        // 번호가 건너뛴 곳(정리로 지워졌거나 서버가 숨긴 것)이 있으면 스냅샷으로 메운다 — 받은 맨 앞뿐 아니라 중간에 빈 곳이 있어도 마찬가지다.
+        let exp = cursor + 1, gapTo = 0;
+        for (const sq of seqs) { if (sq < exp) continue; if (sq > exp) { gapTo = sq - 1; break; } exp = sq + 1; }
+        if (gapTo) {
           if (await loadSnapshot()) continue;
-          warn = '변경 기록 일부가 건너뛰어졌습니다(번호 ' + (cursor + 1) + '~' + (seqs[0] - 1) + ').';
+          warn = '변경 기록 번호가 건너뛰어졌습니다(' + exp + '~' + gapTo + ').';
         }
-        for (let i = 1; i < seqs.length; i++) if (seqs[i] !== seqs[i - 1] + 1) warn = '변경 기록 번호가 건너뛰어졌습니다(' + (seqs[i - 1] + 1) + '~' + (seqs[i] - 1) + ').';
         for (const e of r.entries) {
           let c = null; try { c = await L.decryptObject(k, LOG_AAD, e.bytes); } catch (x) { warn = '풀 수 없는 변경 기록이 있습니다(번호 ' + e.seq + ').'; }
           if (c && c.cid && !applied.has(c.cid)) {
             applied.add(c.cid);
-            const mine = c.op === 'kp' || c.op === 'kpdel' ? dirty().has('kp:' + c.host) : dirty().has(c.id);
+            const key = c.op === 'kp' || c.op === 'kpdel' ? 'kp:' + c.host : c.id; const own = cache().own || {};
+            { const dm = cache().dirty || {}; if (dm[key] && dm[key].cid === c.cid) { const d3 = { ...dm }; delete d3[key]; patch({ dirty: d3, own: { ...own, [key]: e.seq } }); cursor = Math.max(cursor, e.seq); continue; } }   // 내가 올린 변경이 이미 들어 있었다 — 다시 올리지 않는다
+            const mine = dirty().has(key) || (own[key] && own[key] > e.seq);
             if (!mine) bump(vault.applyChange(c));   // 이 PC 에서 아직 못 올린 같은 항목은 건드리지 않는다(곧 올라가면서 나중 번호로 이긴다)
           }
           cursor = Math.max(cursor, e.seq);
         }
-        patch({ cursor, applied: [...applied].slice(-APPLIED_KEEP) });
+        { const ow = { ...(cache().own || {}) }; for (const kk of Object.keys(ow)) if (ow[kk] <= cursor) delete ow[kk]; patch({ cursor, own: ow, applied: [...applied].slice(-APPLIED_KEEP) }); }
         if (!r.more) break;
       }
       if (warn) patch({ warn });
@@ -161,17 +175,19 @@ function createSync(deps) {
       if (!(mine ? since >= SNAP_EVERY : since >= SNAP_FORCE)) return { compacted: false };
       const upto = cache().cursor || 0; if (!upto || upto <= lastSnap) return { compacted: false };
       const all = vault.exportAll();
-      await adapter.put(`pdv/lsnap-${pad10(upto)}.bin`, await L.encryptObject(k, SNAP_AAD, { v: 2, upto, dev: device, at: now(), records: all.records, tombs: all.tombs, keypad: all.keypad }));
+      await adapter.put(`pdv/lsnap-${pad10(upto)}.bin`, await L.encryptObject(k, SNAP_AAD, { v: 2, upto, dev: device, at: now(), records: all.records, tombs: all.tombs, keypad: all.keypad, cids: (cache().applied || []).slice(-APPLIED_KEEP) }));
       for (const old of snaps.slice(0, Math.max(0, snaps.length - 1))) { try { await adapter.remove(old); } catch (e) { /* 다음에 */ } }
       let removed = 0; for (const l of logs) if (l.seq < upto) { try { await adapter.remove(l.name); removed++; } catch (e) { /* 가장 높은 번호는 서버가 거절 */ } }
       return { compacted: true, upto, removed };
     },
     async sync() {
       try {
-        patch({ warn: '' }); await this.pullCenter(); const a = await this.pull(); const p = await this.flush(); const b = await this.pull();   // 올리고 나서 한 번 더 받아 번호 순서를 맞춘다
+        // 먼저 올린다 — 올리지 못한 변경이 남은 채로 받으면, 응답이 유실되어 서버에는 이미 올라간 변경 뒤에 다른 기기의 같은 항목 변경이 들어와도 이 기기가 건너뛰어 영영 갈라진다.
+        // 올리기가 실패하면 받지 않고 멈춘다(다음에 다시).
+        patch({ warn: '' }); await this.pullCenter(); const p = await this.flush(); const a = await this.pull();
         let comp = { compacted: false }; try { comp = await this.compact(); } catch (e) { /* 정리는 못 해도 동기화는 성공 */ }
         patch({ lastSyncAt: now(), lastError: '' });
-        return { added: a.added + b.added, updated: a.updated + b.updated, conflict: a.conflict + b.conflict, removed: a.removed + b.removed, pushed: p.pushed, compacted: comp.compacted };
+        return { added: a.added, updated: a.updated, conflict: a.conflict, removed: a.removed, pushed: p.pushed, compacted: comp.compacted };
       } catch (e) { patch({ lastError: String(e && e.message || e).slice(0, 160) }); throw e; }
     },
     lock() { dek = null; if (keystore) keystore.clear(); },

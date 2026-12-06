@@ -25,10 +25,11 @@ const maskId = (u) => { const s = String(u || ''); return s.length <= 2 ? s[0] +
 
 /** io: { read(): object|null, write(obj), enc(str)->base64|null, dec(base64)->str, canEncrypt(): bool, now(): number, id(): string } */
 function createVault(io, hooks) {
+  const byId = (o, id) => o.items.find((x) => x.id === id);
   const changed = (ev) => { try { if (hooks && hooks.onChange) hooks.onChange(ev); } catch (e) { /* 알림 실패는 무시 */ } };
   const load = () => { const o = io.read(); return o && Array.isArray(o.items) ? o : { v: 1, items: [], ignored: [], keypad: [] }; };
   const save = (o) => io.write(o);
-  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, conflict: !!r.conflict, keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
+  const pub = (r) => ({ id: r.id, host: r.host, label: r.label, loginUrl: r.loginUrl, method: r.method, methodLabel: METHODS[r.method] || METHODS.other, username: r.username, hasSecret: !!r.secret, updatedAt: r.updatedAt, lastUsed: r.lastUsed || 0, lastLoginAt: r.lastLoginAt || 0, noAsk: !!r.noAsk, conflict: !!r.conflict, dup: load().items.some((y) => y.id !== r.id && y.host === r.host && y.username === r.username && y.method === r.method), keypad: (load().keypad || []).some((h) => hostMatches(h, r.host) || hostMatches(r.host, h)) });
   return {
     METHODS,
     canStorePasswords: () => !!io.canEncrypt(),
@@ -94,18 +95,16 @@ function createVault(io, hooks) {
         if (c.op === 'kpdel' && has) { o.keypad = o.keypad.filter((x) => x !== h); save(o); return 'removed'; }
         return 'noop';
       }
-      const cur = o.items.find((x) => x.id === c.id);
+      const cur = byId(o, c.id || (c.rec && c.rec.id));   // 스냅샷 반영은 id 를 rec 안에만 둔다
       if (c.op === 'del') {
         if (!cur) { o.tombs = [...(o.tombs || []).filter((t) => t.id !== c.id), { id: c.id, rev: c.rev || 0, at: io.now() }].slice(-500); save(o); return 'noop'; }
-        o.items = o.items.filter((x) => x.id !== c.id); o.tombs = [...(o.tombs || []).filter((t) => t.id !== c.id), { id: c.id, rev: Math.max(cur.rev || 1, c.rev || 0), at: io.now() }].slice(-500); save(o); return 'removed';
+        o.items = o.items.filter((x) => x !== cur); o.tombs = [...(o.tombs || []).filter((t) => t.id !== c.id), { id: c.id, rev: Math.max(cur.rev || 1, c.rev || 0), at: io.now() }].slice(-500); save(o); return 'removed';
       }
       const rec = c.rec; if (c.op !== 'put' || !rec || !rec.id || !hostOf(rec.host)) return 'noop';
       const n = { id: rec.id, host: hostOf(rec.host), label: clip(rec.label, 60) || hostOf(rec.host), method: METHODS[rec.method] ? rec.method : 'other', username: clip(rec.username, 120), loginUrl: /^https:\/\//i.test(rec.loginUrl || '') ? clip(rec.loginUrl, 300) : '', noAsk: !!rec.noAsk, createdAt: rec.createdAt || 0, updatedAt: rec.updatedAt || 0 };
       if (rec.keepSession === true) n.keepSession = true;
       if (n.method === 'password' && typeof rec.password === 'string' && rec.password) { if (!io.canEncrypt()) return 'skipped'; const e = io.enc(clip(rec.password, 200)); if (!e) return 'skipped'; n.secret = e; }
       if (!cur) {
-        const twin = o.items.find((x) => x.host === n.host && x.username === n.username && x.method === n.method);   // 기기마다 따로 만든 같은 사이트·아이디 — 상대 id 로 합친다
-        if (twin) { n.rev = Math.max(twin.rev || 1, rec.rev || 1); n.lastUsed = twin.lastUsed; n.lastLoginAt = twin.lastLoginAt; if (!n.secret && twin.secret && n.method === 'password' && rec.password === undefined) n.secret = twin.secret; o.items = o.items.map((x) => (x === twin ? n : x)); save(o); return 'updated'; }
         n.rev = rec.rev || 1; o.items.push(n); o.tombs = (o.tombs || []).filter((t) => t.id !== n.id); save(o); return 'added';
       }
       const clean = (cur.rev || 1) === (rec.rev || 1) - 1;
@@ -113,16 +112,27 @@ function createVault(io, hooks) {
         const hist = [{ at: io.now(), rev: cur.rev || 1, host: cur.host, label: cur.label, method: cur.method, username: cur.username, secret: cur.secret || null }, ...(cur.history || [])].slice(0, 3);
         n.history = hist; n.conflict = true;
       } else if (cur.history) n.history = cur.history;
+
       n.rev = Math.max((cur.rev || 1) + 1, rec.rev || 1); n.lastUsed = cur.lastUsed; n.lastLoginAt = cur.lastLoginAt;
       Object.keys(cur).forEach((k) => { if (!(k in n) && !['secret', 'history', 'conflict', 'keepSession'].includes(k)) n[k] = cur[k]; });
       o.items = o.items.map((x) => (x.id === n.id ? n : x)); save(o); return clean ? 'updated' : 'conflict';
     },
-    /** 스냅샷(전체 상태)을 반영한다 — 이미 있는 항목은 rev 가 더 큰 것만 바꾼다. dirty: 이 PC 에서 아직 올리지 못한 항목 id(건드리지 않는다) */
-    applySnapshot(snap, dirty) {
-      const skip = new Set(dirty || []); let n = 0;
-      for (const t of snap.tombs || []) { const cur = load().items.find((x) => x.id === t.id); if (cur && !skip.has(t.id) && (cur.rev || 1) <= (t.rev || 0)) { this.applyChange({ op: 'del', id: t.id, rev: t.rev }); n++; } }
-      for (const rec of snap.records || []) { if (!rec || skip.has(rec.id)) continue; const cur = load().items.find((x) => x.id === rec.id); if (cur && (cur.rev || 1) >= (rec.rev || 1)) continue; if (!cur && (load().tombs || []).some((t) => t.id === rec.id && (t.rev || 0) >= (rec.rev || 1))) continue; const r = this.applyChange({ op: 'put', rec: cur ? { ...rec, rev: Math.max(rec.rev || 1, (cur.rev || 1) + 1) } : rec }); if (r !== 'noop' && r !== 'skipped') n++; }
-      for (const h of snap.keypad || []) if (!skip.has('kp:' + h) && this.applyChange({ op: 'kp', host: h }) === 'added') n++;
+    /** 스냅샷(그 번호까지의 전체 상태)을 반영한다 — 뒤처진 기기가 따라잡을 때 쓰므로 스냅샷에 없는 항목·키패드 기록은 지운다(스냅샷 뒤에 이 PC 가 올렸거나 아직 못 올린 것은 지키려고 protect 로 넘긴다).
+     *  protect: Set — 항목 id 또는 'kp:호스트'. 이미 있는 항목은 rev 가 더 큰 쪽만 바꾼다. */
+    applySnapshot(snap, protect) {
+      const keep = protect instanceof Set ? protect : new Set(protect || []); let n = 0;
+      const inSnap = new Set((snap.records || []).map((r) => r && r.id));
+      for (const x of load().items.slice()) if (!inSnap.has(x.id) && !keep.has(x.id)) { this.applyChange({ op: 'del', id: x.id, rev: (x.rev || 1) + 1 }); n++; }
+      const same = (a, b) => ['host', 'label', 'method', 'username', 'loginUrl', 'noAsk', 'keepSession', 'password'].every((f) => (a[f] === undefined ? '' : a[f]) === (b[f] === undefined ? '' : b[f]));
+      for (const rec of snap.records || []) {
+        if (!rec || !rec.id || keep.has(rec.id)) continue;
+        const cur = load().items.find((x) => x.id === rec.id);
+        if (cur && same(this.exportRecord(rec.id) || {}, rec)) continue;   // 내용이 같으면 그대로(rev 는 기기마다 달라질 수 있어 비교하지 않는다 — 스냅샷이 그 번호까지의 진실이다)
+        const r = this.applyChange({ op: 'put', id: rec.id, rec: cur ? { ...rec, rev: (cur.rev || 1) + 1 } : rec }); if (r !== 'noop' && r !== 'skipped') n++;
+      }
+      const kp = new Set(snap.keypad || []);
+      for (const h of (load().keypad || []).slice()) if (!kp.has(h) && !keep.has('kp:' + h)) { this.applyChange({ op: 'kpdel', host: h }); n++; }
+      for (const h of kp) if (!keep.has('kp:' + h) && this.applyChange({ op: 'kp', host: h }) === 'added') n++;
       return n;
     },
     /** "이 사이트는 저장을 묻지 않기" */
