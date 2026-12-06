@@ -11,6 +11,9 @@ const path = require('path');
 const { app, BrowserWindow, Tray, Menu, shell, session, ipcMain, globalShortcut, net, nativeImage, powerMonitor, Notification, dialog } = require('electron');
 const C = require('./config.js');
 
+/* 창 제목: '나비웹 0.1.4 · 최신 버전' — 현재 버전과 최신 여부를 늘 보여 준다 */
+let verState = '확인 중';
+function refreshTitle() { const t = '나비웹 ' + app.getVersion() + ' · ' + verState; try { if (win && !win.isDestroyed()) win.setTitle(t); if (tray) tray.setToolTip(t); } catch (e) { /* 표시만 빠진다 */ } }
 let win = null, tray = null, quitting = false, updater = null, updateReady = false, lastStamp = '', lastInput = Date.now();
 const store = { // 아주 작은 설정 저장소(JSON) — 외부 패키지 없이
   file: () => path.join(app.getPath('userData'), 'settings.json'),
@@ -39,6 +42,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } });
   win.webContents.setUserAgent(win.webContents.getUserAgent().replace(/\sElectron\/\S+/, '') + ' ' + C.UA_TOKEN + '/' + app.getVersion());
   win.loadURL(C.START_URL);
+  win.webContents.on('page-title-updated', (e) => { e.preventDefault(); refreshTitle(); });   // 사이트 제목이 창 제목을 덮어쓰지 않게
+  refreshTitle();
   win.webContents.on('will-navigate', (e, u) => { if (!C.isSiteUrl(u)) { e.preventDefault(); if (C.isExternalOk(u)) shell.openExternal(u); } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (C.isSiteUrl(url)) return { action: 'allow' }; if (C.isExternalOk(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', () => { lastInput = Date.now(); });
@@ -55,7 +60,7 @@ function notify(title, body) { try { if (Notification.isSupported()) new Notific
 
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'tray.png')));
-  tray.setToolTip('나비웹');
+  refreshTitle();
   tray.on('click', toggleWindow);
   refreshTray();
 }
@@ -80,17 +85,18 @@ function applyAutostart() { try { app.setLoginItemSettings({ openAtLogin: !!stor
 
 // ── 프로그램 자체 업데이트(electron-updater, 설치본에서만) ─────────────────
 function setupUpdater() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) { verState = '개발 실행'; refreshTitle(); return; }
   try {
     updater = require('electron-updater').autoUpdater;
     updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
-    updater.on('update-available', (i) => { if (manualCheck) say('새 버전 ' + i.version + '을(를) 내려받는 중입니다. 끝나면 알려 드립니다(약 100MB).'); });
-    updater.on('update-not-available', () => { if (manualCheck) { manualCheck = false; say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); } });
+    updater.on('checking-for-update', () => { verState = '확인 중'; refreshTitle(); });
+    updater.on('update-available', (i) => { verState = '새 버전 ' + i.version + ' 받는 중'; refreshTitle(); if (manualCheck) { const sz = i.files && i.files[0] && i.files[0].size; say('새 버전 ' + i.version + '을(를) 내려받는 중입니다. 끝나면 알려 드립니다' + (sz ? '(최대 약 ' + Math.round(sz / 1048576) + 'MB, 바뀐 부분만 받으면 더 적습니다)' : '') + '.'); } });
+    updater.on('update-not-available', () => { verState = '최신 버전'; refreshTitle(); if (manualCheck) { manualCheck = false; say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); } });
     updater.on('update-downloaded', (i) => {
-      updateReady = true; refreshTray();
+      updateReady = true; verState = '새 버전 ' + i.version + ' 준비됨(트레이에서 다시 시작)'; refreshTitle(); refreshTray();
       if (manualCheck) { manualCheck = false; askRestart(i.version); } else notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.');
     });
-    updater.on('error', (e) => { logUpdate(e); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
+    updater.on('error', (e) => { logUpdate(e); verState = '확인 실패'; refreshTitle(); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
     checkUpdate(false); setInterval(() => checkUpdate(false), C.UPDATE_EVERY_MS);
   } catch (e) { logUpdate(e); }
 }
@@ -111,9 +117,9 @@ async function directUpdate() {
   directBusy = true;
   try {
     const fs = require('fs'), crypto = require('crypto');
-    const yml = await (await net.fetch(UPDATE_BASE + 'latest.yml', { cache: 'no-store' })).text();
+    const yr = await net.fetch(UPDATE_BASE + 'latest.yml', { cache: 'no-store' }); const yml = await yr.text();
     const ver = (yml.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], file = (yml.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1], sha = (yml.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1];
-    if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다.');
+    if (!ver || !file || !/^[\w.-]+\.exe$/.test(file)) throw new Error('업데이트 정보를 읽지 못했습니다. (응답 ' + yr.status + ', 앞부분: ' + yml.slice(0, 80).replace(/\s+/g, ' ') + ')');
     if (!newer(ver, app.getVersion())) { say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); return; }
     notify('나비웹', '새 버전 ' + ver + '을(를) 받는 중입니다(약 100MB). 끝나면 설치를 물어봅니다.');
     const res = await net.fetch(UPDATE_BASE + file);
