@@ -8,7 +8,7 @@
  */
 'use strict';
 const path = require('path');
-const { app, BrowserWindow, Tray, Menu, shell, session, ipcMain, globalShortcut, net, nativeImage, powerMonitor, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, shell, session, ipcMain, globalShortcut, net, nativeImage, powerMonitor, Notification, dialog } = require('electron');
 const C = require('./config.js');
 
 let win = null, tray = null, quitting = false, updater = null, updateReady = false, lastStamp = '', lastInput = Date.now();
@@ -79,14 +79,28 @@ function setupUpdater() {
   try {
     updater = require('electron-updater').autoUpdater;
     updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
-    updater.on('update-downloaded', () => { updateReady = true; refreshTray(); notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.'); });
-    updater.on('error', () => { /* 다음 주기에 다시 시도 */ });
+    updater.on('update-available', (i) => { if (manualCheck) say('새 버전 ' + i.version + '을(를) 내려받는 중입니다. 끝나면 알려 드립니다(약 100MB).'); });
+    updater.on('update-not-available', () => { if (manualCheck) { manualCheck = false; say('최신 버전입니다. (버전 ' + app.getVersion() + ')'); } });
+    updater.on('update-downloaded', (i) => {
+      updateReady = true; refreshTray();
+      if (manualCheck) { manualCheck = false; askRestart(i.version); } else notify('나비웹 업데이트가 준비되었습니다', '트레이 아이콘에서 "업데이트 적용하고 다시 시작"을 누르거나, 다음에 실행할 때 적용됩니다.');
+    });
+    updater.on('error', (e) => { logUpdate(e); if (manualCheck) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
     checkUpdate(false); setInterval(() => checkUpdate(false), C.UPDATE_EVERY_MS);
-  } catch (e) { /* 업데이트 모듈이 없으면 건너뜀 */ }
+  } catch (e) { logUpdate(e); }
 }
+let manualCheck = false;
+// 수동 확인은 알림이 막혀 있어도(집중 지원 등) 결과가 보이도록 대화 상자로 알린다.
+function say(msg, isErr) { try { dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: isErr ? 'warning' : 'info', title: '나비웹', message: msg, buttons: ['확인'] }); } catch (e) { notify('나비웹', msg); } }
+function askRestart(v) {
+  dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, { type: 'question', title: '나비웹 업데이트', message: '새 버전 ' + v + '을(를) 받았습니다. 지금 다시 시작해 적용할까요?', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1 })
+    .then((r) => { if (r.response === 0) { quitting = true; updater.quitAndInstall(); } }).catch(() => {});
+}
+function logUpdate(e) { try { require('fs').appendFileSync(path.join(app.getPath('userData'), 'update.log'), new Date().toISOString() + ' ' + String((e && e.stack) || e) + '\n'); } catch (x) { /* 기록 못 해도 계속 */ } }
 function checkUpdate(manual) {
-  if (!updater) { if (manual) notify('나비웹', '설치본에서만 업데이트를 확인합니다.'); return; }
-  updater.checkForUpdates().then((r) => { if (manual && (!r || !r.updateInfo || r.updateInfo.version === app.getVersion())) notify('나비웹', '최신 버전입니다.'); }).catch(() => {});
+  if (!updater) { if (manual) say('설치본에서만 업데이트를 확인합니다.'); return; }
+  if (manual) { if (updateReady) { askRestart(''); return; } manualCheck = true; notify('나비웹', '업데이트를 확인하는 중입니다…'); }
+  updater.checkForUpdates().catch((e) => { logUpdate(e); if (manual) { manualCheck = false; say('업데이트를 확인하지 못했습니다.\n' + String((e && e.message) || e).slice(0, 300), true); } });
 }
 
 // ── 사이트(naviweb.kr) 갱신 반영 ─────────────────────────────────────────
