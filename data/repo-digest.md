@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 13:05 KST · 기준 커밋 f6bd285f
+- 갱신: 2026-12-06 13:16 KST · 기준 커밋 93fe8188
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1402 from Openhash-Gopang/feat-desktop-builtin-helper
+- 2026-12-06 feat(desktop): 내장 도우미 — 확장 프로그램 설치 없이 앱 안에서 도우미 실행 (0.2.0)
 - 2026-12-06 Merge pull request #1401 from Openhash-Gopang/fix-childwin
 - 2026-12-06 fix(desktop): 사용자 에이전트를 세션에 걸어 새 창에서도 앱으로 인식, 새 창 메뉴 막대 숨김 (0.1.6)
 - 2026-12-06 Merge pull request #1400 from Openhash-Gopang/fix-ver-logo
@@ -42,8 +44,6 @@
 - 2026-12-06 fix(nabi): 서류 이름이 있는 작성 요청은 되묻지 않고 open_doc 호출 (tools 모드 누락 보정)
 - 2026-12-06 Merge pull request #1383 from Openhash-Gopang/fix/test-quick
 - 2026-12-06 test: 빠른 규칙 위치 확인 문자열을 toolsMode 조건에 맞춤
-- 2026-12-06 Merge pull request #1382 from Openhash-Gopang/feat/nabi-tools
-- 2026-12-06 feat: 나비 — 대화 먼저·행동은 도구로(공급자 어댑터 Haiku/자체 호스팅 Gemma/DeepSeek, 도구 6종, 코드 검증, 확인 카드). 기본은 legacy, body.mode 로 선택
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
