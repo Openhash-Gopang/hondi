@@ -452,6 +452,24 @@ try {
   });
 } catch {}
 
+// 2026-12-07 — 나비웹 데스크톱(PC 앱)은 FCM 이 없어 웹 푸시를 받지 못한다. 대신 앱이 켜져 있는 동안 서버에서 받는 호출(offer)을
+// 창이 가려졌거나 초점이 없을 때 윈도우 알림으로 알린다(트레이에 상주). 알림을 누르면 창을 앞으로 가져와 수락/거절 팝업이 보인다.
+// 승인(로그인·결제)이 아니라 상대의 대화 요청일 뿐이므로 PC 에서 수락해도 된다. 앱이 꺼져 있으면 폰으로 받는다.
+function _desktopIncomingNotice(fromName, callId) {
+  try {
+    if (!window.naviwebDesktop || typeof Notification === 'undefined') return null;
+    if (!document.hidden && document.hasFocus()) return null;   // 화면을 보고 있으면 팝업만으로 충분하다
+    if (Notification.permission !== 'granted') return null;
+    const n = new Notification(`${fromName}님이 대화를 요청했습니다`, {
+      body: '눌러서 나비웹을 열면 수락할 수 있습니다.',
+      tag: 'gopang-call-' + String(callId || '').slice(0, 8),
+      requireInteraction: true,
+    });
+    n.onclick = () => { try { window.naviwebDesktop.focus(); } catch (e) { /* 창 앞으로 가져오기 실패 */ } try { n.close(); } catch (e) { /* 무시 */ } };
+    return n;
+  } catch (e) { return null; }
+}
+
 export async function handleIncomingOffer(signal) {
   const fromGuid    = signal.from_guid;
   const _caller    = await _verifiedCaller(fromGuid);
@@ -518,7 +536,9 @@ export async function handleIncomingOffer(signal) {
   if (_pendingModalCallId && _pendingModalCallId !== callId && _activeModalDismiss) _activeModalDismiss(null);
   _pendingModalCallId = callId;
   const _tapped = (window.__naviAcceptUntil || 0) > Date.now();
+  const _deskNote = _tapped ? null : _desktopIncomingNotice(fromName, callId);
   const accepted = _tapped ? true : await _showIncomingCallModal(fromName);
+  try { if (_deskNote) _deskNote.close(); } catch (e) { /* 이미 닫힘 */ }
   if (_tapped) window.__naviAcceptUntil = 0;
   _pendingModalCallId = null;
   diag('수락 결정', { 방식: _tapped ? '알림 탭(자동 수락)' : '팝업', accepted: !!accepted, ms: _dt() });
