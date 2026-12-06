@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 12:46 KST · 기준 커밋 1c2778b3
+- 갱신: 2026-12-06 13:01 KST · 기준 커밋 35fdf7cf
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1400 from Openhash-Gopang/fix-ver-logo
+- 2026-12-06 fix: 나비 로고를 코드에 넣어 깨짐 방지, 데스크톱 창 제목에 버전·최신 여부 표시 (0.1.5)
 - 2026-12-06 Merge pull request #1399 from Openhash-Gopang/fix-gpu
 - 2026-12-06 feat(desktop): 그래픽 가속 끄기 메뉴·프로세스 종료 기록 (0.1.4)
 - 2026-12-06 Merge pull request #1398 from Openhash-Gopang/fix-badge-name
@@ -42,8 +44,6 @@
 - 2026-12-06 feat: 나비 — 대화 먼저·행동은 도구로(공급자 어댑터 Haiku/자체 호스팅 Gemma/DeepSeek, 도구 6종, 코드 검증, 확인 카드). 기본은 legacy, body.mode 로 선택
 - 2026-12-06 Merge pull request #1381 from Openhash-Gopang/test/mask-wiring2
 - 2026-12-06 test: /kmail/assist 서버 마스킹 배선 회귀 시험
-- 2026-12-06 Merge pull request #1379 from Openhash-Gopang/fix/intent-structured
-- 2026-12-06 fix: 홈 요청 처리를 AI 앞뒤 결정적 층으로 정리 — 서버 마스킹, 의심 없는 명령형만 규칙, 태그 깊이 스캔, 전문가 id 검증, 서류 이름 추출
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
