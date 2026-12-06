@@ -86,6 +86,27 @@
       if (!('serviceWorker' in navigator)) return Promise.resolve([]);
       return navigator.serviceWorker.ready.then(function (r) { return r.getNotifications(); }).then(function (l) { return l.filter(function (n) { return n.title || n.body; }); }).catch(function () { return []; });
     }
+    function invites() {
+      return import('/src/gopang/p2p/signal-auth.js').then(function (m) {
+        var g = m.currentGuid && m.currentGuid(); if (!g) return [];
+        return m.signalPost('/invite/list', g, {}).then(function (r) { return r && r.ok && r.data && Array.isArray(r.data.items) ? r.data.items : []; });
+      }).catch(function () { return []; });
+    }
+    function respond(inv, decision) {
+      return import('/src/gopang/p2p/signal-auth.js').then(function (m) {
+        return m.signalPost('/invite/respond', m.currentGuid(), { id: inv.id, decision: decision });
+      }).then(function (r) {
+        if (!r || !r.ok) { snack('처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'); return; }
+        var st = r.data && r.data.status;
+        if (decision === 'accept' && st === 'accepted') {
+          var h = (r.data && r.data.from_handle) || inv.from_handle;
+          People.close();
+          import('/src/gopang/ui/p2p-chat.js').then(function (c) { return c.inviteByHandle(h); }).catch(function () { snack('대화를 시작하지 못했습니다. 상대가 앱을 열면 다시 시도해 주세요.'); });
+          return;
+        }
+        render();
+      }).catch(function () { snack('처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'); });
+    }
     function paintTabs(n) {
       el.querySelector('[data-tab="inbox"] .m3-tabbadge').textContent = n || '';
       el.querySelector('[data-tab="inbox"] .m3-tabbadge').hidden = !n;
@@ -94,8 +115,10 @@
     function render() {
       if (!el) return;
       var list = el.querySelector('.m3-plist');
-      notices().then(function (ns) {
-        paintTabs(ns.length);
+      Promise.all([notices(), invites()]).then(function (res) {
+        var ns = res[0], iv = res[1];
+        var open = iv.filter(function (v) { return v.status === 'pending' || v.status === 'seen'; });
+        paintTabs(ns.length + open.length);
         if (tab === 'contacts') {
           var cs = contacts();
           if (!cs.length) { list.innerHTML = '<div class="m3-pnote">아직 대화한 상대가 없습니다.<br>아래 <b>상대 찾기</b>로 상대를 찾아보세요.</div>'; return; }
@@ -107,12 +130,22 @@
             b.addEventListener('click', function () { startChat(cs[+b.getAttribute('data-i')]); });
           });
         } else {
-          if (!ns.length) { list.innerHTML = '<div class="m3-pnote">새 메시지가 없습니다.</div>'; return; }
-          list.innerHTML = ns.map(function (n, i) {
-            return '<div class="m3-pcard"><div class="m3-pname">' + esc(n.title || '알림') + '</div><div class="m3-pbody">' + esc(n.body || '') + '</div><div class="m3-pcardrow"><span class="m3-ptime">' + esc(when(n.timestamp)) + '</span><button type="button" class="m3-pbtn" data-i="' + i + '">확인</button></div></div>';
+          if (!ns.length && !iv.length) { list.innerHTML = '<div class="m3-pnote">새 메시지가 없습니다.</div>'; return; }
+          var html = iv.map(function (v, i) {
+            var nm = esc(v.from_name || v.from_handle || '상대'), c = COLORS[i % 3], pend = v.status === 'pending' || v.status === 'seen';
+            return '<div class="m3-pcard"><div class="m3-pcardhead"><span class="m3-av" style="background:' + c[0] + ';color:' + c[1] + '">' + esc(String(v.from_name || v.from_handle || '?').charAt(0)) + '</span><span class="m3-ptxt"><span class="m3-pname">' + nm + '</span><span class="m3-psub">대화 요청 · ' + esc(when(Date.parse(String(v.created || '').replace(' ', 'T')))) + '</span></span></div>' +
+              (pend ? '<div class="m3-pbody">' + nm + '님이 대화를 시도했습니다.</div><div class="m3-pcardrow m3-pend"><button type="button" class="m3-pbtn2" data-r="decline" data-i="' + i + '">거절</button><button type="button" class="m3-pbtn" data-r="accept" data-i="' + i + '">수락</button></div>'
+                    : '<div class="m3-pbody">' + (v.status === 'accepted' ? '수락한 요청입니다.' : '거절한 요청입니다.') + '</div>') + '</div>';
           }).join('');
-          Array.prototype.forEach.call(list.querySelectorAll('.m3-pbtn'), function (b) {
-            b.addEventListener('click', function () { try { ns[+b.getAttribute('data-i')].close(); } catch (e) { } paintBadge(); render(); });
+          html += ns.map(function (n, i) {
+            return '<div class="m3-pcard"><div class="m3-pname">' + esc(n.title || '알림') + '</div><div class="m3-pbody">' + esc(n.body || '') + '</div><div class="m3-pcardrow"><span class="m3-ptime">' + esc(when(n.timestamp)) + '</span><button type="button" class="m3-pbtn" data-n="' + i + '">확인</button></div></div>';
+          }).join('');
+          list.innerHTML = html;
+          Array.prototype.forEach.call(list.querySelectorAll('[data-r]'), function (b) {
+            b.addEventListener('click', function () { b.disabled = true; respond(iv[+b.getAttribute('data-i')], b.getAttribute('data-r')); });
+          });
+          Array.prototype.forEach.call(list.querySelectorAll('[data-n]'), function (b) {
+            b.addEventListener('click', function () { try { ns[+b.getAttribute('data-n')].close(); } catch (e) { } paintBadge(); render(); });
           });
         }
       });

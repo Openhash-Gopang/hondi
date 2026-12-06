@@ -87,3 +87,55 @@ test('초대 — 앱은 L1 초대 저장소를 직접 부르지 않는다', () =
   assert.doesNotMatch(app, /fetch\([^)]*L1_P2P_INVITES_URL/);
   for (const p of ['/invite/leave', '/invite/poll', '/invite/ack']) assert.ok(app.includes(`signalPost('${p}'`), p);
 });
+
+// ── 수신함: 목록 · 수락/거절 (2026-12-07) ──
+const nowIso = () => new Date().toISOString().replace('T', ' ');
+test('수신함 — 목록은 본인 앞의 것만, 상태와 보낸 사람을 서버가 채워 돌려준다', async () => {
+  reset();
+  await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  rows.forEach(r => { r.created = nowIso(); });
+  rows.push({ id: 'invx', created: nowIso(), from_guid: 'g-bob', to_guid: 'g-eve', status: 'pending' });
+  const r = await call('/invite/list', as('tid-bob'));
+  assert.equal(r.status, 200);
+  assert.equal(r.data.items.length, 1);
+  assert.equal(r.data.items[0].from_handle, 'tid-alice');
+  assert.ok(!JSON.stringify(r.data).includes('g-alice'), '보낸 사람의 guid는 돌려주지 않는다');
+  assert.equal(r.data.items[0].from_name, '앨리스');
+  assert.equal(r.data.items[0].status, 'pending');
+  assert.equal((await call('/invite/list', {})).status >= 400, true);
+});
+test('수신함 — 수락/거절은 본인 앞의 것만, 두 번 눌러도 처음 결과가 유지된다', async () => {
+  reset();
+  await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  const id = rows[0].id;
+  assert.equal((await call('/invite/respond', as('tid-eve', { id, decision: 'accept' }))).status, 404);
+  assert.equal((await call('/invite/respond', as('tid-bob', { id, decision: 'maybe' }))).status, 400);
+  const a = await call('/invite/respond', as('tid-bob', { id, decision: 'decline' }));
+  assert.equal(a.data.status, 'declined');
+  assert.equal(rows[0].status, 'declined');
+  const b = await call('/invite/respond', as('tid-bob', { id, decision: 'accept' }));
+  assert.equal(b.data.status, 'declined');
+  assert.equal(b.data.unchanged, true);
+  const c = await call('/invite/respond', as('tid-bob', { id: 'nope', decision: 'accept' }));
+  assert.equal(c.status, 404);
+});
+test('수신함 — 수락하면 보낸 사람 정보를 돌려주고, 거절한 상대의 새 초대는 7일간 쌓지 않는다', async () => {
+  reset();
+  await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  const id = rows[0].id;
+  const ok = await call('/invite/respond', as('tid-bob', { id, decision: 'accept' }));
+  assert.equal(ok.data.from_handle, 'tid-alice');
+  assert.ok(!JSON.stringify(ok.data).includes('g-alice'));
+  assert.equal(ok.data.from_name, '앨리스');
+  reset();
+  await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  await call('/invite/respond', as('tid-bob', { id: rows[0].id, decision: 'decline' }));
+  rows[0].updated = nowIso();
+  const again = await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  assert.equal(again.data.duplicate, true);
+  assert.equal(rows.length, 1);
+  rows[0].updated = '2020-01-01 00:00:00';
+  rows[0].created = '2020-01-01 00:00:00';
+  await call('/invite/leave', as('tid-alice', { to_guid: 'g-bob' }));
+  assert.equal(rows.length, 2);
+});
