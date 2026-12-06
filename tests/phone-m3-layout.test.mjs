@@ -99,3 +99,7 @@ test('사람 탭: 대화 상대·메시지 수신함 화면이 있고 내비가 
   assert.match(css, /html\.m3 #m3-people\{[^}]*bottom:calc\(80px/);
   assert.match(css, /\.m3-tabbadge/);
 });
+
+test('사람 화면의 아이콘도 윤곽선(fill none)으로 그려진다', () => {
+  assert.match(css, /html\.m3 #m3-people svg\{width:24px;height:24px;fill:none;stroke:currentColor/);
+});
