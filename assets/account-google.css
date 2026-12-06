@@ -1,0 +1,51 @@
+/* 설정 패널(계정 포함)을 Google 계정 '개인 정보' 화면 방식으로 맞춘다 (2026-12-07, 주피터 지시).
+   폰트: Google Sans Flex(OFL) → 한글은 Noto Sans KR. 아이콘: Material Symbols Outlined. 색: Google 계정 팔레트.
+   HTML 구조·id·onclick은 그대로 두고 이 파일만으로 외형을 바꾼다. 해제하려면 webapp.html의 <link> 한 줄을 지운다. */
+.settings-drawer{
+  --g-bg:#F0F4F9;--g-card:#fff;--g-text:#1F1F1F;--g-sub:#444746;--g-line:#E3E3E3;--g-blue:#0B57D0;
+  background:var(--g-bg);color:var(--g-text);
+  font-family:'Google Sans Flex','Google Sans','Noto Sans KR',Roboto,Pretendard,sans-serif;
+}
+.settings-drawer .settings-head{background:var(--g-bg);font-size:calc(1.375rem*var(--hondi-fs,1));font-weight:400;letter-spacing:0;color:var(--g-text);padding-bottom:12px}
+.settings-drawer .settings-close{background:transparent;width:40px;height:40px}
+.settings-drawer .settings-close svg{stroke:var(--g-sub)}
+.settings-drawer .settings-body{background:var(--g-bg);padding:0 12px 48px}
+
+/* 그룹 = 흰 둥근 카드 */
+.settings-drawer .settings-block{background:var(--g-card);border:0;border-radius:16px;margin:0 0 8px;padding:4px 0 8px;overflow:hidden}
+.settings-drawer .settings-block-label{color:var(--g-text);font-size:calc(1rem*var(--hondi-fs,1));font-weight:500;letter-spacing:0;gap:16px;padding:16px 16px 8px}
+.settings-drawer .settings-block-label.danger{color:#B3261E}
+.settings-drawer .settings-block-label i.ti{display:none}
+.settings-drawer .settings-block-label::before{
+  font-family:'Material Symbols Outlined';font-weight:400;font-size:24px;line-height:1;color:var(--g-sub);
+  font-feature-settings:'liga';-webkit-font-feature-settings:'liga';content:'person'
+}
+.settings-drawer .settings-block-label.danger::before{color:#B3261E;content:'warning'}
+/* 아이콘 배정: 구역 라벨의 span id로 구분한다 */
+.settings-drawer .settings-block-label:has(#setting-label-account)::before{content:'account_circle'}
+.settings-drawer .settings-block-label:has(.ti-robot)::before{content:'smart_toy'}
+.settings-drawer .settings-block-label:has(.ti-wallet)::before{content:'account_balance_wallet'}
+.settings-drawer .settings-block-label:has(.ti-history)::before{content:'history'}
+.settings-drawer .settings-block-label:has(.ti-palette)::before{content:'palette'}
+.settings-drawer .settings-block-label:has(.ti-bell)::before{content:'notifications'}
+.settings-drawer .settings-block-label:has(.ti-shield-lock)::before{content:'shield_lock'}
+.settings-drawer .settings-block-label:has(.ti-apps)::before{content:'apps'}
+
+/* 행: 라벨(주) + 값(보조), 오른쪽 화살표 */
+.settings-drawer .settings-card-row{padding:14px 16px 14px 56px;min-height:56px}
+.settings-drawer .settings-card-row:hover{background:#F8FAFD}
+.settings-drawer .settings-card-row-label{font-size:calc(.9375rem*var(--hondi-fs,1));color:var(--g-text);font-weight:400}
+.settings-drawer .settings-card-row-value{font-size:calc(.875rem*var(--hondi-fs,1));color:var(--g-sub)}
+.settings-drawer .settings-card-row > svg{stroke:var(--g-sub)}
+.settings-drawer .settings-block-caption{color:var(--g-sub);padding:8px 16px 0 56px}
+.settings-drawer .settings-block-caption i{display:none}
+.settings-drawer .settings-section-title,.settings-drawer .setting-label{color:var(--g-sub)}
+
+/* 빠른 실행 원형 버튼: Google 파랑 톤 */
+.settings-drawer .sqa-circle{background:#D3E3FD;color:#0B57D0}
+.settings-drawer .sqa-circle.primary{background:#0B57D0;color:#fff}
+.settings-drawer .sqa-label{color:var(--g-sub)}
+
+/* 입력칸·버튼 */
+.settings-drawer .setting-field{border:1px solid #747775;border-radius:4px;background:#fff;font-family:inherit}
+.settings-drawer .setting-field:focus{outline:2px solid var(--g-blue);border-color:var(--g-blue)}
