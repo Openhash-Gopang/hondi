@@ -1,0 +1,150 @@
+/*
+ * assets/phone-m3.js — 나비웹 폰 화면 Material 3 틀 (2026-12-07, 주피터 지시)
+ *
+ * webapp.html 의 기존 기능(대화·입력·메뉴·결제 등)은 그대로 두고, 그 둘레에 새 레이아웃의 틀을 만든다.
+ *   상단 앱 바(64dp)  : 메뉴 · 제목(나비 / 나만의 AI 비서) · 알림 · 대화 상대 찾기
+ *   하단 내비(80dp)   : 대화 · 사람 · 금고 · 서비스 (기존 화면을 여는 단추)
+ * 켜짐 조건은 <html class="m3"> 이다(webapp.html 머리의 작은 스크립트가 정한다).
+ *   - 다른 창 안에 들어간 화면(iframe)과 ?embed=1 로 연 새 창은 대화창만 보이도록 켜지 않는다.
+ *   - ?m3=0 으로 열면 이 기기에서 옛 화면으로 되돌린다(?m3=1 로 다시 켠다).
+ */
+(function () {
+  'use strict';
+  var d = document, w = window, root = d.documentElement;
+  if (!root.classList.contains('m3')) return;
+
+  var SVG = function (p) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>'; };
+  var ICON = {
+    menu: SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    bell: SVG('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+    search: SVG('<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'),
+    chat: SVG('<path d="M4 5h16v11H9l-5 4z"/>'),
+    people: SVG('<circle cx="9" cy="9" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="10" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5.5"/>'),
+    vault: SVG('<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9.5 12l2 2 3-4"/>'),
+    apps: SVG('<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>')
+  };
+  var WING = '<svg viewBox="0 0 24 24" aria-hidden="true" class="m3-wing"><path d="M12 12C8 4 3 5 4 10s5 6 8 2zM12 12c4-8 9-7 8-2s-5 6-8 2zM12 12c-3 1-6 6-3 8s4-3 3-8zM12 12c3 1 6 6 3 8s-4-3-3-8z"/></svg>';
+
+  function call(name) {
+    try { if (typeof w[name] === 'function') { w[name](); return true; } } catch (e) { /* 호출 실패는 화면을 막지 않는다 */ }
+    return false;
+  }
+
+  /* 앱 안(PC 앱·안드로이드 앱)에서는 설치 안내를 감춘다. */
+  try {
+    if (w.naviwebDesktop || /NaviwebDesktop\//i.test(navigator.userAgent || '')) root.classList.add('m3-in-app');
+  } catch (e) { /* 표식만 빠진다 */ }
+
+  /* 스낵바 — 짧은 안내 한 줄. */
+  var snackT = 0;
+  function snack(text) {
+    var s = d.getElementById('m3-snack');
+    if (!s) { s = d.createElement('div'); s.id = 'm3-snack'; s.setAttribute('role', 'status'); s.setAttribute('aria-live', 'polite'); d.body.appendChild(s); }
+    s.textContent = text; s.classList.add('show');
+    clearTimeout(snackT); snackT = setTimeout(function () { s.classList.remove('show'); }, 3200);
+  }
+
+  /* 알림 — 서비스 워커가 띄워 둔 알림을 대화창에 카드로 보여 준다(notify-inbox.js). */
+  function pendingCount() {
+    try {
+      if (!('serviceWorker' in navigator)) return Promise.resolve(0);
+      return navigator.serviceWorker.ready.then(function (reg) { return reg.getNotifications(); }).then(function (l) { return (l || []).filter(function (n) { return n.title || n.body; }).length; }).catch(function () { return 0; });
+    } catch (e) { return Promise.resolve(0); }
+  }
+  function paintBadge() {
+    pendingCount().then(function (n) {
+      var b = d.getElementById('m3-bell-badge'), btn = d.getElementById('m3-bell');
+      if (!b || !btn) return;
+      b.hidden = !n; b.textContent = n > 9 ? '9+' : String(n);
+      btn.setAttribute('aria-label', n ? '알림 ' + n + '개' : '알림');
+    });
+  }
+  function openNotices() {
+    pendingCount().then(function (n) {
+      if (!n) { snack('새 알림이 없습니다.'); return; }
+      import('/src/gopang/ui/notify-inbox.js').then(function (m) { return m.showPendingNotifications(); }).then(paintBadge).catch(function () { snack('알림을 불러오지 못했습니다.'); });
+    });
+  }
+
+  function build() {
+    var panel = d.getElementById('ai-panel'), app = d.getElementById('app');
+    if (!panel || !app || d.getElementById('m3-appbar')) return;
+
+    var bar = d.createElement('header');
+    bar.id = 'm3-appbar';
+    bar.innerHTML =
+      '<button type="button" id="m3-menu" class="m3-ib" aria-label="메뉴 열기">' + ICON.menu + '</button>' +
+      '<div class="m3-title"><div class="m3-title-row">' + WING + '<span class="m3-name">나비</span></div><span class="m3-sub" id="m3-sub">나만의 AI 비서</span></div>' +
+      '<button type="button" id="m3-bell" class="m3-ib" aria-label="알림">' + ICON.bell + '<span class="m3-badge" id="m3-bell-badge" hidden></span></button>' +
+      '<button type="button" id="m3-find" class="m3-ib" aria-label="대화 상대 찾기">' + ICON.search + '</button>';
+    panel.insertBefore(bar, panel.firstChild);
+
+    var nav = d.createElement('nav');
+    nav.id = 'm3-nav';
+    nav.setAttribute('aria-label', '주요 화면');
+    nav.innerHTML =
+      '<button type="button" class="m3-dest" data-dest="chat" aria-current="page"><span class="m3-ind">' + ICON.chat + '</span><span>대화</span></button>' +
+      '<button type="button" class="m3-dest" data-dest="people"><span class="m3-ind">' + ICON.people + '</span><span>사람</span></button>' +
+      '<button type="button" class="m3-dest" data-dest="vault"><span class="m3-ind">' + ICON.vault + '</span><span>금고</span></button>' +
+      '<button type="button" class="m3-dest" data-dest="apps"><span class="m3-ind">' + ICON.apps + '</span><span>서비스</span></button>';
+    app.appendChild(nav);
+
+    d.getElementById('m3-menu').addEventListener('click', function () { call('openLeftMenu'); });
+    d.getElementById('m3-bell').addEventListener('click', openNotices);
+    d.getElementById('m3-find').addEventListener('click', function () { if (!call('openP2PSearch')) snack('대화 상대 찾기를 열지 못했습니다.'); });
+
+    var go = {
+      chat: function () { try { call('closeRightMenu'); call('closePDV'); call('closeLeftMenu'); } catch (e) { } },
+      people: function () { if (!call('openP2PSearch')) snack('대화 상대 찾기를 열지 못했습니다.'); },
+      vault: function () { call('openPDV'); },
+      apps: function () { call('openRightMenu'); }
+    };
+    nav.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('.m3-dest'); if (!b) return;
+      var k = b.getAttribute('data-dest'); if (go[k]) go[k]();
+    });
+
+    /* 지금 열려 있는 화면에 맞춰 내비의 선택 표시를 옮긴다. */
+    function paintNav() {
+      var cur = 'chat';
+      var pdv = d.getElementById('pdv-overlay'), rm = d.getElementById('right-menu-overlay');
+      if (pdv && pdv.classList.contains('open')) cur = 'vault';
+      else if (rm && rm.classList.contains('open')) cur = 'apps';
+      Array.prototype.forEach.call(nav.querySelectorAll('.m3-dest'), function (b) {
+        if (b.getAttribute('data-dest') === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      });
+    }
+    ['pdv-overlay', 'right-menu-overlay'].forEach(function (id) {
+      var el = d.getElementById(id); if (el) new MutationObserver(paintNav).observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+
+    /* 대화 상대와 대화 중이면 상대 줄이 앱 바를 대신한다. */
+    var peer = d.getElementById('peer-bar');
+    if (peer) {
+      var paintPeer = function () { root.classList.toggle('m3-peer', getComputedStyle(peer).display !== 'none'); };
+      new MutationObserver(paintPeer).observe(peer, { attributes: true, attributeFilter: ['style', 'class'] });
+      paintPeer();
+    }
+
+    /* 제목 아래 줄 — 지금 대화 중인 전문 분야 이름이 있으면 그것을, 없으면 기본 문구. */
+    var sp = d.getElementById('ai-sp-label'), sub = d.getElementById('m3-sub');
+    var paintSub = function () { var t = sp && !sp.hidden ? (sp.textContent || '').trim() : ''; sub.textContent = t || '나만의 AI 비서'; };
+    if (sp) new MutationObserver(paintSub).observe(sp, { attributes: true, childList: true, characterData: true, subtree: true });
+    paintSub();
+
+    /* 입력 칸에 글을 쓰는 동안은 하단 내비를 접는다(키보드가 올라오는 화면을 넓게). */
+    var tT = 0;
+    d.addEventListener('focusin', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ci-input')) { clearTimeout(tT); root.classList.add('m3-typing'); } });
+    d.addEventListener('focusout', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ci-input')) { clearTimeout(tT); tT = setTimeout(function () { root.classList.remove('m3-typing'); }, 150); } });
+
+    /* 입력 안내 문구 — 입력 모듈이 나중에 붙으므로 붙는 순간에 바꾼다. */
+    var slot = d.getElementById('ai-panel-input-slot');
+    var setPh = function () { var t = slot && slot.querySelector('.ci-input'); if (t && t.getAttribute('placeholder') !== '나비에게 지시하세요') t.setAttribute('placeholder', '나비에게 지시하세요'); };
+    if (slot) { new MutationObserver(setPh).observe(slot, { childList: true, subtree: true }); setPh(); }
+
+    paintBadge();
+    d.addEventListener('visibilitychange', function () { if (!d.hidden) paintBadge(); });
+  }
+
+  if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', build, { once: true }); else build();
+})();
