@@ -30,8 +30,8 @@ function _soundGuideDone() { try { return localStorage.getItem(SOUND_KEY) === '1
 function _markSoundGuide() { try { localStorage.setItem(SOUND_KEY, '1'); } catch {} }
 const _CARD = 'max-width:420px;width:100%;max-height:calc(100vh - 40px);overflow-y:auto;background:#fff;border-radius:16px;padding:24px 22px;box-shadow:0 10px 40px rgba(0,0,0,.35)';
 const _OVER = 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit';
-const _BTN_YES = 'flex:1;padding:14px;border:0;border-radius:12px;background:#1A73E8;color:#fff;font-size:16px;font-weight:700;cursor:pointer';
-const _BTN_NO = 'flex:1;padding:14px;border:0;border-radius:12px;background:#e2e8f0;color:#334155;font-size:16px;font-weight:700;cursor:pointer';
+const _BTN_YES = 'flex:1;padding:14px;border:0;border-radius:12px;background:#1A73E8;color:#fff;font-size:15px;font-weight:700;cursor:pointer';
+const _BTN_NO = 'flex:1;padding:14px;border:0;border-radius:12px;background:#e2e8f0;color:#334155;font-size:15px;font-weight:700;cursor:pointer';
 function _renderSoundGuide() {
   if (!_isAndroid() || _inNativeApp() || _soundGuideDone() || document.getElementById('notify-sound-guide')) return;
   const el = document.createElement('div');
@@ -40,11 +40,12 @@ function _renderSoundGuide() {
   el.style.cssText = _OVER;
   el.innerHTML = `
     <div style="${_CARD}">
-      <div style="font-size:19px;font-weight:700;color:#0f172a;line-height:1.5">🔋 배터리 보호를 해제하여, 폰이 꺼진 상태에서도 대화 초청 등의 알림을 받겠습니까?</div>
+      <div style="font-size:18px;font-weight:700;color:#0f172a;line-height:1.5">🔋 배터리 보호를 해제하여, 폰이 꺼진 상태에서도 대화 초청 등의 알림을 받겠습니까?</div>
       <div style="display:flex;gap:10px;margin-top:20px"><button id="nsg-no" style="${_BTN_NO}">아니오</button><button id="nsg-yes" style="${_BTN_YES}">네</button></div>
-      <div id="nsg-msg" style="margin-top:12px;font-size:14px;line-height:1.6;color:#334155"></div>
+      <div id="nsg-msg" style="margin-top:12px;font-size:13px;line-height:1.6;color:#334155"></div>
     </div>`;
   document.body.appendChild(el);
+  try { el.querySelector('#nsg-yes').focus({ preventScroll: true }); } catch {}   // '네'가 기본 선택
   const close = () => { _markSoundGuide(); el.remove(); };
   el.querySelector('#nsg-no').onclick = close;
   el.querySelector('#nsg-yes').onclick = () => {
@@ -77,10 +78,10 @@ function _render(state) {
   const denied = state === 'denied';
   el.innerHTML = `
     <div style="${_CARD}">
-      <div style="font-size:19px;font-weight:700;color:#0f172a;line-height:1.5">🔔 나비웹과 대화 초대 등의 알림을 받겠습니까?</div>
-      ${denied ? '<p style="margin:12px 0 0;font-size:14px;line-height:1.6;color:#b91c1c">크롬에서 나비웹 알림이 차단돼 있습니다. 주소창 왼쪽 아이콘 → <b>권한</b> → <b>알림 허용</b>으로 바꾼 뒤 <b>네</b>를 눌러 주세요.</p>' : ''}
+      <div style="font-size:18px;font-weight:700;color:#0f172a;line-height:1.5">🔔 나비웹과 대화 초대 등의 알림을 받겠습니까?</div>
+      ${denied ? '<p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#b91c1c">크롬에서 나비웹 알림이 차단돼 있습니다. 주소창 왼쪽 아이콘 → <b>권한</b> → <b>알림 허용</b>으로 바꾼 뒤 <b>네</b>를 눌러 주세요.</p>' : ''}
       <div style="display:flex;gap:10px;margin-top:20px"><button id="notify-gate-later" style="${_BTN_NO}">아니오</button><button id="notify-gate-go" style="${_BTN_YES}">네</button></div>
-      <div id="notify-gate-msg" style="margin-top:10px;font-size:13px;color:#b45309;min-height:16px"></div>
+      <div id="notify-gate-msg" style="margin-top:10px;font-size:12px;color:#b45309;min-height:16px"></div>
     </div>`;
   const msg = el.querySelector('#notify-gate-msg');
   el.querySelector('#notify-gate-go').onclick = async () => {
@@ -100,6 +101,8 @@ function _render(state) {
     try { sessionStorage.setItem(SKIP_KEY, String(Date.now() + SKIP_MS)); } catch {}
     _remove();
   };
+  // 알림 켜기가 기본값 — '네'가 미리 선택돼 있어 엔터 한 번으로 켠다(2026-12-07)
+  try { el.querySelector('#notify-gate-go').focus({ preventScroll: true }); } catch {}
 }
 
 export async function checkNotifyGate() {
