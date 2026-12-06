@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 03:57 KST · 기준 커밋 0f27ae1c
+- 갱신: 2026-12-07 04:01 KST · 기준 커밋 53c8cdb9
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1413 from Openhash-Gopang/fix-desktop-no-push-popup
+- 2026-12-07 fix: 데스크톱 앱에서는 알림 등록 팝업을 띄우지 않는다
 - 2026-12-07 Merge pull request #1412 from Openhash-Gopang/fix-home-logo-collapsed-rail
 - 2026-12-07 fix: 좌측 메뉴가 닫힌 상태에서 홈 아이콘이 사라지는 오류 수정
 - 2026-12-07 Merge pull request #1411 from Openhash-Gopang/fix-notify-popup-approve-close-20261207
@@ -42,8 +44,6 @@
 - 2026-12-06 fix(desktop): Electron 40 으로 올려 Ed25519 로그인 오류(generateKey Unrecognized name) 해결
 - 2026-12-06 Merge pull request #1394 from Openhash-Gopang/fix/desktop-deeplink
 - 2026-12-06 fix(desktop): naviweb:// 링크는 open 동작만, 상위 경로(..) 주소 거부
-- 2026-12-06 Merge pull request #1393 from Openhash-Gopang/fix/panel-display-clean
-- 2026-12-06 fix: 폰·패널 말풍선에도 중앙 정화기 적용(내부 표식 누출 방지)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
