@@ -184,7 +184,7 @@
     bar.id = 'm3-appbar';
     bar.innerHTML =
       '<button type="button" id="m3-menu" class="m3-ib" aria-label="메뉴 열기">' + ICON.menu + '</button>' +
-      '<div class="m3-title"><div class="m3-title-row">' + WING + '<span class="m3-name">나비</span></div><span class="m3-sub" id="m3-sub">나만의 AI 비서</span></div>' +
+      '<div class="m3-title"><div class="m3-title-row"><button type="button" class="m3-logo" id="m3-logo" aria-label="나비 — 나만의 AI 비서"><img src="/icons/navi-logo-mark.png?v=20261207" alt="나비" width="33" height="40"></button><span class="m3-sub" id="m3-sub" hidden></span></div></div>' +
       '<button type="button" id="m3-bell" class="m3-ib" aria-label="알림">' + ICON.bell + '<span class="m3-badge" id="m3-bell-badge" hidden></span></button>' +
       '<button type="button" id="m3-find" class="m3-ib" aria-label="대화 상대 찾기">' + ICON.search + '</button>';
     panel.insertBefore(bar, panel.firstChild);
@@ -193,12 +193,16 @@
     nav.id = 'm3-nav';
     nav.setAttribute('aria-label', '주요 화면');
     nav.innerHTML =
+      '<button type="button" class="m3-grab" id="m3-grab" aria-label="하단 메뉴 접기 또는 펼치기" aria-expanded="true" aria-controls="m3-dests"><span></span></button>' +
+      '<div class="m3-dests" id="m3-dests">' +
       '<button type="button" class="m3-dest" data-dest="chat" aria-current="page"><span class="m3-ind">' + ICON.chat + '</span><span>대화</span></button>' +
       '<button type="button" class="m3-dest" data-dest="people"><span class="m3-ind">' + ICON.people + '</span><span>사람</span></button>' +
       '<button type="button" class="m3-dest" data-dest="vault"><span class="m3-ind">' + ICON.vault + '</span><span>금고</span></button>' +
-      '<button type="button" class="m3-dest" data-dest="apps"><span class="m3-ind">' + ICON.apps + '</span><span>서비스</span></button>';
+      '<button type="button" class="m3-dest" data-dest="apps"><span class="m3-ind">' + ICON.apps + '</span><span>서비스</span></button>' +
+      '</div>';
     app.appendChild(nav);
 
+    d.getElementById('m3-logo').addEventListener('click', function () { call('_returnToNavi'); });
     d.getElementById('m3-menu').addEventListener('click', function () { People.close(); paintNavSoon(); call('openLeftMenu'); });
     d.getElementById('m3-bell').addEventListener('click', openNotices);
     d.getElementById('m3-find').addEventListener('click', function () { if (!call('openP2PSearch')) snack('대화 상대 찾기를 열지 못했습니다.'); });
@@ -213,6 +217,63 @@
       var b = ev.target.closest && ev.target.closest('.m3-dest'); if (!b) return;
       var k = b.getAttribute('data-dest'); if (go[k]) go[k]();
     });
+
+
+    /* ── 하단 패널: 손잡이를 끌어올리면 메뉴가 펼쳐지고, 끌어내리면 손잡이만 남는다 ── */
+    (function () {
+      var grab = d.getElementById('m3-grab'), KEY = 'navi_nav_collapsed';
+      var probe = d.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;height:env(safe-area-inset-bottom,0px);width:0;visibility:hidden;pointer-events:none';
+      d.body.appendChild(probe);
+      var GRAB = 32, DESTS = 72;
+      function sb() { return probe.offsetHeight || 0; }
+      function minH() { return GRAB + sb(); }
+      function maxH() { return GRAB + DESTS + sb(); }
+      function setCollapsed(c, save) {
+        root.classList.toggle('m3-nav-collapsed', c);
+        grab.setAttribute('aria-expanded', c ? 'false' : 'true');
+        root.style.removeProperty('--m3-nav-h');
+        if (save) { try { localStorage.setItem(KEY, c ? '1' : '0'); } catch (e) { } }
+      }
+      var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) { }
+      setCollapsed(saved === '1', false);
+
+      var st = null;
+      function down(ev) {
+        if (ev.button != null && ev.button > 0) return;
+        st = { y: ev.clientY, t: Date.now(), h0: nav.offsetHeight, moved: false, id: ev.pointerId, last: ev.clientY, lt: Date.now(), v: 0 };
+      }
+      function move(ev) {
+        if (!st || ev.pointerId !== st.id) return;
+        var dy = ev.clientY - st.y;
+        if (!st.moved) {
+          if (Math.abs(dy) < 8) return;
+          st.moved = true; root.classList.add('m3-dragging');
+          try { nav.setPointerCapture(ev.pointerId); } catch (e) { }
+          root.classList.remove('m3-nav-collapsed');   /* 끄는 동안은 메뉴 줄이 보이게 */
+        }
+        var now = Date.now(); if (now > st.lt) st.v = (ev.clientY - st.last) / (now - st.lt); st.last = ev.clientY; st.lt = now;
+        var h = Math.max(minH(), Math.min(maxH(), st.h0 - dy));
+        root.style.setProperty('--m3-nav-h', h + 'px');
+        ev.preventDefault();
+      }
+      function up(ev) {
+        if (!st || ev.pointerId !== st.id) return;
+        var s = st; st = null; root.classList.remove('m3-dragging');
+        if (!s.moved) return;
+        var h = parseFloat(root.style.getPropertyValue('--m3-nav-h')) || s.h0, mid = (minH() + maxH()) / 2;
+        var collapse = Math.abs(s.v) > 0.5 ? s.v > 0 : h < mid;   /* 빠르게 튕기면 방향대로 */
+        setCollapsed(collapse, true);
+        s.swallow = true; swallowUntil = Date.now() + 350;
+      }
+      var swallowUntil = 0;
+      nav.addEventListener('pointerdown', down);
+      nav.addEventListener('pointermove', move);
+      nav.addEventListener('pointerup', up);
+      nav.addEventListener('pointercancel', up);
+      /* 끌고 난 직후에 생기는 클릭이 메뉴 단추를 누르지 않게 한다 */
+      nav.addEventListener('click', function (ev) { if (Date.now() < swallowUntil) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+      grab.addEventListener('click', function () { setCollapsed(!root.classList.contains('m3-nav-collapsed'), true); });
+    })();
 
     /* 지금 열려 있는 화면에 맞춰 내비의 선택 표시를 옮긴다. */
     function paintNav() {
@@ -242,7 +303,7 @@
 
     /* 제목 아래 줄 — 지금 대화 중인 전문 분야 이름이 있으면 그것을, 없으면 기본 문구. */
     var sp = d.getElementById('ai-sp-label'), sub = d.getElementById('m3-sub');
-    var paintSub = function () { var t = sp && !sp.hidden ? (sp.textContent || '').trim() : ''; sub.textContent = t || '나만의 AI 비서'; };
+    var paintSub = function () { var t = sp && !sp.hidden ? (sp.textContent || '').trim() : ''; if (t === '나만의 AI 비서' || t === '나비') t = ''; sub.textContent = t; sub.hidden = !t; };
     if (sp) new MutationObserver(paintSub).observe(sp, { attributes: true, childList: true, characterData: true, subtree: true });
     paintSub();
 

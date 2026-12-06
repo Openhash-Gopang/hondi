@@ -66,6 +66,8 @@ u.searchParams.delete('fcm');history.replaceState(history.state,'',u.pathname+u.
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <script src="/assets/hondi-fontscale.js"></script>
+<script src="/assets/navi-theme.js?v=20261207a"></script>
+<script src="/assets/navi-pinch.js?v=20261207a"></script>
 <script src="/src/pwa/install-gate.js?v=20261207b"></script>
 
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -278,23 +280,23 @@ html,body{height:100%;height:var(--app-h,100dvh);overflow:hidden;
   overscroll-behavior-x:none;overscroll-behavior-y:none;touch-action:pan-y}
 :root{
   /* Google Maps 블루 계열 (#1A73E8) — 구글 맵스 동일 톤 */
-  --green:#1A73E8;--green-lt:#EEF4FF;--green-dk:#1557B0;--green-bd:#93C4F9;
+  --green:#2563EB;--green-lt:#EFF4FF;--green-dk:#1D4ED8;--green-bd:#93C5FD;
   --blue:#1A73E8;--blue-lt:#EEF4FF;--blue-dk:#1557B0;
   --border:#DADCE0;--txt2:#5F6368;--txt3:#9AA0A6;
   --chip-bg:#f9fafb;--chip-border:#e5e7eb;
   --safe-t:env(safe-area-inset-top,0px);
   --safe-b:env(safe-area-inset-bottom,0px);
   /* 레거시 호환 */
-  --tint:#1A73E8;--tint-dim:rgba(26,115,232,.08);
+  --tint:#2563EB;--tint-dim:rgba(37,99,235,.08);
   --bg:#fff;--bg-subtle:#f9fafb;--bg-input:#f3f4f6;
   --label:#111;--label-2:#6b7280;--label-3:#9ca3af;
   --sep:#e5e7eb;--sep-strong:#d1d5db;
   --green-color:#1A73E8;
   --font:'Pretendard',-apple-system,sans-serif;
   --r-md:12px;
-  /* 설정 패널 청록 강조색(#00796B) — 기존 값을 그대로 기본값으로 사용.
+  /* 설정 패널 청록 강조색(var(--m3-primary,#2563EB)) — 기존 값을 그대로 기본값으로 사용.
      스킨을 고르면 /assets/hondi-skin.js가 이 두 변수를 덮어쓴다. */
-  --accent-teal:#00796B;--accent-teal-lt:#d3f7ff;
+  --accent-teal:#2563EB;--accent-teal-lt:#DBE7FD;
 
   /* AI 비서 패널(#ai-panel, 실제 기본 화면) 전용 색상.
      기존 --green 계열과 의도적으로 분리했다 — bubble-user는 이미
@@ -1067,6 +1069,15 @@ body.gopang-authed #gopang-auth-gate{display:none}
 .skin-swatch{width:30px;height:30px;border-radius:50%;border:2px solid transparent;
   padding:0;cursor:pointer}
 .skin-swatch.is-selected{border-color:#000;box-shadow:0 0 0 2px #fff inset}
+/* 앱 색상 패널(2026-12-07) */
+.navi-swatches{display:flex;flex-wrap:wrap;gap:12px}
+.navi-sw{width:40px;height:40px;border-radius:50%;border:0;padding:0;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent}
+.navi-sw[aria-checked="true"]{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--m3-primary,#2563EB)}
+.navi-sw[aria-checked="true"]::after{content:"";position:absolute;left:13px;top:9px;width:8px;height:15px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.navi-color-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.navi-color-custom{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 8px;border:1px solid var(--m3-outline-v,#C5CAD8);border-radius:20px;cursor:pointer;font-size:calc(0.875rem*var(--hondi-fs,1));font-weight:500;color:var(--m3-primary,#2563EB)}
+.navi-color-custom input{width:28px;height:28px;border:0;padding:0;background:none;cursor:pointer;border-radius:50%}
+.navi-color-reset{height:40px;padding:0 16px;border:0;border-radius:20px;background:none;color:var(--m3-primary,#2563EB);font:500 calc(0.875rem*var(--hondi-fs,1)) inherit;cursor:pointer}
 /* 설정 단순화(2026-11-12): 기본은 자주 쓰는 항목만 보이고, '더 보기'를 누르면 나머지가 펼쳐진다. 상단 칩 줄은 아래 목록과 중복이라 숨긴다. */
 .settings-quick-actions{display:none !important}
 .settings-body:not(.show-more) .settings-more{display:none !important}
@@ -1242,7 +1253,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 
 /* ── 토스트 ── */
 .toast{
-  position:fixed;bottom:calc(80px + var(--safe-b));left:50%;
+  position:fixed;bottom:var(--m3-nav-h,calc(80px + var(--safe-b)));left:50%;
   transform:translateX(-50%) translateY(10px);
   background:#111;color:#fff;border-radius:10px;
   padding:10px 18px;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:500;
@@ -1386,7 +1397,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 <!-- 2026-07-23 — 공용 입력창 모듈(chat-input.js)이 쓰는 색-중립 스타일.
      테마(파랑)는 mountChatInput() 호출부에서 THEME_HONDI_BLUE로 지정한다. -->
 <link rel="stylesheet" href="/assets/chat-input.css">
-<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207h">
+<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207i">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
 <link rel="stylesheet" href="/assets/account-google.css?v=20261207a">
@@ -2150,17 +2161,26 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
               </div>
               <span style="font-size:calc(0.8125rem*var(--hondi-fs,1));color:#6b7280">미리보기: 가나다라 ABC 123 — 화면을 두 손가락으로 벌려 확대할 수도 있습니다.</span>
             </div>
-            <div class="settings-card-row" style="cursor:default;flex-direction:column;align-items:flex-start;gap:10px">
-              <span class="settings-card-row-label">스킨 선택</span>
-              <div style="display:flex;gap:14px">
-                <button class="skin-swatch" data-skin="blue"   onclick="applySkinColor('blue')"   style="background:#2563eb" aria-label="블루"></button>
-                <button class="skin-swatch" data-skin="teal"   onclick="applySkinColor('teal')"   style="background:#0d9488" aria-label="틸"></button>
-                <button class="skin-swatch" data-skin="amber"  onclick="applySkinColor('amber')"  style="background:#d97706" aria-label="앰버"></button>
-                <button class="skin-swatch" data-skin="violet" onclick="applySkinColor('violet')" style="background:#7c3aed" aria-label="바이올렛"></button>
-                <button class="skin-swatch" data-skin="slate"  onclick="applySkinColor('slate')"  style="background:#475569" aria-label="슬레이트"></button>
-                <button class="skin-swatch" data-skin="green"  onclick="applySkinColor('green')"  style="background:#16a34a" aria-label="초록색"></button>
-                <button class="skin-swatch" data-skin="lime"   onclick="applySkinColor('lime')"   style="background:#65a30d" aria-label="연두색"></button>
+            <div class="settings-card-row" style="cursor:default;flex-direction:column;align-items:flex-start;gap:12px">
+              <span class="settings-card-row-label">앱 색상</span>
+              <div class="navi-swatches" id="navi-swatches" role="radiogroup" aria-label="앱 색상">
+                <button type="button" role="radio" class="navi-sw" data-hex="#2563EB" style="background:#2563EB" aria-label="파랑 (기본)"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#0288D1" style="background:#0288D1" aria-label="하늘"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#0D9488" style="background:#0D9488" aria-label="청록"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#16A34A" style="background:#16A34A" aria-label="초록"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#65A30D" style="background:#65A30D" aria-label="연두"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#F59E0B" style="background:#F59E0B" aria-label="노랑"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#EA580C" style="background:#EA580C" aria-label="주황"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#DC2626" style="background:#DC2626" aria-label="빨강"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#DB2777" style="background:#DB2777" aria-label="분홍"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#7C3AED" style="background:#7C3AED" aria-label="보라"></button>
+                <button type="button" role="radio" class="navi-sw" data-hex="#475569" style="background:#475569" aria-label="회색"></button>
               </div>
+              <div class="navi-color-actions">
+                <label class="navi-color-custom"><input type="color" id="navi-color-input" value="#2563EB" aria-label="색 직접 고르기"><span>직접 고르기</span></label>
+                <button type="button" class="navi-color-reset" id="navi-color-reset">기본 청색으로</button>
+              </div>
+              <span style="font-size:calc(0.8125rem*var(--hondi-fs,1));color:#6b7280">고른 색은 이 기기의 모든 나비웹 화면(대화·메뉴·금고·서비스)에 적용됩니다.</span>
             </div>
           </div>
         </div>
@@ -2665,7 +2685,7 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
      이 죽은 script 태그를 제거함(파일 자체도 git rm 권장 — 커밋 안내 참조). -->
 <!-- v3: ES Module 진입점 -->
 <script src="/navi-home.js"></script>
-<script src="/assets/phone-m3.js?v=20261207d"></script>
+<script src="/assets/phone-m3.js?v=20261207e"></script>
 <script type="module" src="/gopang-app.js?v=20261015"></script>
 <script type="module">
 /* 2026-11-16 — ① 상단 중앙 SP 이름 표시  ② ?call= : 나비가 다른 탭에서 초대한 상대와 1:1 대화를 바로 시작한다(새 탭 대화창). */
@@ -6372,6 +6392,23 @@ window.hsSendAsAttachment = function () {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && ov.classList.contains('nv-on')) ov.click();
   });
+})();
+</script>
+<script>
+/* 앱 색상 패널 — navi-theme.js 와 짝 (2026-12-07) */
+(function () {
+  var box = document.getElementById('navi-swatches'), inp = document.getElementById('navi-color-input'), rst = document.getElementById('navi-color-reset');
+  if (!box || !window.NaviTheme) return;
+  function legacyOff() { try { localStorage.removeItem('hondi_menu_color'); } catch (e) { } }   // 옛 '스킨' 값이 새 색을 덮지 않게
+  function mark() {
+    var cur = window.NaviTheme.get().toUpperCase(), hit = false;
+    Array.prototype.forEach.call(box.querySelectorAll('.navi-sw'), function (b) { var on = b.getAttribute('data-hex') === cur; b.setAttribute('aria-checked', on ? 'true' : 'false'); if (on) hit = true; });
+    if (inp) inp.value = cur.toLowerCase();
+  }
+  box.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.navi-sw'); if (!b) return; legacyOff(); window.NaviTheme.set(b.getAttribute('data-hex')); mark(); });
+  if (inp) inp.addEventListener('input', function () { legacyOff(); window.NaviTheme.set(inp.value); mark(); });
+  if (rst) rst.addEventListener('click', function () { legacyOff(); window.NaviTheme.reset(); mark(); });
+  window.addEventListener('storage', mark); mark();
 })();
 </script>
 </body>
