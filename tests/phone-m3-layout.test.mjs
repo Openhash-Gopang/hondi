@@ -103,3 +103,12 @@ test('사람 탭: 대화 상대·메시지 수신함 화면이 있고 내비가 
 test('사람 화면의 아이콘도 윤곽선(fill none)으로 그려진다', () => {
   assert.match(css, /html\.m3 #m3-people svg\{width:24px;height:24px;fill:none;stroke:currentColor/);
 });
+
+test('수신함: 대화 요청 목록을 불러와 수락/거절하고, 수락하면 대화를 시작한다', () => {
+  assert.match(m3js, /\/invite\/list/);
+  assert.match(m3js, /\/invite\/respond/);
+  assert.match(m3js, /data-r="decline"/);
+  assert.match(m3js, /data-r="accept"/);
+  assert.match(m3js, /inviteByHandle/);
+  assert.match(css, /\.m3-pbtn2/);
+});

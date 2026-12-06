@@ -29982,7 +29982,7 @@ async function handleP2pInvite(action, request, env, corsHeaders) {
     }
     return reply({ ok: c.storeRead, access: 'server' });
   }
-  if (!['leave', 'poll', 'ack'].includes(action)) return _err(404, 'NOT_FOUND', '', corsHeaders);
+  if (!['leave', 'poll', 'ack', 'list', 'respond'].includes(action)) return _err(404, 'NOT_FOUND', '', corsHeaders);
   if (request.method !== 'POST') return _err(405, 'METHOD_NOT_ALLOWED', '', corsHeaders);
   const body = await request.json().catch(() => null) || {};
   const who = await _signalCaller(env, body);
@@ -30011,6 +30011,10 @@ async function handleP2pInvite(action, request, env, corsHeaders) {
         } catch (e) { /* 기록 실패는 저장을 막지 않는다 */ }
       }
       if (!await _l1FindProfileByGuid(env, to)) return _err(404, 'PEER_NOT_FOUND', '상대를 찾을 수 없습니다', corsHeaders);
+      // 상대가 최근 7일 안에 거절한 초대는 조용히 받아들인 척만 한다(거절을 알리지 않고, 같은 사람이 계속 보내지 못하게 한다)
+      for (const d of await list(`from_guid='${who.guid}' && to_guid='${to}' && status='declined'`, 5)) {
+        if (Date.now() - Date.parse(String(d.updated || d.created || '').replace(' ', 'T')) < 7 * 86400000) return reply({ ok: true, duplicate: true });
+      }
       // 아직 읽지 않은 같은 초대가 있으면 더 쌓지 않는다
       if ((await list(`from_guid='${who.guid}' && to_guid='${to}' && status='pending'`, 1)).length) return reply({ ok: true, duplicate: true });
       const me = await _inviteSender(env, who.guid);
@@ -30030,6 +30034,39 @@ async function handleP2pInvite(action, request, env, corsHeaders) {
         items.push({ id: rec.id, created: rec.created, message: `${from.name}님이 대화를 시도했습니다.` });
       }
       return reply({ ok: true, items });
+    }
+
+    // list — 수신함: 본인 앞의 초대(안 읽음·읽음·수락·거절)를 최근 14일 안에서 최신순으로 돌려준다
+    if (action === 'list') {
+      const cache = new Map();
+      const items = [];
+      const recs = (await list(`to_guid='${who.guid}'`, 60)).reverse();
+      for (const rec of recs) {
+        if (!['pending', 'seen', 'accepted', 'declined'].includes(rec.status)) continue;
+        const t = Date.parse(String(rec.created || '').replace(' ', 'T'));
+        if (t && Date.now() - t > 14 * 86400000) continue;
+        if (!safe(rec.from_guid)) continue;
+        const from = await _inviteSender(env, rec.from_guid, cache);
+        items.push({ id: rec.id, created: rec.created, status: rec.status, from_handle: from.handle, from_name: from.name });
+        if (items.length >= 30) break;
+      }
+      return reply({ ok: true, items });
+    }
+
+    // respond — 본인 앞의 초대를 수락/거절한다. 이미 처리된 초대는 그대로 돌려준다(두 번 눌러도 안전).
+    if (action === 'respond') {
+      const id = body.id, decision = body.decision;
+      if (typeof id !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(id) || !['accept', 'decline'].includes(decision)) return _err(400, 'MISSING_FIELD', 'id, decision 필요', corsHeaders);
+      const g = await fetch(`${base}/${id}`, { headers: auth, cache: 'no-store' });
+      if (!g.ok) return _err(404, 'NOT_FOUND', '요청을 찾을 수 없습니다', corsHeaders);
+      const rec = await g.json().catch(() => null);
+      if (!rec || rec.to_guid !== who.guid) return _err(404, 'NOT_FOUND', '요청을 찾을 수 없습니다', corsHeaders);
+      if (rec.status === 'accepted' || rec.status === 'declined') return reply({ ok: true, status: rec.status, unchanged: true });
+      const status = decision === 'accept' ? 'accepted' : 'declined';
+      const p = await fetch(`${base}/${id}`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+      if (!p.ok) throw new Error(`L1 invite patch ${p.status}`);
+      const from = safe(rec.from_guid) ? await _inviteSender(env, rec.from_guid) : { handle: '', name: '' };
+      return reply({ ok: true, status, from_handle: from.handle, from_name: from.name });
     }
 
     // ack — 본인 앞의 초대만 읽음 처리

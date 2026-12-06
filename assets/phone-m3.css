@@ -128,3 +128,7 @@ html.m3 .m3-pbtn{height:40px;padding:0 24px;border:0;border-radius:20px;backgrou
 html.m3 .m3-fab{position:absolute;right:16px;bottom:16px;height:56px;padding:0 20px 0 16px;border:0;border-radius:16px;background:#DCE6FB;color:#0B2A6B;display:flex;align-items:center;gap:12px;font:500 14px 'Noto Sans KR',sans-serif;box-shadow:0 2px 6px rgba(27,31,42,.2);cursor:pointer}
 html.m3 .m3-fab svg{width:24px;height:24px}
 html.m3 #app{position:relative}
+html.m3 .m3-pcardhead{display:flex;align-items:center;gap:12px}
+html.m3 .m3-pcardrow.m3-pend{justify-content:flex-end;gap:8px}
+html.m3 .m3-pbtn2{height:40px;padding:0 20px;border:0;border-radius:20px;background:none;color:#1A56DB;font:500 14px 'Noto Sans KR',sans-serif;cursor:pointer}
+html.m3 .m3-pbtn:disabled,html.m3 .m3-pbtn2:disabled{opacity:.5}
