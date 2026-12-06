@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 04:37 KST · 기준 커밋 c688a310
+- 갱신: 2026-12-07 04:39 KST · 기준 커밋 7c9aa208
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1415 from Openhash-Gopang/fix-auth-cookie-fallback
+- 2026-12-07 fix: 쿠키 저장이 막힌 환경에서 폰 승인 직후 로그인 창이 다시 뜨는 문제 보강
 - 2026-12-07 Merge pull request #1414 from Openhash-Gopang/fix-r2-secret-trim
 - 2026-12-07 fix: R2 시크릿 값의 공백·줄바꿈을 지우고 업로드
 - 2026-12-07 Merge pull request #1413 from Openhash-Gopang/fix-desktop-no-push-popup
@@ -42,8 +44,6 @@
 - 2026-12-06 feat(desktop): 트레이 메뉴 '지금 바로 업데이트' — latest.yml 확인·설치 파일 받기(sha512 검증)·설치 (0.1.3)
 - 2026-12-06 Merge pull request #1396 from Openhash-Gopang/fix-updater
 - 2026-12-06 fix(desktop): 업데이트 확인 결과·오류를 대화 상자로 보이고 update.log 에 남김 (0.1.2)
-- 2026-12-06 Merge pull request #1395 from Openhash-Gopang/fix-ed25519
-- 2026-12-06 fix(desktop): Electron 40 으로 올려 Ed25519 로그인 오류(generateKey Unrecognized name) 해결
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
