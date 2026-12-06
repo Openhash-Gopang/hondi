@@ -81,6 +81,7 @@
 
   // ── 토큰 상태 ────────────────────────────────────────────────
   var token = null, tokenExp = 0;
+  var cookieBlocked = false;   // persist 직후 쿠키를 읽을 수 없으면 true — 메모리 토큰을 신뢰한다
   var waiters = [];
 
   function loadFromCookie() {
@@ -99,12 +100,15 @@
     var maxAge = Math.max(1, Math.floor((exp - Date.now()) / 1000));
     writeCookie(COOKIE_TOKEN, t, maxAge);
     writeCookie(COOKIE_EXP, String(exp), maxAge);
+    // 쿠키가 실제로 저장됐는지 확인한다. 저장이 막히는 환경(앱 안의 쿠키 정책 등)에서는 메모리 토큰을 지우지 않는다 —
+    // 그러지 않으면 폰 승인 직후 syncFromCookie 가 방금 받은 토큰을 지워 로그인 창이 또 뜬다(2026-12-07).
+    cookieBlocked = readCookie(COOKIE_TOKEN) !== t;
     try { writeCookie('hondi_act', String(Date.now()), 86400); } catch (e) {}   // 로그인 직후 곧바로 "오래 사용 안 함"으로 로그아웃되지 않게
     notifyAuthChange();
   }
   // keepPc=true: 내부 정리(만료·오류)에서는 "내 PC" 선택을 지우지 않는다. 사용자가 직접 로그아웃할 때만 지운다.
   function clear(keepPc) {
-    token = null; tokenExp = 0;
+    token = null; tokenExp = 0; cookieBlocked = false;
     clearCookie(COOKIE_TOKEN);
     clearCookie(COOKIE_EXP);
     if (!keepPc) clearCookie('hondi_pc');   // 로그아웃하면 "내 PC" 선택도 잊는다 — 다음 로그인 때 다시 묻는다(2026-11-23)
@@ -116,7 +120,10 @@
     var t = readCookie(COOKIE_TOKEN), e = Number(readCookie(COOKIE_EXP) || 0);
     if (t && e && Date.now() < e - 30000) {
       if (t !== token || e !== tokenExp) { token = t; tokenExp = e; }
-    } else if (token) { token = null; tokenExp = 0; }
+    } else if (token) {
+      if (cookieBlocked && Date.now() < tokenExp - 30000) return;   // 쿠키를 못 쓰는 환경 — 메모리 토큰 유지
+      token = null; tokenExp = 0;
+    }
   }
   function hasValidLogin() { syncFromCookie(); return !!token && Date.now() < tokenExp - 30000; }
 
