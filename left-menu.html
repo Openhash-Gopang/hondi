@@ -114,6 +114,25 @@ html,body{height:100%;background:#fff;color:#111;
   display:block;margin-top:10px;text-align:right;font-size:14px;
   color:#9FC2FF;font-weight:600;cursor:pointer;
 }
+
+/* ── 2026-12-07(주피터 지시): 폰 화면 Material 3 — 서랍 항목 56dp, 알약 모양, 보조 색 아이콘 ── */
+html,body{background:#FAFBFF;color:#1B1F2A;font-family:'Noto Sans KR','Pretendard',-apple-system,sans-serif}
+.menu-header{padding:calc(var(--safe-t) + 12px) 12px 8px 28px;min-height:72px;background:#FAFBFF;border-bottom:0}
+.menu-title{font-size:22px;line-height:28px;font-weight:500;letter-spacing:0}
+.menu-close{width:48px;height:48px;background:none;color:#4A5062}
+.menu-close svg{width:20px;height:20px}
+.menu-section{padding:8px 0 4px;border-top:0!important}
+.menu-section+.menu-section{border-top:1px solid #C5CAD8!important;margin-top:8px}
+.menu-section-title{font-size:14px;line-height:20px;font-weight:500;color:#4A5062;letter-spacing:0;text-transform:none;padding:14px 28px 14px}
+.menu-empty{margin:0 28px 12px;padding:0;background:none;text-align:left;font-size:14px;line-height:20px;color:#4A5062}
+.menu-item{min-height:56px;width:calc(100% - 24px);margin:0 12px;padding:0 24px 0 16px;border-radius:28px;color:#1B1F2A}
+.menu-item:active{background:#DCE6FB}
+.menu-item-icon{width:24px;height:24px;border-radius:0;background:none!important;color:#4A5062!important}
+.menu-item-icon svg{width:24px;height:24px}
+.menu-item-label{font-size:14px;line-height:20px;font-weight:500}
+.menu-item-arrow{display:none}
+.menu-item-badge{font-size:12px;line-height:16px;font-weight:500;color:#4A5062;background:#E6EAF3;border:0;border-radius:8px;padding:4px 8px}
+.menu-item.is-disabled{color:#4A5062}
 </style>
 <script src="/assets/material-dialog.js"></script>
 <script type="module">
@@ -134,7 +153,7 @@ watchHondiSkin({ '--green': 'accent', '--green-lt': 'lt', '--green-dk': 'dk' });
 <body>
 
 <div class="menu-header">
-  <div class="menu-title">메뉴</div>
+  <div class="menu-title">나비웹</div>
   <button class="menu-close" id="mi-close" onclick="parent.closeLeftMenu && parent.closeLeftMenu()" title="닫기">
     <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
   </button>
@@ -144,7 +163,7 @@ watchHondiSkin({ '--green': 'accent', '--green-lt': 'lt', '--green-dk': 'dk' });
 <!-- TODO: P2P 대화 기록(localStorage 또는 PDV)과 연동하여 실제 목록으로 교체 -->
 <div class="menu-section">
   <div class="menu-section-title">최근 대화 상대</div>
-  <div class="menu-empty" id="recent-empty">아직 대화한 상대가 없습니다.<br>상단 검색(🔍)으로 상대를 찾아보세요.</div>
+  <div class="menu-empty" id="recent-empty">아직 대화한 상대가 없습니다.<br>위의 돋보기로 상대를 찾아보세요.</div>
   <div class="recent-row" id="recent-row" data-noswipe style="display:none"></div>
 </div>
 

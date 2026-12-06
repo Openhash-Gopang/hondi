@@ -17,6 +17,8 @@ u.searchParams.delete('fcm');history.replaceState(history.state,'',u.pathname+u.
 </script>
 <script src="/assets/material-dialog.js"></script>
 <script>try{if(window.parent!==window)document.documentElement.classList.add('is-embedded')}catch(e){}</script>
+<!-- 2026-12-07(주피터 지시): 폰 화면 Material 3 레이아웃. 다른 창 안(iframe)·?embed=1 새 창은 대화창만 보이도록 켜지 않고, ?m3=0 은 이 기기에서 옛 화면으로 되돌린다(?m3=1 로 다시 켠다). -->
+<script>try{var _q=location.search,_e=window.parent!==window||/[?&]embed=1(&|$)/.test(_q);if(/[?&]m3=0(&|$)/.test(_q))localStorage.setItem('navi_m3_off','1');if(/[?&]m3=1(&|$)/.test(_q))localStorage.removeItem('navi_m3_off');if(!_e&&localStorage.getItem('navi_m3_off')!=='1')document.documentElement.classList.add('m3')}catch(e){}</script>
 <meta charset="UTF-8">
 <script>
 // ── PC 접속 차단 가드 ────────────────────────────────────
@@ -1384,6 +1386,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 <!-- 2026-07-23 — 공용 입력창 모듈(chat-input.js)이 쓰는 색-중립 스타일.
      테마(파랑)는 mountChatInput() 호출부에서 THEME_HONDI_BLUE로 지정한다. -->
 <link rel="stylesheet" href="/assets/chat-input.css">
+<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207a">
 </head>
 <body>
 
@@ -2659,6 +2662,7 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
      이 죽은 script 태그를 제거함(파일 자체도 git rm 권장 — 커밋 안내 참조). -->
 <!-- v3: ES Module 진입점 -->
 <script src="/navi-home.js"></script>
+<script src="/assets/phone-m3.js?v=20261207a"></script>
 <script type="module" src="/gopang-app.js?v=20261015"></script>
 <script type="module">
 /* 2026-11-16 — ① 상단 중앙 SP 이름 표시  ② ?call= : 나비가 다른 탭에서 초대한 상대와 1:1 대화를 바로 시작한다(새 탭 대화창). */

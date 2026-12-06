@@ -1,0 +1,64 @@
+// 2026-12-07 — 폰 화면 Material 3 레이아웃: 켜짐 조건, 앱 바·하단 내비 틀, 가로 넘침 방지, 대화창만 보이는 창 제외
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const rd = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const html = rd('webapp.html'), css = rd('assets/phone-m3.css'), js = rd('assets/phone-m3.js'), menu = rd('left-menu.html');
+
+function flagFor(search, parentIsSelf, stored = {}) {
+  const m = html.match(/<script>try\{var _q=location\.search[\s\S]*?<\/script>/)[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+  const cls = new Set(), store = { ...stored };
+  const win = {}; win.parent = parentIsSelf ? win : {};
+  win.location = { search }; win.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+  win.document = { documentElement: { classList: { add: (c) => cls.add(c) } } };
+  vm.runInNewContext(m, { window: win, location: win.location, localStorage: win.localStorage, document: win.document });
+  return { on: cls.has('m3'), store };
+}
+
+test('최상위 화면은 켜지고, iframe·?embed=1 새 창은 켜지지 않는다', () => {
+  assert.equal(flagFor('', true).on, true);
+  assert.equal(flagFor('', false).on, false);
+  assert.equal(flagFor('?embed=1', true).on, false);
+});
+test('?m3=0 은 이 기기에서 옛 화면으로 되돌리고 ?m3=1 은 다시 켠다', () => {
+  const off = flagFor('?m3=0', true);
+  assert.equal(off.on, false); assert.equal(off.store.navi_m3_off, '1');
+  assert.equal(flagFor('', true, { navi_m3_off: '1' }).on, false);
+  assert.equal(flagFor('?m3=1', true, { navi_m3_off: '1' }).on, true);
+});
+test('webapp.html 이 새 스타일·스크립트를 불러온다', () => {
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/phone-m3\.css\?v=/);
+  assert.match(html, /<script src="\/assets\/phone-m3\.js\?v=/);
+});
+test('하단 내비는 대화·사람·금고·서비스 네 곳이고 기존 화면을 연다', () => {
+  for (const k of ['chat', 'people', 'vault', 'apps']) assert.match(js, new RegExp('data-dest="' + k + '"'));
+  for (const f of ['openLeftMenu', 'openP2PSearch', 'openPDV', 'openRightMenu']) assert.ok(js.includes(f), f);
+});
+test('치수: 앱 바 64 · 입력 56 · 하단 내비 80, 누르는 영역 48', () => {
+  assert.match(css, /#m3-appbar\{[^}]*height:calc\(64px/);
+  assert.match(css, /\.ci-card\{[^}]*min-height:56px/);
+  assert.match(css, /#m3-nav\{[^}]*height:calc\(80px/);
+  assert.match(css, /\.m3-ib\{[^}]*width:48px;height:48px/);
+});
+test('모든 규칙은 html.m3 아래에만 있다(스낵바 제외)', () => {
+  const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const sel of body.split('}').map((r) => r.split('{')[0].trim()).filter(Boolean)) {
+    for (const one of sel.split(',').map((x) => x.trim())) {
+      if (/^@|^[a-z0-9% ,.]*$/i.test(one) && !one.startsWith('html')) { /* @keyframes 안쪽 등 */ }
+      else assert.ok(one.startsWith('html.m3') || one.startsWith('#m3-snack'), one);
+    }
+  }
+});
+test('가로로 넘치지 않는다', () => {
+  assert.match(css, /html\.m3,html\.m3 body\{overflow-x:hidden\}/);
+});
+test('옛 위쪽 줄은 숨기되 요소는 남긴다(기존 스크립트가 쓴다)', () => {
+  assert.match(css, /#ai-panel-topbar\{display:none!important\}/);
+  assert.match(html, /id="ai-panel-topbar"/);
+});
+test('왼쪽 메뉴: 나비웹 제목, 56dp 알약 항목, 용어 정리', () => {
+  assert.match(menu, /<div class="menu-title">나비웹<\/div>/);
+  assert.match(menu, /\.menu-item\{min-height:56px/);
+  assert.ok(!menu.includes('상단 검색(🔍)'));
+});
