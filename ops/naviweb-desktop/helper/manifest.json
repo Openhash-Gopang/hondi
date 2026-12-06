@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "나비웹 도우미",
+  "version": "0.7.14",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5n4K0eF8671y9qf7sGnydWBNMa+8gvWg8Nw+4kgo3bQerrfYNJV1O+j7py5MCZq7yIjMMUQLFcJTi/yuKygMISMv8QkAXO3yHUIwh97RCPTHbr2LcO5Es5TBJvPT4AolEZyNQzHK/rOJ3q7k9s8C9pvwTFLaA+kofCNDcsC/Vg7aeTlE9TeYVIMRTwojS92/dqxor8Ooz0D+pyeNIKGdqfDJ5vX/N1n/EPL9pYF25Bqm5vsWwsXrDQ1NPHfdcct7ESuVGnbE0Waj7sINiLmrwjkmSFYBkqkg1aRcdtgRTtUOzhv4L8YGZ+dyDJ9kSUH81JrLUkOoahNPecxfJa/k6QIDAQAB",
+  "description": "나비웹에서 맡긴 웹 사이트 작업(서류 발급 등)을 대신 진행하는 도우미. 맡기면 바로 사이트를 열고 화면에서 안내합니다. 로그인·인증서·결제는 사용자가 직접 하고, 제출·발급 같은 중요한 동작은 확인을 받습니다.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "tabs",
+    "webNavigation",
+    "downloads",
+    "debugger"
+  ],
+  "host_permissions": [
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "나비웹 도우미",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png",
+      "48": "icons/48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://naviweb.kr/*",
+        "https://*.naviweb.kr/*",
+        "https://*.hondi.net/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

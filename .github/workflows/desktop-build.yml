@@ -9,6 +9,16 @@ permissions:
   contents: write
 concurrency: desktop-build
 jobs:
+  helper-test:   # 내장 도우미 시험(Linux, 가상 화면) — 릴리스와 별개로 결과만 알린다
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: ops/naviweb-desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - run: sudo apt-get update -y && sudo apt-get install -y xvfb libgbm1 libasound2t64 libnss3 libgtk-3-0t64
+      - run: xvfb-run -a npm run test:helper
   win:
     runs-on: windows-latest
     defaults: { run: { working-directory: ops/naviweb-desktop, shell: bash } }

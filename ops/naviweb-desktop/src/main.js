@@ -39,7 +39,7 @@ function createWindow() {
   const b = store.get('bounds', { width: 1280, height: 860 });
   win = new BrowserWindow({ ...b, minWidth: 900, minHeight: 600, show: !process.argv.includes('--hidden'), backgroundColor: '#ffffff', title: '나비웹',
     icon: path.join(__dirname, '..', 'build', 'icon.png'), autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } });
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false, partition: 'persist:naviweb', spellcheck: false } });   // sandbox 를 끄는 까닭은 preload.js 머리말 참고(페이지에는 Node 가 열리지 않는다: contextIsolation·nodeIntegration 꺼짐)
   /* 사용자 에이전트는 창이 아니라 세션에 건다 — 새 창("새 창" 단추)·내부 액자도 같은 세션이라 나비웹 데스크톱으로 알아본다.
      (창에만 걸면 새 창이 일반 브라우저로 보여 Chrome 도우미 설치 안내·앱 설치 배너가 다시 떴다.) 한글 앱 이름 토큰은 헤더에 넣지 않는다. */
   const _ses = session.fromPartition('persist:naviweb');
@@ -172,6 +172,7 @@ ipcMain.on('navi:focus', () => showWindow());
 
 app.whenReady().then(() => {
   setupSecurity(); createWindow(); buildTray(); applyAutostart(); setupUpdater();
+  require('./helper-host.js').start().catch((e) => logUpdate('내장 도우미를 시작하지 못했습니다: ' + (e && e.stack || e)));   // 확장 프로그램 없이 앱 안에서 도우미를 돌린다
   try { globalShortcut.register(C.HOTKEY, toggleWindow); } catch (e) { /* 다른 프로그램이 쓰는 단축키면 건너뜀 */ }
   setInterval(checkSite, C.SITE_CHECK_EVERY_MS); setTimeout(checkSite, 15000);
   try { powerMonitor.on('resume', () => { setTimeout(checkSite, 5000); }); } catch (e) { /* 지원하지 않는 환경 */ }
