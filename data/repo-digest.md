@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 11:04 KST · 기준 커밋 928545a4
+- 갱신: 2026-12-06 12:27 KST · 기준 커밋 edc24d45
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1396 from Openhash-Gopang/fix-updater
+- 2026-12-06 fix(desktop): 업데이트 확인 결과·오류를 대화 상자로 보이고 update.log 에 남김 (0.1.2)
 - 2026-12-06 Merge pull request #1395 from Openhash-Gopang/fix-ed25519
 - 2026-12-06 fix(desktop): Electron 40 으로 올려 Ed25519 로그인 오류(generateKey Unrecognized name) 해결
 - 2026-12-06 Merge pull request #1394 from Openhash-Gopang/fix/desktop-deeplink
@@ -42,8 +44,6 @@
 - 2026-12-06 feat: /doc-find/expert — 키워드로 못 정한 새 서류의 분야 전문가를 모델이 판정
 - 2026-12-05 Merge pull request #1376 from Openhash-Gopang/feat/pdv-health
 - 2026-12-05 feat: PDV 프로필에 건강 정보(혈액형·신장·체중) 항목 추가
-- 2026-12-05 Merge pull request #1375 from Openhash-Gopang/feat/pdv-profile-personal
-- 2026-12-05 PDV 중계: 개인 신상 정보(우편번호·생년월일·뒷자리 첫 글자) 항목과 항목별 도우미 사용 설정
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
