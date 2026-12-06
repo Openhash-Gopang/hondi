@@ -149,7 +149,9 @@ function useFallbackFeed(e) {
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 let directBusy = false;
 async function fetchRetry(url, opt, tries = 3) {
-  let last; for (let i = 0; i < tries; i++) { try { const r = await net.fetch(url, opt); if (r.ok || r.status < 500) return r; last = new Error('응답 ' + r.status); } catch (e) { last = e; logUpdate(e); } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+  // 429(요청 제한)도 5xx 처럼 기다렸다가 다시 시도한다. 서버가 Retry-After(초)를 주면 그만큼(최대 20초) 기다린다. 끝내 429 면 그 응답을 돌려줘 호출한 쪽이 안내한다(2026-12-07).
+  let last, lastRes = null; for (let i = 0; i < tries; i++) { let wait = 1500 * (i + 1); try { const r = await net.fetch(url, opt); if (r.ok || (r.status < 500 && r.status !== 429)) return r; if (r.status === 429) { lastRes = r; const ra = Number(r.headers.get('retry-after')); if (ra > 0) wait = Math.min(20000, ra * 1000); } last = new Error('응답 ' + r.status); } catch (e) { last = e; logUpdate(e); } if (i < tries - 1) await new Promise((ok) => setTimeout(ok, wait)); }
+  if (lastRes) return lastRes;
   throw last;
 }
 async function directUpdate() {
@@ -163,7 +165,7 @@ async function directUpdate() {
       try {
         const yr = await fetchRetry(C.UPDATE_BASES[i] + 'latest.yml', { cache: 'no-store' }, i === 0 ? 2 : 3); const t = await yr.text();
         const v = (t.match(/^version:\s*['"]?([\d.]+)/m) || [])[1], f = (t.match(/^path:\s*['"]?([^\s'"]+)/m) || [])[1];
-        if (!yr.ok || !v || !f || !/^[\w.-]+\.exe$/.test(f)) { why = '응답 ' + yr.status + ', 앞부분: ' + t.slice(0, 80).replace(/\s+/g, ' '); logUpdate(C.UPDATE_BASES[i] + ' latest.yml: ' + why); continue; }
+        if (!yr.ok || !v || !f || !/^[\w.-]+\.exe$/.test(f)) { why = yr.status === 429 ? '서버가 잠시 요청을 제한했습니다(응답 429). 몇 분 뒤 다시 눌러 주세요.' : '응답 ' + yr.status + ', 앞부분: ' + t.slice(0, 80).replace(/\s+/g, ' '); logUpdate(C.UPDATE_BASES[i] + ' latest.yml: ' + why); continue; }
         yml = t; ver = v; file = f; sha = (t.match(/^sha512:\s*['"]?([^\s'"]+)/m) || [])[1]; base = i;
       } catch (e) { why = String((e && e.message) || e); logUpdate(e); }
     }
