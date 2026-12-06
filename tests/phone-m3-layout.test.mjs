@@ -121,5 +121,5 @@ test('설치 안내: 전체 화면 보라색 대신 M3 하단 시트(뒤에 메�
   assert.match(gate, /align-items:flex-end/);
   assert.match(gate, /id="navi-gate-skip"/);
   assert.match(gate, /height:56px/);
-  assert.match(rd('webapp.html'), /install-gate\.js\?v=20261207a/);
+  assert.match(rd('webapp.html'), /install-gate\.js\?v=20261207b/);
 });

@@ -27,7 +27,8 @@ const SOUND_KEY = 'navi_notify_sound_guided';
 const _isAndroid = () => /Android/i.test(navigator.userAgent || '');
 // 나비웹 데스크톱(Electron)은 FCM 이 없어 웹 푸시 구독이 항상 실패한다 — 안내를 띄우지 않는다(2026-12-07)
 const _inDesktopApp = () => /NaviwebDesktop\//i.test(navigator.userAgent || '');
-const _inNativeApp = () => /; wv\)|NaviApp/i.test(navigator.userAgent || '') || !!window.NaviAndroid;
+// 2026-12-07: 안드로이드 앱(TWA)은 UA에 '; wv)'가 없다 — store-mode.js 가 app=play 표식·referrer 로 판별한 결과도 쓴다.
+const _inNativeApp = () => /; wv\)|NaviApp/i.test(navigator.userAgent || '') || !!window.NaviAndroid || !!(window.NaviStore && window.NaviStore.inApp);
 function _soundGuideDone() { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return true; } }
 function _markSoundGuide() { try { localStorage.setItem(SOUND_KEY, '1'); } catch {} }
 const _CARD = 'max-width:420px;width:100%;max-height:calc(100vh - 40px);overflow-y:auto;background:#fff;border-radius:16px;padding:24px 22px;box-shadow:0 10px 40px rgba(0,0,0,.35)';

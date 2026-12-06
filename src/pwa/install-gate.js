@@ -13,7 +13,9 @@
   try { if (/[?&]dev=1\b/.test(location.search)) sessionStorage.setItem('navi_gate_skip', '1'); } catch (e) {}
   var skipped = false;
   try { skipped = sessionStorage.getItem('navi_gate_skip') === '1'; } catch (e) {}
-  if (!isMobile || standalone || skipped) return;
+  var inAndroidApp = false;
+  try { inAndroidApp = !!(window.NaviStore && window.NaviStore.inApp); } catch (e) {}   // 2026-12-07: 안드로이드 앱(TWA) 안에서는 설치 안내가 필요 없다
+  if (!isMobile || standalone || skipped || inAndroidApp) return;
 
   var isIOS = /iPhone|iPad|iPod/i.test(ua);
   var inApp = /KAKAOTALK|NAVER\(|FBAN|FBAV|Instagram|Line\/|DaumApps|; wv\)/i.test(ua);
