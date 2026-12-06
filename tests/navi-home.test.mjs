@@ -101,3 +101,13 @@ test('팝업이 막혀도 이 탭을 desktop.html 로 이동', () => {
   const win = { name: '', open: () => null, location: { pathname: '/pricing', href: 'x' } };
   load(win).logoClick(); assert.equal(win.location.href, 'https://naviweb.kr/desktop.html');
 });
+
+// 2026-12-07 — 메뉴를 접었을 때 맨 위 홈 단추(#side-logo-home)가 빈 원이 되던 오류: 떠 있는 로고가 사이드바 <img> 를 숨기던 것
+test('자기 홈 단추(#side-logo-home)가 있는 화면은 떠 있는 로고를 달지 않는다(사이드바 로고 <img> 를 숨기지 않음)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../navi-home.js', import.meta.url), 'utf8');
+  const m = src.match(/function mountLogo\(\) \{[\s\S]*?var st = d\.createElement/);
+  assert.ok(m, 'mountLogo 를 찾지 못함');
+  assert.match(m[0], /getElementById\('side-logo-home'\)\) return;/);
+  assert.match(src, /d\.readyState !== 'loading' && d\.body\) mountLogo\(\)/);
+});
