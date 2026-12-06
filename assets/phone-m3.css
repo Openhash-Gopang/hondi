@@ -80,6 +80,12 @@ html.m3.m3-typing #m3-nav{display:none}
 html.m3 .left-menu-drawer{width:336px;max-width:calc(100% - 30px);background:var(--m3-surface);border-radius:0 16px 16px 0;box-shadow:none}
 html.m3 .left-menu-backdrop{background:rgba(27,31,42,.4)}
 
+/* ── 서비스 탭(오른쪽 메뉴): 하단 내비 위까지 화면을 가득 채운다 ── */
+html.m3 .right-menu-overlay{bottom:calc(80px + var(--safe-b,0px))}
+html.m3 .right-menu-drawer{width:100%;max-width:none;background:var(--m3-surface);box-shadow:none}
+html.m3 .right-menu-backdrop{display:none}
+html.m3 .right-menu-drawer iframe{background:var(--m3-surface)}
+
 /* ── 스낵바 ── */
 #m3-snack{position:fixed;left:16px;right:16px;bottom:calc(96px + var(--safe-b,0px));z-index:10000;max-width:568px;margin:0 auto;box-sizing:border-box;padding:14px 16px;border-radius:4px;background:#2F3441;color:#fff;font:14px/20px 'Noto Sans KR','Pretendard',sans-serif;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
 #m3-snack.show{opacity:1;transform:none}

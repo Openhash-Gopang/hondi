@@ -140,6 +140,37 @@ html,body{height:100%;background:#fff;color:#111;
   display:block;margin-top:10px;text-align:right;font-size:14px;
   color:#9FC2FF;font-weight:600;cursor:pointer;
 }
+
+/* ── 2026-12-07(주피터 지시): 폰 화면 Material 3 — 서비스 탭. 앱 바 64dp(뒤로 가기·제목), 검색 56dp 알약, 분야 카드 ── */
+html,body{background:#FAFBFF;color:#1B1F2A;font-family:'Noto Sans KR','Pretendard',-apple-system,sans-serif}
+.menu-header{flex-direction:row-reverse;justify-content:flex-end;gap:4px;height:calc(64px + var(--safe-t));padding:var(--safe-t) 4px 0;background:#FAFBFF;border-bottom:0}
+.menu-title{font-size:22px;line-height:28px;font-weight:500;letter-spacing:0}
+.menu-close{width:48px;height:48px;background:none;color:#1B1F2A}
+.menu-close svg{width:24px;height:24px;stroke-width:2}
+.menu-search{margin:8px 16px 0;height:56px;padding:0 16px;gap:12px;border:0;border-radius:28px;background:#E6EAF3}
+.menu-search svg{width:24px;height:24px;stroke:#4A5062;stroke-width:2}
+.menu-search input{font-size:16px;line-height:24px;color:#1B1F2A}
+.menu-search input::placeholder{color:#4A5062}
+.search-clear{width:24px;height:24px;background:#4A5062}
+.menu-section{padding:8px 0 4px}
+.menu-section-title{font-size:14px;line-height:20px;font-weight:500;color:#4A5062;letter-spacing:0;text-transform:none;padding:14px 16px}
+.search-empty{color:#4A5062;font-size:14px}
+.acc-item{border:0;border-radius:16px;background:#EEF1F8}
+.acc-item.open{background:#EEF1F8}
+.acc-header{min-height:64px;padding:8px 16px;gap:16px}
+.acc-header:active,.leaf-item:active{background:#DCE6FB}
+.sys-icon{width:40px;height:40px;border-radius:20px;border:0;background:#DCE6FB!important;color:#0B2A6B!important}
+.sys-icon svg{width:20px;height:20px}
+.sys-name{font-size:16px;line-height:24px;font-weight:500;letter-spacing:0}
+.sys-desc{font-size:14px;line-height:20px;color:#4A5062}
+.acc-chevron,.leaf-arrow{stroke:#4A5062}
+.acc-item.open .acc-chevron{stroke:#0B2A6B}
+.acc-panel-inner{padding:0 8px 8px}
+.leaf-item{min-height:56px;padding:8px 16px;border:0;border-radius:12px;background:#FAFBFF}
+.leaf-name{font-size:14px;line-height:20px;font-weight:500}
+.leaf-desc{font-size:12px;line-height:16px;color:#4A5062}
+.leaf-cat-badge{color:#0B2A6B}
+.menu-footer{font-size:12px;color:#4A5062}
 </style>
 <script type="module">
 /* ── 스킨 색상 적용 ── 팔레트 정의는 /assets/hondi-skin.js 한 곳에만
@@ -156,8 +187,8 @@ watchHondiSkin({ '--green': 'accent', '--green-lt': 'lt', '--green-dk': 'dk', '-
   <div>
     <div class="menu-title">전문 분야 AI 에이전트</div>
   </div>
-  <button class="menu-close" id="mi-close" onclick="parent.closeRightMenu && parent.closeRightMenu()" title="닫기">
-    <svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+  <button class="menu-close" id="mi-close" onclick="parent.closeRightMenu && parent.closeRightMenu()" title="대화로 돌아가기" aria-label="대화로 돌아가기">
+    <svg viewBox="0 0 24 24"><path d="M19 12H5m6-6l-6 6 6 6"/></svg>
   </button>
 </div>
 
