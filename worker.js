@@ -538,6 +538,13 @@ async function _sendSolapiSms(env, toE164, text) {
   return data;
 }
 
+// Google Play 심사용 번호(010-0000-1207은 배정되지 않은 대역이라 실제 가입자가 없다).
+const REVIEW_PHONE_E164 = '+8201000001207';
+function _reviewOtpCodeFor(env, e164) {
+  const c = env && env.REVIEW_OTP_CODE ? String(env.REVIEW_OTP_CODE).trim() : '';
+  return (e164 === REVIEW_PHONE_E164 && /^\d{6}$/.test(c)) ? c : null;
+}
+
 // POST /biz/phone-otp-request { e164 } — SMS로 6자리 코드 발송.
 async function handlePhoneOtpRequest(request, env, corsHeaders) {
   const body = await request.json().catch(() => null);
@@ -553,12 +560,22 @@ async function handlePhoneOtpRequest(request, env, corsHeaders) {
     return _err(429, 'OTP_COOLDOWN', `잠시 후(${OTP_RESEND_COOLDOWN_SECONDS}초) 다시 시도해 주세요`, corsHeaders);
   }
 
-  const code = _generateOtpCode();
+  // ── Google Play 심사용 계정(2026-12-07 신설, 사용자 지시) ─────────────
+  // 심사원은 문자를 받을 수 없으므로, 이 번호 하나만 SMS를 보내지 않고 시크릿
+  // REVIEW_OTP_CODE 값을 인증번호로 쓴다. 시크릿이 등록되지 않으면 이 분기는
+  // 꺼진 채 일반 흐름과 동일하다(끄려면 시크릿 삭제). 다른 번호에는 영향이 없다.
+  const reviewCode = _reviewOtpCodeFor(env, e164);
+  const code = reviewCode || _generateOtpCode();
   const otpKey = `otp:${e164}`;
   await env.QR_SESSIONS_KV.put(otpKey, JSON.stringify({ code, attempts: 0 }), { expirationTtl: OTP_TTL_SECONDS });
-  await env.QR_SESSIONS_KV.put(cooldownKey, '1', { expirationTtl: OTP_RESEND_COOLDOWN_SECONDS });
+  if (!reviewCode) await env.QR_SESSIONS_KV.put(cooldownKey, '1', { expirationTtl: OTP_RESEND_COOLDOWN_SECONDS });
 
   try {
+    if (reviewCode) {
+      return new Response(JSON.stringify({
+        ok: true, expires_in: OTP_TTL_SECONDS, existingAccountBiometricChallenge: null,
+      }), { status: 200, headers: corsHeaders });
+    }
     // ── WebOTP API 연동 (2026-07-21 신설) ────────────────────────────
     // 문자 본문 맨 끝에 "@도메인 #코드" 형식의 태그를 붙이면, 안드로이드
     // Chrome이 SMS 도착을 감지해 브라우저가 자동으로 입력창에 코드를
