@@ -35504,8 +35504,14 @@ async function _sendPushToGuid(env, guid, { title, body, tag, url }) {
   }
   const _reachable = _hasVapid ? _allDevices : _allDevices.filter(d => _isFcmSub(d.subscription));
   if (!_reachable.length) return 'config';
-  const devices = _STORE_HIDDEN_PUSH_TAGS.has(tag) ? _reachable.filter(d => !_isFcmSub(d.subscription)) : _reachable;
+  let devices = _STORE_HIDDEN_PUSH_TAGS.has(tag) ? _reachable.filter(d => !_isFcmSub(d.subscription)) : _reachable;
   if (!devices.length) return 'no_subscription';
+  // 2026-12-07: 앱(FCM)이 설치된 계정은 같은 폰의 웹 푸시(PWA·크롬)를 건너뛴다 — 둘 다 보내면 알림을 눌렀을 때 앱이 아니라 PWA·크롬이 열렸다.
+  // 결제 알림(_STORE_HIDDEN_PUSH_TAGS)은 앱에 보내지 않는 규칙이 따로 있으므로 이 정리를 하지 않는다. PC 웹 푸시(desktop·unknown)는 그대로 보낸다.
+  if (!_STORE_HIDDEN_PUSH_TAGS.has(tag) && devices.some(d => _isFcmSub(d.subscription))) {
+    const _keep = devices.filter(d => _isFcmSub(d.subscription) || d.deviceType !== 'mobile');
+    if (_keep.length) devices = _keep;
+  }
 
   const payload = JSON.stringify({
     title, body, tag,

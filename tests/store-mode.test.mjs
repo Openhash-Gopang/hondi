@@ -124,3 +124,17 @@ test('안드로이드 앱은 모든 실행 주소에 app=play 를 붙이고, 결
   const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
   assert.match(worker, /_STORE_HIDDEN_PUSH_TAGS = new Set\(\['gdc-low-balance', 'gdc-charge-confirmed', 'referral-reward'\]\)/);
 });
+
+test('앱(FCM) 설치 계정은 같은 폰의 웹 푸시를 건너뛰고, 결제 알림 규칙·PC 웹 푸시는 그대로이며, 앱 안에서는 웹 안내가 뜨지 않는다 (2026-12-07)', () => {
+  const w = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  const i = w.indexOf('async function _sendPushToGuid');
+  const fn = w.slice(i, i + 3500);
+  assert.match(fn, /!_STORE_HIDDEN_PUSH_TAGS\.has\(tag\) && devices\.some\(d => _isFcmSub\(d\.subscription\)\)/);
+  assert.match(fn, /_isFcmSub\(d\.subscription\) \|\| d\.deviceType !== 'mobile'/);
+  assert.match(fn, /if \(_keep\.length\) devices = _keep/);
+  const ng = fs.readFileSync(new URL('../src/gopang/ui/notify-gate.js', import.meta.url), 'utf8');
+  assert.match(ng, /window\.NaviStore && window\.NaviStore\.inApp/);
+  const ig = fs.readFileSync(new URL('../src/pwa/install-gate.js', import.meta.url), 'utf8');
+  assert.match(ig, /inAndroidApp = !!\(window\.NaviStore && window\.NaviStore\.inApp\)/);
+  assert.match(ig, /skipped \|\| inAndroidApp\) return/);
+});
