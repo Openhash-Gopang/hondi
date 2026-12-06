@@ -83,3 +83,7 @@ test('금고: 부모 화면이 새 레이아웃이면 같이 켜고, 하단 내�
   assert.match(css, /html\.m3 \.pdv-overlay\{bottom:calc\(80px/);
   assert.match(css, /\.pdv-overlay\{left:max\(0px,calc\(50% - 300px\)\)/);
 });
+
+test('서랍·서비스·금고 오버레이는 기둥 밖으로 비치지 않게 잘린다', () => {
+  assert.match(css, /\.pdv-overlay\{overflow:hidden\}/);
+});
