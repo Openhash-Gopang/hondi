@@ -1,9 +1,15 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 13:16 KST · 기준 커밋 93fe8188
+- 갱신: 2026-12-06 13:46 KST · 기준 커밋 bc677036
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1405 from Openhash-Gopang/feat-desktop-pdv-center
+- 2026-12-06 feat(desktop): PDV 중심 기기 설정(기본 폰)과 사이트 로그인 정보의 암호화 백업·복원 (0.4.0)
+- 2026-12-06 Merge pull request #1404 from Openhash-Gopang/feat-desktop-vault-session
+- 2026-12-06 feat(desktop): 보안 키패드 사이트 기록·안내, 로그인 방식 기록과 로그인 상태 유지 (0.3.1)
+- 2026-12-06 Merge pull request #1403 from Openhash-Gopang/feat-desktop-site-vault
+- 2026-12-06 feat(desktop): 사이트 로그인 금고 — 승인 후 대신 로그인, 저장·갱신 제안 (0.3.0)
 - 2026-12-06 Merge pull request #1402 from Openhash-Gopang/feat-desktop-builtin-helper
 - 2026-12-06 feat(desktop): 내장 도우미 — 확장 프로그램 설치 없이 앱 안에서 도우미 실행 (0.2.0)
 - 2026-12-06 Merge pull request #1401 from Openhash-Gopang/fix-childwin
@@ -38,12 +44,6 @@
 - 2026-12-06 chore(nabi): 공급자 폴백 사유를 응답(llmFallback)에 남겨 원인 점검을 가능하게 함
 - 2026-12-06 Merge pull request #1386 from Openhash-Gopang/fix/nabi-tools-tune
 - 2026-12-06 fix(nabi): tools 모드 오작동 보정 — 정보 조회·전문가 연결 범위, 남의 서류·모호한 서류명은 확인 카드
-- 2026-12-06 Merge pull request #1385 from Openhash-Gopang/feat/nabi-tools-default
-- 2026-12-06 feat(nabi): /kmail/assist 기본 모드를 tools 로 전환 (평가 152건 근거)
-- 2026-12-06 Merge pull request #1384 from Openhash-Gopang/fix/nabi-prompt-doc
-- 2026-12-06 fix(nabi): 서류 이름이 있는 작성 요청은 되묻지 않고 open_doc 호출 (tools 모드 누락 보정)
-- 2026-12-06 Merge pull request #1383 from Openhash-Gopang/fix/test-quick
-- 2026-12-06 test: 빠른 규칙 위치 확인 문자열을 toolsMode 조건에 맞춤
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
