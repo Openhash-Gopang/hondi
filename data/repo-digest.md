@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-07 05:34 KST · 기준 커밋 2c61a80d
+- 갱신: 2026-12-07 05:36 KST · 기준 커밋 adb20a65
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-07 Merge pull request #1420 from Openhash-Gopang/feat-r2-upload-on
+- 2026-12-07 ci(desktop): R2 업로드를 다시 켠다(시크릿이 있을 때 실행)
 - 2026-12-07 Merge pull request #1419 from Openhash-Gopang/fix-update-429
 - 2026-12-07 fix(desktop): 업데이트 확인의 429(요청 제한)를 재시도하고 안내를 알기 쉽게 한다 (0.5.6)
 - 2026-12-07 Merge pull request #1418 from Openhash-Gopang/fix-app-update-fallback
@@ -42,8 +44,6 @@
 - 2026-12-06 feat(desktop): 내장 도우미 — 확장 프로그램 설치 없이 앱 안에서 도우미 실행 (0.2.0)
 - 2026-12-06 Merge pull request #1401 from Openhash-Gopang/fix-childwin
 - 2026-12-06 fix(desktop): 사용자 에이전트를 세션에 걸어 새 창에서도 앱으로 인식, 새 창 메뉴 막대 숨김 (0.1.6)
-- 2026-12-06 Merge pull request #1400 from Openhash-Gopang/fix-ver-logo
-- 2026-12-06 fix: 나비 로고를 코드에 넣어 깨짐 방지, 데스크톱 창 제목에 버전·최신 여부 표시 (0.1.5)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
