@@ -35,7 +35,7 @@
      서로 다른 색이었지만, 스킨 선택 시에는 같은 팔레트 값으로
      함께 바뀐다(하나의 강조색으로 통일). */
   --accent-teal:#007b8b;--accent-teal-lt:#d3f7ff;--accent-teal-dk:#014f5a;
-  --accent-blue:#1A73E8;
+  --accent-blue:var(--m3-primary,var(--m3-primary,#2563EB));
 }
 body{font-family:'Pretendard',-apple-system,sans-serif;background:#f9fafb;color:#111827;min-height:100dvh}
 
@@ -183,10 +183,10 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f9fafb;color:
 /* ── 필 버튼 (아웃라인 / 옅은 채움) ── */
 .pill-wrap{padding:14px 20px;text-align:center;border-top:1px solid #f1f3f5}
 .btn-pill-outline{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:none;border-radius:4px;background:transparent;color:var(--m3-primary,#2563EB);
+  border:none;border-radius:4px;background:transparent;color:var(--m3-primary,var(--m3-primary,#2563EB));
   font-size:14px;font-weight:600;letter-spacing:.04em;font-family:inherit;cursor:pointer}
 .btn-pill-filled{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;
-  border:none;border-radius:4px;background:var(--m3-primary,#2563EB);color:#fff;
+  border:none;border-radius:4px;background:var(--m3-primary,var(--m3-primary,#2563EB));color:#fff;
   font-size:14px;font-weight:600;letter-spacing:.04em;font-family:inherit;cursor:pointer}
 
 /* ── 누락된 정보 추가 (본인 프로필 전용) ── */
@@ -1576,7 +1576,7 @@ function _showHondiCodeModal(dataURL) {
         <img id="hondi-code-view-img" style="width:100%;border-radius:8px;border:1px solid #f3f4f6">
         <button onclick="document.getElementById('hondi-code-view-modal').remove()"
           style="margin-top:14px;min-height:44px;padding:0 22px;border:none;border-radius:4px;
-                 background:var(--m3-primary,#2563EB);color:#fff;font-weight:600;letter-spacing:.04em;font-size:14px;cursor:pointer">닫기</button>
+                 background:var(--m3-primary,var(--m3-primary,#2563EB));color:#fff;font-weight:600;letter-spacing:.04em;font-size:14px;cursor:pointer">닫기</button>
       </div>`;
     document.body.appendChild(modal);
   }

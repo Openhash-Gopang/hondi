@@ -4,6 +4,7 @@
 <link rel="icon" href="data:,">
 <meta charset="UTF-8">
 <script src="/store-mode.js?v=2026120103"></script>
+<script src="/assets/navi-theme.js?v=20261207a"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>나비 (Navi) — AI 자율 시장 플랫폼 v3.4</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -24,12 +25,12 @@ html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
   --border:    #e5e7eb;
   --border2:   #d1d5db;
 
-  --brand:     #3b82f6;
-  --brand-dk:  #1d4ed8;
+  --brand:     var(--m3-primary,#2563EB);
+  --brand-dk:  var(--m3-primary-dk,#1D4ED8);
   --brand-lt:  #bfdbfe;
   --brand-bg:  #eff6ff;
 
-  --blue:      #3b82f6;
+  --blue:      var(--m3-primary,#2563EB);
   --blue-lt:   #eff6ff;
   --amber:     #f59e0b;
   --amber-lt:  #fffbeb;
@@ -869,7 +870,7 @@ body.mm-lock-scroll { overflow: hidden; }
   box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 2px 6px rgba(0,0,0,.10);
   transition: box-shadow .18s ease, transform .12s ease, background .12s ease;
 }
-.hero-top-btn svg { flex-shrink: 0; color: #1a56db; }
+.hero-top-btn svg { flex-shrink: 0; color: var(--m3-primary,#2563EB); }
 /* 2026-09-06 신설 — 버튼 제목(인프라/전문가/정부/오픈해시)만 굵게 두고
    뒤따르는 설명 문구는 일반 굵기로 낮춰 제목을 부각시킨다. */
 .hero-top-btn-sub { font-weight: 400; }
@@ -929,13 +930,13 @@ body.mm-lock-scroll { overflow: hidden; }
 }
 .db-card:hover {
   box-shadow: 0 4px 14px rgba(0,0,0,.10); transform: translateY(-2px);
-  border-color: var(--db-accent, #4338CA);
+  border-color: var(--db-accent, var(--m3-primary-dk,#1D4ED8));
 }
-.db-card[aria-expanded="true"] { border-color: var(--db-accent, #4338CA); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.db-card[aria-expanded="true"] { border-color: var(--db-accent, var(--m3-primary-dk,#1D4ED8)); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .db-card-icon {
   width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: color-mix(in srgb, var(--db-accent, #4338CA) 12%, white);
+  background: color-mix(in srgb, var(--db-accent, var(--m3-primary-dk,#1D4ED8)) 12%, white);
 }
 .db-card-title { font-size: 13.5px; font-weight: 700; color: var(--text, #1a1a2e); line-height: 1.4; }
 .db-card-summary {
@@ -948,7 +949,7 @@ body.mm-lock-scroll { overflow: hidden; }
 }
 .db-card-cta {
   display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 6px;
-  font-size: 11px; font-weight: 700; color: var(--db-accent, #4338CA); white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: var(--db-accent, var(--m3-primary-dk,#1D4ED8)); white-space: nowrap;
 }
 @media (min-width: 860px) { .db-card-cta { font-size: 12px; } }
 .db-card-chevron { transition: transform .25s ease; }
@@ -965,7 +966,7 @@ body.mm-lock-scroll { overflow: hidden; }
   background: var(--bg-alt, #f8f9fa); border-radius: 12px;
   border: 1px solid transparent; border-top: 3px solid transparent;
 }
-.db-panel.open { grid-template-rows: 1fr; border-color: var(--border, #e5e7eb); border-top-color: var(--db-accent, #4338CA); }
+.db-panel.open { grid-template-rows: 1fr; border-color: var(--border, #e5e7eb); border-top-color: var(--db-accent, var(--m3-primary-dk,#1D4ED8)); }
 .db-panel-inner { overflow: hidden; padding: 4px 8px; }
 .db-panel-inner > section.section { padding: 20px 8px; background: transparent !important; }
 .db-panel-inner > section.section .section-inner { padding: 0; max-width: none; }
@@ -1000,7 +1001,7 @@ body.mm-lock-scroll { overflow: hidden; }
 /* 2026-09-08 신설 — 전문가 SP 안내 배너(파란 계열, 위 혜택 배너와 같은
    크기·여백을 쓰되 색만 달리해 "한시적 혜택"과 "상시 이용 안내"를
    시각적으로 구분한다). */
-.bh-info-banner { background: #eef4ff; border: 1px solid #b9d3f7; }
+.bh-info-banner { background: var(--m3-primary-container,#EFF4FF); border: 1px solid #b9d3f7; }
 .bh-info-banner .bh-promo-head { color: #14468c; }
 .bh-info-banner .bh-promo-list li { color: #1f3a5f; }
 .bh-info-banner .bh-promo-list li strong { color: #0d3f8f; }
@@ -2555,7 +2556,7 @@ document.addEventListener('keydown', function (e) {
         background:#f8f9fa;gap:12px;border-radius:12px;
         opacity:1;transition:opacity 0.3s;">
         <div style="width:28px;height:28px;border:2.5px solid #e5e7eb;
-             border-top-color:#3b82f6;border-radius:50%;
+             border-top-color:var(--m3-primary,#2563EB);border-radius:50%;
              animation:spin 0.8s linear infinite;"></div>
         <span style="font-size:14px;color:#9ca3af;">웹앱 로딩 중…</span>
       </div>
@@ -2567,7 +2568,7 @@ document.addEventListener('keydown', function (e) {
         <span style="font-size:32px;">📱</span>
         <p style="font-size:14px;color:#374151;font-weight:500;">웹앱을 불러올 수 없습니다</p>
         <a href="https://naviweb.kr/webapp.html" target="_blank"
-           style="background:#3b82f6;color:white;padding:10px 20px;border-radius:8px;
+           style="background:var(--m3-primary,#2563EB);color:white;padding:10px 20px;border-radius:8px;
                   font-size:14px;font-weight:600;text-decoration:none;">
           새 탭에서 열기 →
         </a>
@@ -2750,7 +2751,7 @@ document.addEventListener('keydown', function (e) {
 .modal-label-dot {
   width: 6px; height: 6px;
   border-radius: 50%;
-  background: #3b82f6;
+  background: var(--m3-primary,#2563EB);
   animation: mpulse 2s ease-in-out infinite;
 }
 @keyframes mpulse {
@@ -2789,7 +2790,7 @@ document.addEventListener('keydown', function (e) {
     --ud-text:#1A202C; --ud-dim:#4A5568; --ud-faint:#718096;
     --ud-warn:#b3790a; --ud-crit:#C01C28;
     --ud-mono:'SFMono-Regular','Consolas',monospace;
-    --ud-pri:#4338CA; --ud-pri-bg:#EEF2FF;
+    --ud-pri:var(--m3-primary-dk,#1D4ED8); --ud-pri-bg:#EEF2FF;
   }
   #user-dash-overlay .ud-card{background:var(--ud-bg);border-radius:4px;width:100%;max-width:560px;
     box-shadow:0 12px 32px rgba(0,0,0,.18);overflow:hidden;margin:auto;color:var(--ud-text);
@@ -3049,7 +3050,7 @@ const WORKER_URL  = 'https://hondi-proxy.tensor-city.workers.dev';
     <canvas id="hondi-zoom-canvas" style="border-radius:8px; max-width:90vw; max-height:70vh;"></canvas>
     <button onclick="closeHondiZoom()" style="
       min-height:44px; padding:0 24px; border-radius:4px; border:none;
-      background:transparent; color:#00796B; font-size:15px; font-weight:600;
+      background:transparent; color:var(--m3-primary,#2563EB); font-size:15px; font-weight:600;
       cursor:pointer; letter-spacing:0.04em;">닫기</button>
   </div>
 </div>
@@ -3149,7 +3150,7 @@ window.closeHondiZoom = function() {
   height: 56px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--brand, #2563eb);
+  background: var(--brand, var(--m3-primary,#2563EB));
   border: none;
   cursor: pointer;
   box-shadow: 0 4px 20px rgba(22,163,74,0.35);
@@ -3226,7 +3227,7 @@ function openHondiGuideChat() {
 #about-fab-btn {
   display: flex;
   flex-direction: column;
-  background: var(--brand, #3b82f6);
+  background: var(--brand, var(--m3-primary,#2563EB));
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 4px 20px rgba(59,130,246,0.35);
@@ -3370,7 +3371,7 @@ function _aboutFabHideToggle(cb) {
 #chat-panel-title .cp-dot {
   width: 8px; height: 8px;
   border-radius: 50%;
-  background: var(--brand, #3b82f6);
+  background: var(--brand, var(--m3-primary,#2563EB));
   animation: blink 2s infinite;
 }
 #chat-panel-close {
@@ -3472,7 +3473,7 @@ function _aboutFabHideToggle(cb) {
   padding: 1px 5px;
 }
 .cp-msg.ai .cp-bubble a {
-  color: var(--brand-dk, #1d4ed8);
+  color: var(--brand-dk, var(--m3-primary-dk,#1D4ED8));
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -3536,14 +3537,14 @@ function _aboutFabHideToggle(cb) {
   width: 38px; height: 38px;
   border-radius: 50%;
   border: none;
-  background: var(--brand, #3b82f6);
+  background: var(--brand, var(--m3-primary,#2563EB));
   color: #fff;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
   transition: background 0.15s, transform 0.12s;
 }
-#chat-panel-send:hover { background: var(--brand-dk, #1d4ed8); transform: scale(1.06); }
+#chat-panel-send:hover { background: var(--brand-dk, var(--m3-primary-dk,#1D4ED8)); transform: scale(1.06); }
 #chat-panel-send:disabled { background: var(--border, #e5e7eb); cursor: not-allowed; transform: none; }
 
 @media (max-width: 600px) {

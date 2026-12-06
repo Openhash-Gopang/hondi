@@ -43,22 +43,22 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 /* ── 이름 필드 ── */
 .name-input{width:100%;border:none;outline:none;font-size:22px;font-weight:600;
   color:#111;font-family:inherit;background:transparent;
-  padding:4px 0;border-bottom:2px solid #1A73E8}
+  padding:4px 0;border-bottom:2px solid var(--m3-primary,var(--m3-primary,#2563EB))}
 .name-input::placeholder{color:#c7c7cc;font-weight:400}
 
 /* ── 퀵 액션 ── */
 .qa-row{display:flex;justify-content:space-around;padding:14px 8px 10px;gap:4px}
 .qa-item{display:flex;flex-direction:column;align-items:center;gap:6px;
   background:none;border:none;cursor:pointer;font-family:inherit;flex:1;padding:0}
-.qa-circle{width:46px;height:46px;border-radius:50%;background:#EEF4FF;
-  display:flex;align-items:center;justify-content:center;color:#1A73E8;font-size:18px;
+.qa-circle{width:46px;height:46px;border-radius:50%;background:var(--m3-primary-container,#EFF4FF);
+  display:flex;align-items:center;justify-content:center;color:var(--m3-primary,var(--m3-primary,#2563EB));font-size:18px;
   transition:transform .12s}
-.qa-circle.primary{background:#1A73E8;color:#fff}
+.qa-circle.primary{background:var(--m3-primary,var(--m3-primary,#2563EB));color:#fff}
 .qa-item:active .qa-circle{transform:scale(.92)}
 .qa-label{font-size:11px;color:#374151;text-align:center;line-height:1.3;white-space:nowrap}
 
 /* ── 아바타 프리뷰 ── */
-.avatar-preview{width:72px;height:72px;border-radius:50%;background:#1A73E8;
+.avatar-preview{width:72px;height:72px;border-radius:50%;background:var(--m3-primary,var(--m3-primary,#2563EB));
   display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700;
   color:#fff;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.15);
   margin:0 auto 12px;overflow:hidden;cursor:pointer;flex-shrink:0}
@@ -68,14 +68,14 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .info-row{display:flex;align-items:center;gap:12px;padding:13px 16px;
   border-bottom:.5px solid #f5f5f5}
 .info-row:last-child{border-bottom:none}
-.info-icon{color:#1A73E8;flex-shrink:0;font-size:19px;display:flex;align-items:center}
+.info-icon{color:var(--m3-primary,var(--m3-primary,#2563EB));flex-shrink:0;font-size:19px;display:flex;align-items:center}
 .info-input{flex:1;border:none;outline:none;font-size:15px;color:#111;
   font-family:inherit;background:transparent;min-width:0}
 .info-input::placeholder{color:#9ca3af}
 .info-btn{width:28px;height:28px;border-radius:8px;background:none;border:none;
   cursor:pointer;display:flex;align-items:center;justify-content:center;
   font-size:16px;flex-shrink:0;color:#c7c7cc;transition:color .15s}
-.info-btn.blue{color:#1A73E8}
+.info-btn.blue{color:var(--m3-primary,var(--m3-primary,#2563EB))}
 .info-btn.green{color:#22c55e}
 @keyframes spin{to{transform:rotate(360deg)}}
 .spinning{animation:spin .8s linear infinite}
@@ -84,7 +84,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .loc-status{display:none;align-items:center;gap:6px;margin:0 16px 8px;
   padding:7px 10px;border-radius:8px;font-size:12px}
 .loc-status.show{display:flex}
-.loc-status.searching{background:#EEF4FF;color:#1557B0}
+.loc-status.searching{background:var(--m3-primary-container,#EFF4FF);color:var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8))}
 .loc-status.found{background:#f0fdf4;color:#166534}
 .loc-status.error{background:#fef2f2;color:#991b1b}
 .loc-status-icon{font-size:13px;flex-shrink:0}
@@ -92,7 +92,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 /* ── 커스텀 필드 ── */
 .custom-field{background:#fff;border-bottom:.5px solid #f5f5f5;position:relative}
 .custom-header{display:flex;align-items:center;gap:10px;padding:11px 16px 0}
-.custom-icon{font-size:17px;color:#1A73E8;flex-shrink:0}
+.custom-icon{font-size:17px;color:var(--m3-primary,var(--m3-primary,#2563EB));flex-shrink:0}
 .custom-name-inp{flex:1;border:none;outline:none;font-size:13px;font-weight:600;
   color:#9ca3af;font-family:inherit;background:transparent;
   text-transform:uppercase;letter-spacing:.04em}
@@ -108,15 +108,15 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   color:#c7c7cc;font-size:16px;flex-shrink:0}
 .ai-chip{display:inline-flex;align-items:center;gap:3px;
   margin:0 16px 10px;padding:3px 9px;border-radius:20px;
-  font-size:11px;font-weight:500;color:#1557B0;background:#EEF4FF}
+  font-size:11px;font-weight:500;color:var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8));background:var(--m3-primary-container,#EFF4FF)}
 .ai-chip-icon{font-size:11px}
 
 /* ── 필드 추가 버튼 ── */
 .add-row{display:flex;align-items:center;gap:12px;padding:13px 16px;
   cursor:pointer;background:#fff;border:none;width:100%;font-family:inherit;
   border-top:.5px solid #f5f5f5}
-.add-row-icon{font-size:19px;color:#1A73E8}
-.add-row-label{font-size:15px;color:#1A73E8;font-weight:500}
+.add-row-icon{font-size:19px;color:var(--m3-primary,var(--m3-primary,#2563EB))}
+.add-row-label{font-size:15px;color:var(--m3-primary,var(--m3-primary,#2563EB));font-weight:500}
 
 /* ── 누락 정보 ── */
 .missing-section{background:#fff;margin-bottom:8px}
@@ -127,12 +127,12 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   border-top:.5px solid #f5f5f5;cursor:pointer;background:none;
   border-right:none;border-left:none;border-bottom:none;
   width:100%;font-family:inherit;text-align:left}
-.missing-icon{font-size:18px;color:#1A73E8}
+.missing-icon{font-size:18px;color:var(--m3-primary,var(--m3-primary,#2563EB))}
 .missing-label{font-size:15px;color:#111}
 
 /* ── 제출 영역 ── */
 .submit-wrap{padding:4px 16px 8px;background:#fff;margin-bottom:8px}
-.submit-btn{width:100%;padding:14px;background:#1A73E8;color:#fff;border:none;
+.submit-btn{width:100%;padding:14px;background:var(--m3-primary,var(--m3-primary,#2563EB));color:#fff;border:none;
   border-radius:12px;font-size:16px;font-weight:600;font-family:inherit;
   cursor:pointer;margin-top:12px;transition:opacity .15s}
 .submit-btn:disabled{opacity:.4;cursor:not-allowed}
@@ -146,7 +146,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .ai-spinner-box{background:#fff;border-radius:4px;box-shadow:0 11px 15px -7px rgba(0,0,0,.2),0 24px 38px 3px rgba(0,0,0,.14),0 9px 46px 8px rgba(0,0,0,.12);padding:28px 32px;
   text-align:center;min-width:220px}
 .ai-spinner{width:40px;height:40px;border:3px solid var(--m3-primary-container,#D8E2F8);
-  border-top-color:var(--m3-primary,#2563EB);border-radius:50%;animation:spin .8s linear infinite;
+  border-top-color:var(--m3-primary,var(--m3-primary,#2563EB));border-radius:50%;animation:spin .8s linear infinite;
   margin:0 auto 14px}
 .ai-status-msg{font-size:14px;color:#374151;font-weight:500}
 .ai-status-sub{font-size:12px;color:#9ca3af;margin-top:4px}
@@ -191,19 +191,19 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   <div class="section-flat">
     <div class="qa-row">
       <button class="qa-item" onclick="document.getElementById('avatarFileInput').click()">
-        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
+        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
         <span class="qa-label">사진 추가</span>
       </button>
       <button class="qa-item" onclick="triggerMedia('sound')">
-        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
         <span class="qa-label">사운드</span>
       </button>
       <button class="qa-item" id="qrBtn" onclick="showQR()">
-        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><line x1="14" y1="14" x2="21" y2="14"/><line x1="14" y1="21" x2="21" y2="21"/><line x1="17.5" y1="14" x2="17.5" y2="21"/></svg></span>
+        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><line x1="14" y1="14" x2="21" y2="14"/><line x1="14" y1="21" x2="21" y2="21"/><line x1="17.5" y1="14" x2="17.5" y2="21"/></svg></span>
         <span class="qa-label">나비코드</span>
       </button>
       <button class="qa-item" onclick="shareProfile()">
-        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span>
+        <span class="qa-circle"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></span>
         <span class="qa-label">공유</span>
       </button>
     </div>
@@ -215,22 +215,22 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 
     <!-- 위치 행 -->
     <div class="info-row">
-      <span class="info-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
+      <span class="info-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
       <input class="info-input" id="locationInput" type="text" placeholder="주소 또는 위치">
       <button class="info-btn blue" id="locBtn" onclick="autoLocation()" aria-label="현재 위치 자동 검색" title="현재 위치">
-        <span id="locBtnIcon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+        <span id="locBtnIcon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
       </button>
       <button class="info-btn" onclick="document.getElementById('locFileInput').click()" aria-label="파일 첨부"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
       <input type="file" id="locFileInput" style="display:none" onchange="handleMediaFile(this,'file')">
     </div>
     <div class="loc-status" id="locStatus">
-      <span class="loc-status-icon" id="locStatusIcon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg></span>
+      <span class="loc-status-icon" id="locStatusIcon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg></span>
       <span id="locStatusText">위치를 확인하는 중...</span>
     </div>
 
     <!-- 전화 행 -->
     <div class="info-row">
-      <span class="info-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+      <span class="info-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
       <input class="info-input" id="phoneInput" type="tel" placeholder="전화번호">
       <button class="info-btn" onclick="document.getElementById('phoneFileInput').click()" aria-label="파일 첨부"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
       <input type="file" id="phoneFileInput" style="display:none" onchange="handleMediaFile(this,'file')">
@@ -241,7 +241,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 
     <!-- 필드 추가 버튼 -->
     <button class="add-row" onclick="addCustomField()">
-      <span class="add-row-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>
+      <span class="add-row-icon"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></span>
       <span class="add-row-label">필드 추가</span>
     </button>
   </div>
@@ -429,7 +429,7 @@ function autoLocation() {
     }
   }, err => {
     icon.style.animation = '';
-    icon.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`;
+    icon.innerHTML = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>`;
     btn.classList.remove('green'); btn.classList.add('blue');
     const msg = err.code === 1 ? '위치 권한이 차단됐습니다. 브라우저 설정에서 허용해 주세요'
               : err.code === 2 ? '위치 정보를 가져올 수 없습니다'
@@ -443,7 +443,7 @@ function setLocStatus(cls, icon, msg) {
   const el = document.getElementById('locStatus');
   el.className = 'loc-status show ' + cls;
   const iconMap = {
-    spin:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>`,
+    spin:  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>`,
     ok:    `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><polyline points="9 10 12 13 15 10"/></svg>`,
     alert: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
   };
@@ -457,13 +457,13 @@ function hideLocStatus() {
 
 // ── 커스텀 필드 추가 ─────────────────────────────────────
 const FIELD_SVG = {
-  image:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
-  sound:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-  file:   `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
-  url:    `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
-  text:   `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>`,
-  phone:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
-  default:`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  image:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+  sound:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  file:   `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+  url:    `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
+  text:   `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>`,
+  phone:  `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+  default:`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
 };
 
 function classify(val) {
@@ -471,9 +471,9 @@ function classify(val) {
   if (v.match(/\.(jpg|jpeg|png|gif|webp|svg|heic|avif)$/)) return {type:'image', label:'이미지', color:'#166534', bg:'#dcfce7'};
   if (v.match(/\.(mp3|wav|ogg|m4a|flac|aac|opus)$/))      return {type:'sound', label:'사운드', color:'#92400e', bg:'#fef3c7'};
   if (v.match(/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|hwp)$/)) return {type:'file',  label:'문서',   color:'#374151', bg:'#f3f4f6'};
-  if (v.match(/^https?:\/\//) || v.startsWith('www.'))    return {type:'url',   label:'링크',   color:'#1557B0', bg:'#EEF4FF'};
-  if (v.match(/^\d{2,4}[-.\s]?\d{3,4}[-.\s]?\d{4}$/))    return {type:'phone', label:'전화번호', color:'#1557B0', bg:'#EEF4FF'};
-  if (v.length > 0)                                       return {type:'text',  label:'텍스트', color:'#1557B0', bg:'#EEF4FF'};
+  if (v.match(/^https?:\/\//) || v.startsWith('www.'))    return {type:'url',   label:'링크',   color:'var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8))', bg:'var(--m3-primary-container,#EFF4FF)'};
+  if (v.match(/^\d{2,4}[-.\s]?\d{3,4}[-.\s]?\d{4}$/))    return {type:'phone', label:'전화번호', color:'var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8))', bg:'var(--m3-primary-container,#EFF4FF)'};
+  if (v.length > 0)                                       return {type:'text',  label:'텍스트', color:'var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8))', bg:'var(--m3-primary-container,#EFF4FF)'};
   return {type:'default', label:'', color:'', bg:''};
 }
 
@@ -504,7 +504,7 @@ function addCustomField(name='', value='', typeHint='') {
       chip.className = 'ai-chip';
       chip.style.background = c.bg;
       chip.style.color = c.color;
-      chip.innerHTML = `<span class="ai-chip-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="8" y1="15" x2="8" y2="15"/><line x1="16" y1="15" x2="16" y2="15"/><path d="M9 15h.01M15 15h.01"/></svg></span> ${c.label}로 분류됨`;
+      chip.innerHTML = `<span class="ai-chip-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="8" y1="15" x2="8" y2="15"/><line x1="16" y1="15" x2="16" y2="15"/><path d="M9 15h.01M15 15h.01"/></svg></span> ${c.label}로 분류됨`;
       wrap.appendChild(chip);
     }
   }
@@ -520,7 +520,7 @@ function addCustomField(name='', value='', typeHint='') {
     if (!chip) { chip = document.createElement('span'); chip.className = 'ai-chip'; wrap.appendChild(chip); }
     chip.style.background = c.bg;
     chip.style.color = c.color;
-    chip.innerHTML = `<span class="ai-chip-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="8" y1="15" x2="8" y2="15"/><line x1="16" y1="15" x2="16" y2="15"/><path d="M9 15h.01M15 15h.01"/></svg></span> ${c.label}로 분류됨`;
+    chip.innerHTML = `<span class="ai-chip-icon"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="8" y1="15" x2="8" y2="15"/><line x1="16" y1="15" x2="16" y2="15"/><path d="M9 15h.01M15 15h.01"/></svg></span> ${c.label}로 분류됨`;
     renderMissingRows();
   });
 
@@ -544,12 +544,12 @@ function handleCustomFile(input) {
 
 // ── 누락 정보 렌더 ────────────────────────────────────────
 const MISSING_DEFS = [
-  { key:'location', label:'위치 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`, check: () => !!document.getElementById('locationInput').value.trim() },
-  { key:'phone',    label:'전화번호 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`, check: () => !!document.getElementById('phoneInput').value.trim() },
-  { key:'website',  label:'웹사이트 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`, check: () => hasCustomField('웹사이트') },
-  { key:'desc',     label:'소개 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`, check: () => hasCustomField('소개') },
-  { key:'tags',     label:'태그 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`, check: () => hasCustomField('태그') },
-  { key:'hours',    label:'영업시간 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A73E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`, check: () => hasCustomField('영업시간') },
+  { key:'location', label:'위치 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`, check: () => !!document.getElementById('locationInput').value.trim() },
+  { key:'phone',    label:'전화번호 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 14a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.62 3.27h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L7.91 10a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`, check: () => !!document.getElementById('phoneInput').value.trim() },
+  { key:'website',  label:'웹사이트 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`, check: () => hasCustomField('웹사이트') },
+  { key:'desc',     label:'소개 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`, check: () => hasCustomField('소개') },
+  { key:'tags',     label:'태그 추가',    icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`, check: () => hasCustomField('태그') },
+  { key:'hours',    label:'영업시간 추가', icon:`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--m3-primary,var(--m3-primary,#2563EB))" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`, check: () => hasCustomField('영업시간') },
 ];
 
 function hasCustomField(name) {
@@ -770,7 +770,7 @@ async function showQR() {
     m.innerHTML = `<div style="background:#fff;border-radius:16px;padding:24px;text-align:center;max-width:280px">
       <img src="${dataURL}" style="width:100%;border-radius:8px;border:1px solid #f3f4f6">
       <button onclick="this.closest('div').parentElement.remove()"
-        style="margin-top:14px;padding:10px 24px;border:none;border-radius:99px;background:#1A73E8;color:#fff;font-weight:600;cursor:pointer">닫기</button>
+        style="margin-top:14px;padding:10px 24px;border:none;border-radius:99px;background:var(--m3-primary,var(--m3-primary,#2563EB));color:#fff;font-weight:600;cursor:pointer">닫기</button>
     </div>`;
     document.body.appendChild(m);
   } catch(e) { showToast('QR 생성 실패: ' + e.message); }
