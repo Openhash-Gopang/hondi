@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-06 14:38 KST · 기준 커밋 4ca74e20
+- 갱신: 2026-12-06 14:42 KST · 기준 커밋 ec768215
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-06 Merge pull request #1408 from Openhash-Gopang/fix-desktop-update-size
+- 2026-12-06 fix(desktop): 업데이트 실제 크기·진행률 표시, 업데이트 뒤 실제 버전 알림 (0.5.2)
 - 2026-12-06 Merge pull request #1407 from Openhash-Gopang/fix-pdv-log-subrequests
 - 2026-12-06 fix(pdv): 변경 기록 동기화 — 시나리오 시험으로 찾은 갈라짐 수정 (desktop 0.5.1)
 - 2026-12-06 Merge pull request #1406 from Openhash-Gopang/feat-pdv-change-log
@@ -42,8 +44,6 @@
 - 2026-12-06 feat(desktop): 나비웹 데스크톱 프로그램(Electron) 0.1 + 기기의 앱 종류 기록
 - 2026-12-06 Merge pull request #1389 from Openhash-Gopang/feat/panel-projection
 - 2026-12-06 feat(webapp): 대화창이 호스트가 비춰 주는 말풍선·선택지를 받는다(단일 대화 표면 1단계)
-- 2026-12-06 Merge pull request #1388 from Openhash-Gopang/fix/haiku-400
-- 2026-12-06 chore(nabi): Haiku 오류 본문을 폴백 사유에 포함
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
