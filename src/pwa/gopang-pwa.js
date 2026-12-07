@@ -198,6 +198,7 @@ window.forceUpdateApp = forceUpdateApp;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   _deferredInstallPrompt = e;
+  try { window.dispatchEvent(new CustomEvent('navi:install-ready')); } catch (err) {}   // 2026-12-08: 설치 안내(install-gate.js)가 크롬 설치 창을 직접 띄운다
 
   // 설치 버튼 상단에 표시
   const installBtn = document.getElementById('btn-install');
@@ -304,6 +305,9 @@ async function installPWAWithPermission() {
   await _requestPWAPermissions().catch(() => {});
 }
 window.installPWAWithPermission = installPWAWithPermission;
+// 2026-12-08: 설치 안내가 쓰는 연결부 — 설치 창을 띄울 수 있는지, 띄우고 결과(accepted/dismissed)를 받기.
+window.naviCanInstall = () => !!_deferredInstallPrompt;
+window.naviInstall = installPWA;
 
 // ── 나중에 버튼 ──────────────────────────────────────────
 function dismissInstall() {

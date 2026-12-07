@@ -352,8 +352,8 @@
       if (!seen) {
         var tries = 0;
         (function wait() {
-          if (++tries > 90) return;
-          var ok = d.body.classList.contains('gopang-authed') && !root.classList.contains('m3-peer') && !(d.querySelector('#_phone-overlay .mp-dialog') && d.querySelector('#_phone-overlay .mp-dialog').offsetParent);
+          if (++tries > 600) return;
+          var ok = d.body.classList.contains('gopang-authed') && !root.classList.contains('m3-peer') && !root.classList.contains('navi-need-pwa') && !w.__naviInstallFlow && !(d.querySelector('#_phone-overlay .mp-dialog') && d.querySelector('#_phone-overlay .mp-dialog').offsetParent);
           if (ok) timers.push(setTimeout(showHint, 900)); else timers.push(setTimeout(wait, 1000));
         })();
       }
