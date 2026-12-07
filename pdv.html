@@ -621,6 +621,8 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
 html.m3:root:root{--teal:var(--m3-primary,#2563EB);--teal-d:var(--m3-on-primary-container,#071E4F);--teal-l:var(--m3-primary,#2563EB);--sky:var(--m3-primary-container,#D8E2F8);--sky-l:var(--m3-surface-c,#F0F2F7);--bar:var(--m3-surface-ch,#E7EAF1);--bar-line:rgba(255,255,255,.6);
   --ink:var(--m3-on-surface,#1B1F2A);--mut:var(--m3-on-surface-v,#4A5062);--faint:color-mix(in srgb,var(--m3-on-surface-v,#4A5062) 70%,var(--m3-surface,#FAFBFF));--line:var(--m3-outline-v,#C5CAD8);--bg:var(--m3-surface,#FAFBFF);--card:var(--m3-surface-c,#EEF1F8);--soft:var(--m3-surface-ch,#E6EAF3);--r:16px}
 html.m3 body{font-family:'Noto Sans KR',Pretendard,-apple-system,sans-serif;background:var(--bg)}
+/* 어두운 테마: 앰버 글자가 카드색 위에서 4.0 대비라 흐리다 — 연한 앰버로 올린다 */
+html.m3.navi-dark .tab:not([aria-selected=true]),html.m3.navi-dark .btn:not(.pri){color:var(--m3-on-primary-container,#FFD98A)}
 html.m3 .wrap{max-width:none;padding:0 16px 24px}
 html.m3 .m3-back{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-left:-12px;border:0;border-radius:24px;background:none;color:var(--ink);cursor:pointer}
 html.m3 .m3-back svg{width:24px;height:24px;stroke-width:2}

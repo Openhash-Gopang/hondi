@@ -7,7 +7,7 @@ html.m3{
   --m3-primary:#FAAB1A;--m3-on-primary:#2A1F00;--m3-primary-dk:#E39A0A;   /* 기본: 슬레이트·앰버 (assets/navi-theme.js 가 덮어씀) */
   --m3-primary-container:#5B5B49;--m3-on-primary-container:#FFD98A;
   --m3-surface:#2A3B46;--m3-surface-c:#344955;--m3-surface-ch:#3E5666;--m3-appbar-bg:#344955;--m3-ai-bubble:#3E5666;
-  --m3-on-surface:#E8EDF0;--m3-on-surface-v:#AAB7BF;--m3-outline-v:#4A6472;--m3-error:#E5484D;
+  --m3-on-surface:#F8FAFB;--m3-on-surface-v:#D3DBE0;--m3-outline-v:#4A6472;--m3-error:#E5484D;
   --m3-ripple:rgba(250,171,26,.14);
   --m3-grab-h:32px;--m3-dests-h:72px;
   --m3-nav-h:calc(var(--m3-grab-h) + var(--m3-dests-h) + var(--safe-b,0px));   /* 펼친 하단 패널 높이 */

@@ -145,6 +145,7 @@ html,body{height:100%;background:#fff;color:#111;
 
 /* ── 2026-12-07(주피터 지시): 폰 화면 Material 3 — 서비스 탭. 앱 바 64dp(뒤로 가기·제목), 검색 56dp 알약, 분야 카드 ── */
 html,body{background:var(--m3-surface,#FAFBFF);color:var(--m3-on-surface,#1B1F2A);font-family:'Noto Sans KR','Pretendard',-apple-system,sans-serif}
+.acc-header,.leaf-item,.menu-search input{color:var(--m3-on-surface,#1B1F2A)}   /* 위쪽 옛 규칙의 검은 글자(#111)가 어두운 테마에서 안 보이던 문제 */
 .menu-header{flex-direction:row-reverse;justify-content:flex-end;gap:4px;height:calc(64px + var(--safe-t));padding:var(--safe-t) 4px 0;background:var(--m3-surface,#FAFBFF);border-bottom:0}
 .menu-title{font-size:22px;line-height:28px;font-weight:500;letter-spacing:0}
 .menu-close{width:48px;height:48px;background:none;color:var(--m3-on-surface,#1B1F2A)}
