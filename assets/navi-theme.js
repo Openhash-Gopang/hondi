@@ -10,7 +10,7 @@
   /* 슬레이트·앰버: 첨부 이미지(#344955 · #FAAB1A · #C3CACF)에서 뽑은 어두운 테마 */
   var SLATE = {
     primary: '#FAAB1A', onPrimary: '#2A1F00', dark: '#E39A0A', container: '#5B5B49', onContainer: '#FFD98A',
-    surface: '#2A3B46', surfaceC: '#344955', surfaceCh: '#3E5666', onSurface: '#E8EDF0', onSurfaceV: '#AAB7BF',
+    surface: '#2A3B46', surfaceC: '#344955', surfaceCh: '#3E5666', onSurface: '#F8FAFB', onSurfaceV: '#D3DBE0',
     outlineV: '#4A6472', border: '#6B7F8B', appbar: '#344955', meBg: '#FAAB1A', meTxt: '#2A1F00', aiBg: '#3E5666', dark_ui: true
   };
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

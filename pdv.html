@@ -621,6 +621,28 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
 html.m3:root:root{--teal:var(--m3-primary,#2563EB);--teal-d:var(--m3-on-primary-container,#071E4F);--teal-l:var(--m3-primary,#2563EB);--sky:var(--m3-primary-container,#D8E2F8);--sky-l:var(--m3-surface-c,#F0F2F7);--bar:var(--m3-surface-ch,#E7EAF1);--bar-line:rgba(255,255,255,.6);
   --ink:var(--m3-on-surface,#1B1F2A);--mut:var(--m3-on-surface-v,#4A5062);--faint:color-mix(in srgb,var(--m3-on-surface-v,#4A5062) 70%,var(--m3-surface,#FAFBFF));--line:var(--m3-outline-v,#C5CAD8);--bg:var(--m3-surface,#FAFBFF);--card:var(--m3-surface-c,#EEF1F8);--soft:var(--m3-surface-ch,#E6EAF3);--r:16px}
 html.m3 body{font-family:'Noto Sans KR',Pretendard,-apple-system,sans-serif;background:var(--bg)}
+/* 어두운 테마: 앰버 글자가 카드색 위에서 4.0 대비라 흐리다 — 연한 앰버로 올린다 */
+html.m3.navi-dark .btn:not(.pri){color:var(--m3-on-primary-container,#FFD98A)}
+/* ── 금고 두 줄 메뉴: 윗줄=메인(채워진 알약, 크게) / 아랫줄=서브(밑줄 탭, 띠 배경) + 오른쪽·왼쪽에 더 있음 표시 (2026-12-08) ── */
+html.m3 .head .seg,html.m3 .head .btn{height:44px}
+html.m3 .head .seg button{height:42px;font-size:14px;font-weight:600;padding:0 20px}
+html.m3 .head .btn{font-size:14px;font-weight:600;border-width:1.5px}
+html.m3 .tabs-wrap{position:relative;margin:4px 0 18px;border-radius:12px;background:var(--m3-surface-c,#F0F2F7)}
+html.m3 .tabs-wrap .tabs{margin:0;padding:0 4px;gap:0;border-bottom:0;scroll-padding:0 44px}
+html.m3 .tabs .tab{border:0!important;height:44px;padding:0 16px;font-size:13.5px;font-weight:500;color:var(--m3-on-surface-v,#4A5062);background:none!important;box-shadow:none;border-radius:0}
+html.m3 .tabs .tab[aria-selected=true]{color:var(--m3-on-surface,#1B1F2A);font-weight:700;background:none!important}
+html.m3 .tabs .tab[aria-selected=true]::after{display:block!important;content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--m3-primary,#2563EB)}
+html.m3 .tabs .tab .ic{width:16px;height:16px}
+html.m3 .tabs .tab:focus-visible{outline:2px solid var(--m3-primary,#2563EB);outline-offset:-4px;border-radius:10px;background:none}
+html.m3 .tw-b{position:absolute;top:0;bottom:0;width:44px;display:none;align-items:center;border:0;padding:0 6px;color:var(--m3-on-surface,#1B1F2A);cursor:pointer;-webkit-tap-highlight-color:transparent}
+html.m3 .tw-b svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+html.m3 .tw-r{right:0;justify-content:flex-end;border-radius:0 12px 12px 0;background:linear-gradient(90deg,transparent,var(--m3-surface-c,#F0F2F7) 60%)}
+html.m3 .tw-l{left:0;justify-content:flex-start;border-radius:12px 0 0 12px;background:linear-gradient(270deg,transparent,var(--m3-surface-c,#F0F2F7) 60%)}
+html.m3 .tabs-wrap.more-r .tw-r,html.m3 .tabs-wrap.more-l .tw-l{display:flex}
+@keyframes twNudge{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
+html.m3 .tabs-wrap.more-r .tw-r svg{animation:twNudge 1.2s ease-in-out 2}
+@media (prefers-reduced-motion:reduce){html.m3 .tabs-wrap.more-r .tw-r svg{animation:none}}
+
 html.m3 .wrap{max-width:none;padding:0 16px 24px}
 html.m3 .m3-back{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-left:-12px;border:0;border-radius:24px;background:none;color:var(--ink);cursor:pointer}
 html.m3 .m3-back svg{width:24px;height:24px;stroke-width:2}
@@ -1282,5 +1304,25 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
 })();
 </script>
 <script src="/navi-home.js" defer></script>
+
+<script>
+/* 서브 메뉴(아랫줄)가 가로로 넘치면 가장자리에 흐림+화살표를 보여 숨은 메뉴가 있음을 알린다 */
+(function(){
+  if(!document.documentElement.classList.contains('m3'))return;
+  var t=document.querySelector('.tabs'); if(!t||t.parentNode.classList.contains('tabs-wrap'))return;
+  var w=document.createElement('div'); w.className='tabs-wrap';
+  t.parentNode.insertBefore(w,t); w.appendChild(t);
+  var ch='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>', chl='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  var l=document.createElement('button'); l.type='button'; l.className='tw-b tw-l'; l.setAttribute('aria-label','왼쪽 메뉴 더 보기'); l.innerHTML=chl;
+  var r=document.createElement('button'); r.type='button'; r.className='tw-b tw-r'; r.setAttribute('aria-label','오른쪽 메뉴 더 보기'); r.innerHTML=ch;
+  w.appendChild(l); w.appendChild(r);
+  function paint(){ var m=t.scrollWidth-t.clientWidth; w.classList.toggle('more-r', m>2 && t.scrollLeft<m-2); w.classList.toggle('more-l', t.scrollLeft>2); }
+  t.addEventListener('scroll',paint,{passive:true}); window.addEventListener('resize',paint);
+  r.addEventListener('click',function(){t.scrollBy({left:Math.max(120,t.clientWidth*.6),behavior:'smooth'})});
+  l.addEventListener('click',function(){t.scrollBy({left:-Math.max(120,t.clientWidth*.6),behavior:'smooth'})});
+  t.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.tab'); if(b&&b.scrollIntoView) setTimeout(function(){b.scrollIntoView({inline:'nearest',block:'nearest',behavior:'smooth'})},0)});
+  paint(); setTimeout(paint,300);
+})();
+</script>
 </body>
 </html>
