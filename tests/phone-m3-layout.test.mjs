@@ -135,3 +135,21 @@ test('상단 앱 바: 글자 대신 나비 공식 로고', () => {
   assert.match(js, /navi-logo-mark\.png/);
   assert.ok(!js.includes('class="m3-name"'));
 });
+test('상단 막대는 숨겨 두고 손잡이로 끌어내린다(대화 스크롤·안드로이드 알림창·옛 매뉴얼 쓸기와 겹치지 않는다)', () => {
+  assert.match(js, /id="m3-bz"/);                                   // 손잡이 칸
+  assert.match(css, /\.m3-bz\{[^}]*touch-action:none/);             // 손잡이 칸만 끌기를 받는다
+  assert.match(css, /#m3-appbar\{[^}]*margin-top:calc\(/);          // 막대가 손가락을 따라 내려온다
+  assert.match(css, /overscroll-behavior-y:contain/);               // 맨 위 끌기가 새로고침으로 번지지 않는다
+  assert.match(css, /\.edge-handle-top\{pointer-events:none\}/);
+  assert.match(html, /if \(!document\.documentElement\.classList\.contains\('m3'\)\) setupEdgeSwipe\('top'/);
+});
+test('대화 화면에서는 하단 막대 대신 입력창 안 단추가 메뉴를 연다', () => {
+  assert.match(js, /id = 'm3-inmenu'/);
+  assert.match(js, /classList\.toggle\('m3-bare', cur === 'chat'\)/);
+  assert.match(css, /m3-bare #m3-nav\{display:none\}/);
+});
+test('로고는 카메라 앵글 안에 있고 누르면 숫자 코드 인식이 열린다(인사말 반복 없음)', () => {
+  assert.match(js, /call\('openHondiScanner'\)/);
+  assert.ok(!/addEventListener\('click', function \(\) \{ call\('_returnToNavi'\)/.test(js));
+  assert.match(css, /\.m3-vf::before/);
+});
