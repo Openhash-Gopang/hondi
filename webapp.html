@@ -1397,7 +1397,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 <!-- 2026-07-23 — 공용 입력창 모듈(chat-input.js)이 쓰는 색-중립 스타일.
      테마(파랑)는 mountChatInput() 호출부에서 THEME_HONDI_BLUE로 지정한다. -->
 <link rel="stylesheet" href="/assets/chat-input.css">
-<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207j">
+<link rel="stylesheet" href="/assets/phone-m3.css?v=20261208a">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
 <link rel="stylesheet" href="/assets/account-google.css?v=20261207a">
@@ -2686,7 +2686,7 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
      이 죽은 script 태그를 제거함(파일 자체도 git rm 권장 — 커밋 안내 참조). -->
 <!-- v3: ES Module 진입점 -->
 <script src="/navi-home.js"></script>
-<script src="/assets/phone-m3.js?v=20261207e"></script>
+<script src="/assets/phone-m3.js?v=20261208a"></script>
 <script type="module" src="/gopang-app.js?v=20261015"></script>
 <script type="module">
 /* 2026-11-16 — ① 상단 중앙 SP 이름 표시  ② ?call= : 나비가 다른 탭에서 초대한 상대와 1:1 대화를 바로 시작한다(새 탭 대화창). */
@@ -3760,7 +3760,8 @@ window.closePDV = closePDV;
   // 바꿔 스와이프로 열 때도 튜토리얼 신호가 정상 발동하게 한다.
   setupEdgeSwipe('left',  +1, () => window.openLeftMenu());    // 왼쪽 가장자리 → 오른쪽으로 스와이프
   setupEdgeSwipe('right', -1, () => window.openRightMenu());   // 오른쪽 가장자리 → 왼쪽으로 스와이프
-  setupEdgeSwipe('top',   +1, openUserManual);  // 위쪽 가장자리 → 아래로 스와이프
+  // 2026-12-08: 새 폰 화면(m3)은 맨 위를 끌어내리는 동작을 상단 막대 손잡이가 쓴다 — 매뉴얼은 입력창 왼쪽 메뉴의 '사용법'으로 연다.
+  if (!document.documentElement.classList.contains('m3')) setupEdgeSwipe('top',   +1, openUserManual);  // 위쪽 가장자리 → 아래로 스와이프
 })();
 
 // ════════════════════════════════════════════════════════

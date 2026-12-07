@@ -184,7 +184,7 @@
     bar.id = 'm3-appbar';
     bar.innerHTML =
       '<button type="button" id="m3-menu" class="m3-ib" aria-label="메뉴 열기">' + ICON.menu + '</button>' +
-      '<div class="m3-title"><div class="m3-title-row"><button type="button" class="m3-logo" id="m3-logo" aria-label="나비 — 나만의 AI 비서"><img src="/icons/navi-logo-mark.png?v=20261207" alt="나비" width="33" height="40"></button><span class="m3-sub" id="m3-sub" hidden></span></div></div>' +
+      '<div class="m3-title"><div class="m3-title-row"><button type="button" class="m3-logo" id="m3-logo" aria-label="나비 숫자 코드 인식"><span class="m3-vf"><i></i><img src="/icons/navi-logo-mark.png?v=20261207" alt="" width="16" height="19"></span></button><span class="m3-sub" id="m3-sub" hidden></span></div></div>' +
       '<button type="button" id="m3-bell" class="m3-ib" aria-label="알림">' + ICON.bell + '<span class="m3-badge" id="m3-bell-badge" hidden></span></button>' +
       '<button type="button" id="m3-find" class="m3-ib" aria-label="대화 상대 찾기">' + ICON.search + '</button>';
     panel.insertBefore(bar, panel.firstChild);
@@ -202,7 +202,7 @@
       '</div>';
     app.appendChild(nav);
 
-    d.getElementById('m3-logo').addEventListener('click', function () { call('_returnToNavi'); });
+    d.getElementById('m3-logo').addEventListener('click', function () { if (!call('openHondiScanner')) snack('숫자 코드 인식을 열지 못했습니다.'); });
     d.getElementById('m3-menu').addEventListener('click', function () { People.close(); paintNavSoon(); call('openLeftMenu'); });
     d.getElementById('m3-bell').addEventListener('click', openNotices);
     d.getElementById('m3-find').addEventListener('click', function () { if (!call('openP2PSearch')) snack('대화 상대 찾기를 열지 못했습니다.'); });
@@ -211,7 +211,8 @@
       chat: function () { try { People.close(); call('closeRightMenu'); call('closePDV'); call('closeLeftMenu'); } catch (e) { } },
       people: function () { People.open(); },
       vault: function () { People.close(); call('openPDV'); },
-      apps: function () { People.close(); call('openRightMenu'); }
+      apps: function () { People.close(); call('openRightMenu'); },
+      manual: function () { call('openUserManual'); }
     };
     nav.addEventListener('click', function (ev) {
       var b = ev.target.closest && ev.target.closest('.m3-dest'); if (!b) return;
@@ -275,6 +276,125 @@
       grab.addEventListener('click', function () { setCollapsed(!root.classList.contains('m3-nav-collapsed'), true); });
     })();
 
+    /* ── 상단 막대 숨김: 평소에는 접어 두고, 맨 위 손잡이를 끌어내리면 내려온다 ──
+     * 손잡이 칸(#m3-barzone .m3-bz)만 끌기를 받는다(touch-action:none). 대화 목록은 건드리지 않으므로
+     * 대화 스크롤과 겹치지 않고, 상태 표시줄 아래에서 시작하므로 안드로이드 알림창 끌기와도 겹치지 않는다. */
+    (function () {
+      var zone = d.createElement('div');
+      zone.id = 'm3-barzone';
+      zone.innerHTML = '<button type="button" class="m3-bz" id="m3-bz" aria-label="상단 메뉴 막대 내리기" aria-expanded="false"><span></span></button>';
+      panel.insertBefore(zone, bar.nextSibling);
+      var bz = d.getElementById('m3-bz'), logo = d.getElementById('m3-logo');
+      var p = 0, st = null, swallowUntil = 0, timers = [];
+      root.classList.add('m3-bar-off');
+      function H() { return bar.offsetHeight || 64; }
+      function paint(v) { p = Math.max(0, Math.min(1, v)); root.style.setProperty('--m3-bar-p', String(p)); }
+      function sweep() { logo.classList.remove('m3-vf-go'); void logo.offsetWidth; logo.classList.add('m3-vf-go'); }
+      function settle(open, fromUser) {
+        root.classList.remove('m3-bardrag');
+        if (open) root.classList.remove('m3-bar-off');
+        paint(open ? 1 : 0);
+        bz.setAttribute('aria-expanded', open ? 'true' : 'false');
+        bz.setAttribute('aria-label', open ? '상단 메뉴 막대 올리기' : '상단 메뉴 막대 내리기');
+        if (open) sweep();
+        else setTimeout(function () { if (p === 0) root.classList.add('m3-bar-off'); }, 260);
+        if (fromUser) cancelHint();
+      }
+      function down(ev) {
+        if (ev.button != null && ev.button > 0) return;
+        st = { y: ev.clientY, p0: p, id: ev.pointerId, moved: false, last: ev.clientY, lt: Date.now(), v: 0, el: ev.currentTarget };
+      }
+      function move(ev) {
+        if (!st || ev.pointerId !== st.id) return;
+        var dy = ev.clientY - st.y;
+        if (!st.moved) {
+          if (Math.abs(dy) < 8) return;
+          st.moved = true; cancelHint();
+          root.classList.add('m3-bardrag'); root.classList.remove('m3-bar-off');
+          try { st.el.setPointerCapture(ev.pointerId); } catch (e) { }
+        }
+        var now = Date.now(); if (now > st.lt) st.v = (ev.clientY - st.last) / (now - st.lt); st.last = ev.clientY; st.lt = now;
+        paint(st.p0 + dy / H());
+        ev.preventDefault();
+      }
+      function up(ev) {
+        if (!st || ev.pointerId !== st.id) return;
+        var s = st; st = null;
+        if (!s.moved) return;
+        swallowUntil = Date.now() + 350;
+        settle(Math.abs(s.v) > 0.5 ? s.v > 0 : p > 0.5, true);   /* 빠르게 튕기면 방향대로, 아니면 절반을 넘었는지로 */
+      }
+      [bz, bar].forEach(function (el) {
+        el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      });
+      bar.addEventListener('click', function (ev) { if (Date.now() < swallowUntil) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+      bz.addEventListener('click', function () { if (Date.now() < swallowUntil) return; settle(p < 1, true); });   /* 짧게 눌러도(키보드 포함) 열고 닫힌다 */
+      w.m3ShowBar = function (open) { settle(open !== false, true); };
+
+      /* ── 처음 한 번 알려 주기: 막대가 잠깐 내려왔다 올라가고, 안내 한 줄이 뜬다 ── */
+      var HKEY = 'navi_bar_hint_v1', hint = null;
+      function cancelHint() {
+        timers.forEach(clearTimeout); timers = [];
+        if (hint) { hint.remove(); hint = null; }
+        try { localStorage.setItem(HKEY, '1'); } catch (e) { }
+      }
+      function showHint() {
+        hint = d.createElement('div'); hint.id = 'm3-hint'; hint.setAttribute('role', 'status');
+        hint.textContent = '화면 맨 위 손잡이를 아래로 끌어내리면 상단 메뉴가 나옵니다. 하단 메뉴는 입력창 왼쪽 네모 버튼입니다.';
+        zone.appendChild(hint);
+        hint.addEventListener('click', cancelHint);
+        settle(true, false);
+        timers.push(setTimeout(function () { if (hint) settle(false, false); }, 3600));
+        timers.push(setTimeout(cancelHint, 4200));
+      }
+      var seen = null; try { seen = localStorage.getItem(HKEY); } catch (e) { }
+      if (!seen) {
+        var tries = 0;
+        (function wait() {
+          if (++tries > 90) return;
+          var ok = d.body.classList.contains('gopang-authed') && !root.classList.contains('m3-peer') && !(d.querySelector('#_phone-overlay .mp-dialog') && d.querySelector('#_phone-overlay .mp-dialog').offsetParent);
+          if (ok) timers.push(setTimeout(showHint, 900)); else timers.push(setTimeout(wait, 1000));
+        })();
+      }
+    })();
+
+    /* ── 하단 메뉴: 대화 화면에서는 막대를 없애고, 입력창 왼쪽 네모 버튼이 메뉴를 펼친다 ── */
+    var inMenu = (function () {
+      var pop = null, btn = null;
+      var ITEMS = [['chat', '대화', ICON.chat], ['people', '사람', ICON.people], ['vault', '금고', ICON.vault], ['apps', '서비스', ICON.apps]];
+      function close() { if (pop) { pop.remove(); pop = null; } if (btn) { btn.setAttribute('aria-expanded', 'false'); btn.classList.remove('open'); } }
+      function open() {
+        close(); btn = d.getElementById('m3-inmenu'); var slot = d.getElementById('ai-panel-input-slot'); if (!btn || !slot) return;
+        pop = d.createElement('div'); pop.id = 'm3-pop'; pop.setAttribute('role', 'menu');
+        var cur = nav.querySelector('.m3-dest[aria-current="page"]'); cur = cur ? cur.getAttribute('data-dest') : 'chat';
+        pop.innerHTML = ITEMS.map(function (it) {
+          return '<button type="button" role="menuitem" class="m3-pi" data-dest="' + it[0] + '"' + (it[0] === cur ? ' aria-current="page"' : '') + '><span class="m3-ind">' + it[2] + '</span><span>' + it[1] + '</span></button>';
+        }).join('') + '<button type="button" role="menuitem" class="m3-pm" data-dest="manual">사용법</button>';
+        d.body.appendChild(pop);
+        var r = slot.getBoundingClientRect(), col = Math.min(600, w.innerWidth);
+        pop.style.left = Math.max(12, (w.innerWidth - col) / 2 + 12) + 'px';
+        pop.style.bottom = Math.max(8, w.innerHeight - r.top + 2) + 'px';
+        btn.setAttribute('aria-expanded', 'true'); btn.classList.add('open');
+        pop.addEventListener('click', function (ev) { var b = ev.target.closest('.m3-pi,.m3-pm'); if (!b) return; var k = b.getAttribute('data-dest'); close(); if (go[k]) go[k](); });
+      }
+      function toggle() { if (pop) close(); else open(); }
+      d.addEventListener('pointerdown', function (ev) { if (pop && !ev.target.closest('#m3-pop') && !ev.target.closest('#m3-inmenu')) close(); }, true);
+      d.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') close(); });
+      d.addEventListener('focusin', function (e) { if (e.target && e.target.classList && e.target.classList.contains('ci-input')) close(); });
+      /* 입력 모듈이 칸을 다시 그려도 단추를 다시 붙인다 */
+      function ensure() {
+        var left = d.querySelector('#ai-panel-input-slot .ci-aux-left');
+        if (!left || left.querySelector('#m3-inmenu')) return;
+        var b = d.createElement('button'); b.type = 'button'; b.id = 'm3-inmenu'; b.className = 'ci-btn m3-inmenu';
+        b.setAttribute('aria-label', '하단 메뉴 열기'); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false');
+        b.innerHTML = ICON.apps; b.addEventListener('click', toggle);
+        left.insertBefore(b, left.firstChild);
+      }
+      return { ensure: ensure, close: close };
+    })();
+    root.classList.add('m3-bare');
+
     /* 지금 열려 있는 화면에 맞춰 내비의 선택 표시를 옮긴다. */
     function paintNav() {
       var cur = 'chat';
@@ -282,6 +402,8 @@
       if (pdv && pdv.classList.contains('open')) cur = 'vault';
       else if (rm && rm.classList.contains('open')) cur = 'apps';
       else if (People.isOpen()) cur = 'people';
+      root.classList.toggle('m3-bare', cur === 'chat');   /* 대화 화면에서만 하단 막대를 감춘다 */
+      inMenu.close();
       Array.prototype.forEach.call(nav.querySelectorAll('.m3-dest'), function (b) {
         if (b.getAttribute('data-dest') === cur) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       });
@@ -314,7 +436,7 @@
 
     /* 입력 안내 문구 — 입력 모듈이 나중에 붙으므로 붙는 순간에 바꾼다. */
     var slot = d.getElementById('ai-panel-input-slot');
-    var setPh = function () { var t = slot && slot.querySelector('.ci-input'); if (t && t.getAttribute('placeholder') !== '나비에게 지시하세요') t.setAttribute('placeholder', '나비에게 지시하세요'); };
+    var setPh = function () { inMenu.ensure(); var t = slot && slot.querySelector('.ci-input'); if (t && t.getAttribute('placeholder') !== '나비에게 지시하세요') t.setAttribute('placeholder', '나비에게 지시하세요'); };
     if (slot) { new MutationObserver(setPh).observe(slot, { childList: true, subtree: true }); setPh(); }
 
     paintBadge();

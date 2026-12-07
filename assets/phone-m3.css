@@ -23,12 +23,13 @@ html.m3 #app{max-width:600px;background:var(--m3-surface)}
 
 /* 옛 위쪽 줄(로고·이름·내 코드·설정)은 새 앱 바가 대신한다. 요소는 남겨 두어 기존 스크립트가 그대로 동작한다. */
 html.m3 #ai-panel-topbar{display:none!important}
-html.m3 .edge-handle,html.m3 .edge-handle-top{opacity:0}   /* 가장자리 밀기 동작은 그대로, 손잡이 표시만 없앤다 */
+html.m3 .edge-handle,html.m3 .edge-handle-top{opacity:0}
+html.m3 .edge-handle-top{pointer-events:none}   /* 맨 위 가운데는 상단 막대 손잡이가 쓴다 */   /* 가장자리 밀기 동작은 그대로, 손잡이 표시만 없앤다 */
 html.m3 #hondi-version-badge{display:none}
 html.m3.m3-in-app .install-banner{display:none!important}
 
 /* ── 상단 앱 바 ── */
-html.m3 #m3-appbar{flex:none;box-sizing:border-box;height:calc(64px + var(--safe-t,0px));padding:var(--safe-t,0px) 4px 0;display:flex;align-items:center;background:var(--m3-appbar-bg,var(--m3-surface));color:var(--m3-on-surface)}
+html.m3 #m3-appbar{flex:none;box-sizing:border-box;height:calc(64px + var(--safe-t,0px));margin-top:calc((64px + var(--safe-t,0px))*-1*(1 - var(--m3-bar-p,0)));opacity:var(--m3-bar-p,0);transition:margin-top .26s cubic-bezier(.2,0,0,1),opacity .2s;touch-action:none;position:relative;z-index:41;padding:var(--safe-t,0px) 4px 0;display:flex;align-items:center;background:var(--m3-appbar-bg,var(--m3-surface));color:var(--m3-on-surface)}
 html.m3 .m3-ib{position:relative;flex:none;width:48px;height:48px;border:0;border-radius:24px;background:none;color:var(--m3-on-surface);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 html.m3 .m3-ib:active,html.m3 .m3-dest:active .m3-ind{background:var(--m3-ripple)}
 html.m3 #m3-appbar svg,html.m3 #m3-nav svg,html.m3 #m3-people svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -107,7 +108,7 @@ html.m3 .right-menu-overlay,html.m3 .left-menu-overlay,html.m3 .pdv-overlay{over
 html.m3 .right-menu-drawer iframe{background:var(--m3-surface)}
 
 /* ── 스낵바 ── */
-#m3-snack{position:fixed;left:16px;right:16px;bottom:calc(var(--m3-nav-h,80px) + 16px);z-index:10000;max-width:568px;margin:0 auto;box-sizing:border-box;padding:14px 16px;border-radius:4px;background:#2F3441;color:#fff;font:14px/20px 'Noto Sans KR','Pretendard',sans-serif;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
+#m3-snack{position:fixed;left:16px;right:16px;bottom:calc(max(var(--m3-nav-h,80px),72px) + 16px);z-index:10000;max-width:568px;margin:0 auto;box-sizing:border-box;padding:14px 16px;border-radius:4px;background:#2F3441;color:#fff;font:14px/20px 'Noto Sans KR','Pretendard',sans-serif;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .2s,transform .2s}
 #m3-snack.show{opacity:1;transform:none}
 
 /* ── 가로로 넘치지 않게: 본문 폭은 창 폭 − 32 이고 페이지 전체의 가로 스크롤은 없다 ── */
@@ -165,3 +166,54 @@ html.m3.navi-dark #settings-overlay .settings-sheet,html.m3.navi-dark #progress-
 html.m3.navi-dark .settings-sheet input:not([type=color]):not([type=range]),html.m3.navi-dark .settings-sheet select,html.m3.navi-dark .settings-sheet textarea{background:var(--m3-surface-ch);color:var(--m3-on-surface);border-color:var(--m3-outline-v)}
 html.m3.navi-dark .settings-sheet .fs-btn{background:var(--m3-surface-ch);color:var(--m3-on-surface);border-color:var(--m3-outline-v)}
 html.m3.navi-dark .settings-sheet [style*="color:#000"],html.m3.navi-dark .settings-sheet [style*="color:#111"]{color:var(--m3-on-surface)!important}
+
+/* ── 상단 막대 숨김·손잡이 (2026-12-08) ── */
+html.m3.m3-bardrag #m3-appbar{transition:none}
+html.m3.m3-bar-off #m3-appbar{visibility:hidden}
+html.m3,html.m3 body,html.m3 #ai-panel-messages{overscroll-behavior-y:contain}   /* 맨 위에서 아래로 끌어도 브라우저 새로고침이 끼어들지 않게 */
+html.m3 #m3-barzone{flex:none;height:0;position:relative;z-index:40}
+html.m3.m3-peer #m3-barzone{display:none}
+html.m3{--m3-bz-off:0px}
+@media (display-mode:fullscreen){html.m3{--m3-bz-off:16px}}   /* 전체 화면이면 시스템 알림창 끌기 영역 아래에서 시작 */
+html.m3 .m3-bz{position:absolute;left:0;right:0;top:var(--m3-bz-off);height:28px;border:0;padding:0;background:none;display:flex;justify-content:center;align-items:flex-start;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+html.m3 .m3-bz span{display:block;margin-top:8px;width:32px;height:4px;border-radius:2px;background:var(--m3-on-surface-v);opacity:.5}
+html.m3 .m3-bz:focus-visible{outline:2px solid var(--m3-primary);outline-offset:-4px}
+html.m3 #ai-panel-messages{padding-top:calc(24px + var(--m3-bz-off))}   /* 손잡이 칸 아래에서 대화가 시작된다 */
+html.m3.m3-peer #ai-panel-messages{padding-top:8px}
+html.m3 #m3-hint{position:absolute;left:16px;right:16px;top:calc(34px + var(--m3-bz-off));z-index:42;box-sizing:border-box;padding:10px 14px;border-radius:12px;background:var(--m3-primary-container);color:var(--m3-on-primary-container);font-size:calc(.8125rem*var(--hondi-fs,1));line-height:1.45;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+
+/* ── 카메라 앵글 속 나비 로고(누르면 숫자 코드 인식) ── */
+html.m3 .m3-logo{width:48px;height:48px;display:grid;place-items:center}
+html.m3 .m3-logo img{height:19px;width:auto}
+html.m3 .m3-vf{position:relative;width:26px;height:26px;display:grid;place-items:center;color:var(--m3-primary)}
+html.m3 .m3-vf::before{content:"";position:absolute;inset:0;border-radius:7px;
+  background:
+   linear-gradient(currentColor,currentColor) 0 0/7px 1.5px,linear-gradient(currentColor,currentColor) 0 0/1.5px 7px,
+   linear-gradient(currentColor,currentColor) 100% 0/7px 1.5px,linear-gradient(currentColor,currentColor) 100% 0/1.5px 7px,
+   linear-gradient(currentColor,currentColor) 0 100%/7px 1.5px,linear-gradient(currentColor,currentColor) 0 100%/1.5px 7px,
+   linear-gradient(currentColor,currentColor) 100% 100%/7px 1.5px,linear-gradient(currentColor,currentColor) 100% 100%/1.5px 7px;
+  background-repeat:no-repeat}
+html.m3 .m3-vf i{position:absolute;left:3px;right:3px;top:3px;height:1px;background:rgba(200,210,216,.35);pointer-events:none}
+html.m3 .m3-logo.m3-vf-go .m3-vf i{animation:m3sweep 1.6s ease-in-out 1}
+@keyframes m3sweep{0%{top:3px}50%{top:22px}100%{top:3px}}   /* 한 번 왕복하고 틀 윗변에서 멈춘다 */
+
+/* ── 대화 화면: 하단 막대 대신 입력창 왼쪽 네모 버튼 ── */
+html.m3.m3-bare,html.m3.m3-bare.m3-nav-collapsed{--m3-nav-h:0px}
+html.m3.m3-bare #m3-nav{display:none}
+html.m3.m3-bare #ai-panel-input-slot{padding-bottom:calc(12px + var(--safe-b,0px))}
+html.m3 .chat-input-root .m3-inmenu{background:var(--m3-primary-container);color:var(--m3-on-primary-container);border-radius:50%;margin-right:4px}
+html.m3 .chat-input-root .m3-inmenu.open{background:var(--m3-primary);color:var(--m3-on-primary)}
+html.m3 .chat-input-root .m3-inmenu svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.m3 #m3-pop{position:fixed;z-index:10001;display:flex;flex-wrap:wrap;gap:2px;padding:6px;border-radius:24px;background:var(--m3-surface-ch,#3E5666);box-shadow:0 6px 18px rgba(0,0,0,.4);font-family:'Noto Sans KR','Pretendard',sans-serif}
+html.m3 #m3-pop .m3-pi{min-width:64px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;font:500 12px/16px inherit;font-family:inherit;color:var(--m3-on-surface-v,#AAB7BF);cursor:pointer;-webkit-tap-highlight-color:transparent}
+html.m3 #m3-pop .m3-ind{width:56px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+html.m3 #m3-pop svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.m3 #m3-pop .m3-pi[aria-current="page"]{color:var(--m3-on-surface,#E8EDF0);font-weight:700}
+html.m3 #m3-pop .m3-pi[aria-current="page"] .m3-ind{background:var(--m3-primary-container);color:var(--m3-on-primary-container)}
+@media (prefers-reduced-motion:reduce){html.m3 #m3-appbar{transition:none}html.m3 .m3-logo.m3-vf-go .m3-vf i{animation:none}}
+html.m3 #m3-pop .m3-pm{flex:1 0 100%;height:36px;margin-top:2px;border:0;border-top:1px solid var(--m3-outline-v,#4A6472);background:none;font:500 13px/20px inherit;font-family:inherit;color:var(--m3-on-surface-v,#AAB7BF);cursor:pointer}
+/* 입력창 안 단추가 3개로 늘어도 안내 문구가 한 줄에 들어가도록 줄인다 */
+html.m3 .chat-input-root .ci-card{padding:0 6px 0 2px}
+html.m3 .chat-input-root .ci-aux-left .ci-btn,html.m3 .chat-input-root .ci-aux-right .ci-mic-btn{width:36px;height:36px}
+html.m3 .chat-input-root .ci-input{padding:16px 2px}
+html.m3 .chat-input-root .ci-input::placeholder{font-size:calc(.8125rem*var(--hondi-fs,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
