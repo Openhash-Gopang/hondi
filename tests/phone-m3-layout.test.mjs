@@ -153,3 +153,10 @@ test('로고는 카메라 앵글 안에 있고 누르면 숫자 코드 인식이
   assert.ok(!/addEventListener\('click', function \(\) \{ call\('_returnToNavi'\)/.test(js));
   assert.match(css, /\.m3-vf::before/);
 });
+test('숫자 코드 인식 결과는 자동 이동하지 않고 시트의 단추로 연다', () => {
+  assert.match(html, /hsGoProfile\(\)/);
+  assert.ok(!/setTimeout\(\(\) => \{ if \(_profileUrl\) window\.location\.href = _profileUrl; \}, 1200\)/.test(html));
+});
+test('옛 로고 동작(기본 비서로 돌아가기)은 왼쪽 메뉴 "나비" 항목으로 옮겼다', () => {
+  assert.match(menu, /id="mi-navi"[^>]*parent\._returnToNavi/);
+});
