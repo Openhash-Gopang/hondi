@@ -165,7 +165,7 @@ html.m3.navi-dark .navi-color-custom{border-color:var(--m3-outline-v)}
 html.m3.navi-dark #settings-overlay .settings-sheet,html.m3.navi-dark #progress-overlay .settings-sheet{background:var(--m3-surface)}
 html.m3.navi-dark .settings-sheet input:not([type=color]):not([type=range]),html.m3.navi-dark .settings-sheet select,html.m3.navi-dark .settings-sheet textarea{background:var(--m3-surface-ch);color:var(--m3-on-surface);border-color:var(--m3-outline-v)}
 html.m3.navi-dark .settings-sheet .fs-btn{background:var(--m3-surface-ch);color:var(--m3-on-surface);border-color:var(--m3-outline-v)}
-html.m3.navi-dark .settings-sheet [style*="color:#000"],html.m3.navi-dark .settings-sheet [style*="color:#111"]{color:var(--m3-on-surface)!important}
+html.m3.navi-dark .settings-sheet [style*="color:#000"],html.m3.navi-dark .settings-sheet [style*="color:#111"],html.m3.navi-dark .settings-sheet [style*="color:#222"],html.m3.navi-dark .settings-sheet [style*="color:#333"],html.m3.navi-dark .settings-sheet [style*="color:#444"]{color:var(--m3-on-surface)!important}
 
 /* ── 상단 막대 숨김·손잡이 (2026-12-08) ── */
 html.m3.m3-bardrag #m3-appbar{transition:none}
@@ -217,3 +217,16 @@ html.m3 .chat-input-root .ci-card{padding:0 6px 0 2px}
 html.m3 .chat-input-root .ci-aux-left .ci-btn,html.m3 .chat-input-root .ci-aux-right .ci-mic-btn{width:36px;height:36px}
 html.m3 .chat-input-root .ci-input{padding:16px 2px}
 html.m3 .chat-input-root .ci-input::placeholder{font-size:calc(.8125rem*var(--hondi-fs,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── 글자 가독성 보강 (2026-12-08): 설정 시트·계정 삭제 서랍의 옛 회색·붉은 글자, 앰버 단추의 흰 글자 ── */
+html.m3 [style*="background:var(--accent-teal)"],html.m3 [style*="background: var(--accent-teal)"]{color:var(--m3-on-primary)!important}
+html.m3.navi-dark .settings-sheet [style*="#6b6b6b"],html.m3.navi-dark .settings-sheet [style*="#888"],html.m3.navi-dark .settings-sheet [style*="#999"],
+html.m3.navi-dark .settings-sheet [style*="#9ca3af"],html.m3.navi-dark .settings-sheet [style*="#aaa"],html.m3.navi-dark .settings-sheet [style*="#777"],
+html.m3.navi-dark .settings-sheet [style*="#666"],html.m3.navi-dark .settings-sheet [style*="#555"],
+html.m3.navi-dark .account-delete-drawer [style*="#888"],html.m3.navi-dark .account-delete-drawer [style*="#6b7280"],html.m3.navi-dark .account-delete-drawer [style*="#9ca3af"]{color:var(--m3-on-surface-v)!important}
+html.m3.navi-dark .account-delete-drawer{background:var(--m3-surface);color:var(--m3-on-surface)}
+html.m3.navi-dark .account-delete-drawer .sheet-title{color:#FF8A80!important}
+html.m3.navi-dark .account-delete-drawer input{background:var(--m3-surface-ch)!important;color:var(--m3-on-surface)!important;border-color:var(--m3-outline-v)!important}
+html.m3.navi-dark .account-delete-drawer #ad-error{color:#FF8A80!important}
+html.m3 #btn-account-delete-confirm{color:#fff}
+html.m3 #btn-account-delete-confirm:disabled{background:#B91C1C!important;opacity:.45;color:#fff}

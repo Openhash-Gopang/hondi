@@ -66,7 +66,7 @@ u.searchParams.delete('fcm');history.replaceState(history.state,'',u.pathname+u.
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <script src="/assets/hondi-fontscale.js"></script>
-<script src="/assets/navi-theme.js?v=20261207b"></script>
+<script src="/assets/navi-theme.js?v=20261208a"></script>
 <script src="/assets/navi-pinch.js?v=20261207a"></script>
 <script src="/src/pwa/install-gate.js?v=20261208a"></script>
 
@@ -1397,7 +1397,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 <!-- 2026-07-23 — 공용 입력창 모듈(chat-input.js)이 쓰는 색-중립 스타일.
      테마(파랑)는 mountChatInput() 호출부에서 THEME_HONDI_BLUE로 지정한다. -->
 <link rel="stylesheet" href="/assets/chat-input.css">
-<link rel="stylesheet" href="/assets/phone-m3.css?v=20261208a">
+<link rel="stylesheet" href="/assets/phone-m3.css?v=20261208b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
 <link rel="stylesheet" href="/assets/account-google.css?v=20261207a">
@@ -1805,8 +1805,8 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
 <div class="account-delete-overlay" id="account-delete-overlay">
   <div class="account-delete-backdrop" onclick="closeAccountDelete()"></div>
   <div class="account-delete-drawer">
-    <div class="sheet-title" style="color:#ef4444;padding:0 16px">계정 삭제</div>
-    <div style="padding:8px 16px 4px;font-size:calc(0.75rem*var(--hondi-fs,1));color:#888;line-height:1.7">
+    <div class="sheet-title" style="color:#dc2626;padding:0 16px">계정 삭제</div>
+    <div style="padding:8px 16px 4px;font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280;line-height:1.7">
       서버에는 전화번호·아이디처럼 사용자를 서로 연결하는 정보만 있고,
       대화·기록은 이 기기에만 저장돼 있어요. 계정을 삭제해도 이 기기의
       기록은 지워지지 않으니, 같은 번호로 다시 가입하면 지금 상태로
@@ -1840,7 +1840,7 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
       </button>
       <button onclick="closeAccountDelete()"
         style="width:100%;padding:12px;margin:8px 0 4px;border:none;background:transparent;
-               color:#888;font-size:calc(0.8125rem*var(--hondi-fs,1));font-family:inherit;cursor:pointer">
+               color:#6b7280;font-size:calc(0.8125rem*var(--hondi-fs,1));font-family:inherit;cursor:pointer">
         취소
       </button>
     </div>
