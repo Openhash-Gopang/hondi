@@ -108,18 +108,39 @@ function _render(state) {
   try { el.querySelector('#notify-gate-go').focus({ preventScroll: true }); } catch {}
 }
 
+// 2026-12-08(주피터 지시): "알림을 받겠습니까? 네/아니오" 카드는 더 띄우지 않는다 — 설치 창과 따로 묻지 않고, 브라우저의 알림 허용 창만 한 번 연다.
+//  · 브라우저 탭에서 앱 설치가 필요한 동안은 설치 흐름(install-gate.js)이 알림까지 함께 처리하므로 여기서는 기다린다.
+//  · 이미 설치된 앱/창에서 허용만 남았다면, 사용자가 화면을 처음 누르는 순간(사용자 동작이 있어야 허용 창이 열린다) 허용 창을 연다.
+//  · 차단('denied') 상태는 풀어야 하는 방법을 알려야 하므로 안내 카드를 그대로 쓴다.
+let _silentArmed = false;
+function _askOnFirstTap() {
+  if (_silentArmed) return; _silentArmed = true;
+  const go = async () => {
+    document.removeEventListener('pointerup', go, true); _silentArmed = false;
+    try {
+      if (Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
+      if (Notification.permission === 'granted' && _me()) await _subscribe(_me());
+    } catch {}
+  };
+  document.addEventListener('pointerup', go, true);
+}
+function _installFlowPending() {
+  try { return !!window.__naviInstallFlow || document.documentElement.classList.contains('navi-need-pwa'); } catch { return false; }
+}
+
 export async function checkNotifyGate() {
   try {
     if (_inDesktopApp() || !_supported() || !_me() || _loginOpen()) return;
+    if (_installFlowPending()) return;
     let skip = 0; try { skip = Number(sessionStorage.getItem(SKIP_KEY)) || 0; } catch {}
     if (Date.now() < skip) return;
     if (Notification.permission === 'granted') {
       if (await _hasSub()) { _remove(); _renderSoundGuide(); return; }
       const r = await _subscribe(_me());           // 허용돼 있는데 구독만 없는 경우 — 조용히 맞춘다
       if (r.ok || (await _hasSub())) { _remove(); return; }
-      _render('default'); return;                    // 맞추지 못하면 안내를 띄워 다시 시도하게 한다
+      _askOnFirstTap(); return;                      // 맞추지 못하면 다음 화면 누름에서 다시 시도한다
     }
-    _render(Notification.permission === 'denied' ? 'denied' : 'default');
+    if (Notification.permission === 'denied') _render('denied'); else _askOnFirstTap();
   } catch { /* 안내 실패가 앱을 막지 않는다 */ }
 }
 

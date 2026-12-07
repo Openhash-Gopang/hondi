@@ -41,7 +41,100 @@
   document.head.appendChild(st);
   document.documentElement.classList.add('navi-need-pwa');
 
-  function build() {
+  /* ── 2026-12-08(주피터 지시): 설치·알림 팝업은 크롬의 '나비 설치' 창 하나로 통일한다 ──
+   * 안드로이드 크롬에서는 우리 안내 시트와 "알림을 받겠습니까?" 카드를 띄우지 않는다. 설치 창은 사용자의 손길이 있어야 열리므로
+   * 로그인 뒤 처음 화면을 누르는 순간 바로 크롬 설치 창을 연다. 승인하면 진행 상황(설치→알림→앱 전환)을 간단히 보이고,
+   * 알림 허용·푸시 등록까지 마친 뒤 설치된 앱으로 전환을 시도하고 이 브라우저 탭을 닫는다.
+   * 크롬이 설치 창을 줄 수 없는 폰(삼성 차단·이미 설치 등)에서는 4초 뒤 예전 안내 시트가 그대로 나온다. */
+  var NATIVE = !isIOS && !inApp;
+  var flowBusy = false;
+  function authed() { return !!(document.body && document.body.classList.contains('gopang-authed')); }
+  function canInstall() { return typeof window.naviCanInstall === 'function' && window.naviCanInstall(); }
+  function pill(text) {
+    var el = document.getElementById('navi-gate-pill');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'navi-gate-pill'; el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:2147482999;max-width:568px;margin:0 auto;box-sizing:border-box;padding:14px 16px;border-radius:12px;background:#344955;color:#F8FAFB;font:500 14px/20px "Noto Sans KR",Pretendard,sans-serif;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+  function progress(step, total, text) {
+    var el = document.getElementById('navi-gate-progress');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'navi-gate-progress'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-live', 'polite');
+      el.style.cssText = 'position:fixed;inset:0;z-index:2147483001;background:rgba(27,31,42,.55);display:flex;align-items:flex-end;justify-content:center;font-family:"Noto Sans KR",Pretendard,sans-serif';
+      el.innerHTML = '<div style="box-sizing:border-box;width:100%;max-width:600px;background:#2A3B46;color:#F8FAFB;border-radius:28px 28px 0 0;padding:24px 24px calc(28px + env(safe-area-inset-bottom,0px))">' +
+        '<div style="font:500 20px/28px inherit;font-family:inherit;margin-bottom:6px">나비 앱을 준비하고 있습니다</div>' +
+        '<div id="navi-gate-ptxt" style="font-size:14px;line-height:20px;color:#D3DBE0;margin-bottom:16px"></div>' +
+        '<div style="height:6px;border-radius:3px;background:#4A6472;overflow:hidden"><div id="navi-gate-pbar" style="height:100%;width:0;background:#FAAB1A;border-radius:3px;transition:width .4s"></div></div>' +
+        '<div id="navi-gate-pact" style="margin-top:16px"></div></div>';
+      document.body.appendChild(el);
+    }
+    document.getElementById('navi-gate-ptxt').textContent = text;
+    document.getElementById('navi-gate-pbar').style.width = Math.round(step / total * 100) + '%';
+  }
+  function finishManual(msg) {
+    var a = document.getElementById('navi-gate-pact'); if (!a) return;
+    document.getElementById('navi-gate-ptxt').textContent = msg;
+    a.innerHTML = '<button id="navi-gate-close" style="width:100%;height:48px;border:0;border-radius:24px;background:#FAAB1A;color:#2A1F00;font:700 15px inherit;font-family:inherit;cursor:pointer">이 탭 닫기</button>';
+    document.getElementById('navi-gate-close').onclick = function () { try { window.close(); } catch (e) {} };
+  }
+  function me() { try { return JSON.parse(localStorage.getItem('gopang_user_v4') || 'null'); } catch (e) { return null; } }
+  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, ms); })]); }
+  async function startFlow() {
+    if (flowBusy) return; flowBusy = true; window.__naviInstallFlow = true; pill('');
+    var outcome = null;
+    try { outcome = await window.naviInstall(); } catch (e) { outcome = null; }
+    if (outcome !== 'accepted') {          // 설치 창을 닫았거나 열지 못했다 — 예전 안내 시트(건너뛰기 포함)로
+      flowBusy = false; window.__naviInstallFlow = false; fallback(); return;
+    }
+    progress(1, 3, '앱을 설치했습니다. 알림을 설정하는 중…');
+    try {
+      if (typeof Notification !== 'undefined') {
+        if (Notification.permission === 'default') await withTimeout(Notification.requestPermission().catch(function () {}), 30000);
+        var u = me();
+        if (Notification.permission === 'granted' && u && u.ipv6) {
+          var m = await import('/src/gopang/services/push.js');
+          await withTimeout(m.requestPushSubscription(u.ipv6), 10000);
+        }
+      }
+    } catch (e) { /* 알림 설정이 안 돼도 설치는 끝났다 — 앱에서 다시 설정할 수 있다 */ }
+    progress(2, 3, '알림을 설정했습니다. 앱으로 전환하는 중…');
+    var left = false;
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') left = true; });
+    try { location.href = 'intent://naviweb.kr/webapp.html#Intent;scheme=https;action=android.intent.action.VIEW;end'; } catch (e) {}
+    setTimeout(function () {
+      progress(3, 3, '');
+      try { document.documentElement.classList.remove('navi-need-pwa'); } catch (e) {}
+      if (left) { try { window.close(); } catch (e) {} }
+      // 탭을 스크립트로 닫을 수 있는지는 브라우저가 정한다 — 안 닫히면 닫기 단추와 안내를 보인다
+      setTimeout(function () { finishManual('설치가 끝났습니다. 바탕화면의 나비 아이콘으로 열어 주세요. 이 탭은 닫아도 됩니다.'); }, 800);
+    }, 2200);
+  }
+  var armed = false;
+  function arm() {
+    if (armed || flowBusy) return; armed = true;
+    pill('화면을 한 번 누르면 나비 앱 설치 창이 열립니다');
+    var go = function () { document.removeEventListener('pointerup', go, true); armed = false; startFlow(); };
+    document.addEventListener('pointerup', go, true);
+  }
+  var fellBack = false;
+  function fallback() { if (fellBack) return; fellBack = true; pill(''); build(true); }
+  function nativeBoot() {
+    var t0 = Date.now();
+    (function tick() {
+      if (!authed()) { setTimeout(tick, 500); t0 = Date.now(); return; }
+      if (canInstall()) { arm(); return; }
+      if (Date.now() - t0 > 4000) { fallback(); return; }
+      setTimeout(tick, 300);
+    })();
+    window.addEventListener('navi:install-ready', function () { if (authed() && !fellBack) arm(); });
+  }
+
+  function build(force) {
+    if (NATIVE && !force) { nativeBoot(); return; }
     if (document.getElementById('navi-pwa-gate')) return;
     var el = document.createElement('div');
     el.id = 'navi-pwa-gate';
@@ -81,5 +174,5 @@
       if (ib) ib.style.display = 'none';
     });
   }
-  if (document.body) build(); else document.addEventListener('DOMContentLoaded', build);
+  if (document.body) build(); else document.addEventListener('DOMContentLoaded', function () { build(); });
 })();

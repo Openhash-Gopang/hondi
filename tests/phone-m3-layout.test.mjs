@@ -121,7 +121,7 @@ test('설치 안내: 전체 화면 보라색 대신 M3 하단 시트(뒤에 메�
   assert.match(gate, /align-items:flex-end/);
   assert.match(gate, /id="navi-gate-skip"/);
   assert.match(gate, /height:56px/);
-  assert.match(rd('webapp.html'), /install-gate\.js\?v=20261207b/);
+  assert.match(rd('webapp.html'), /install-gate\.js\?v=20261208a/);
 });
 
 test('하단 패널: 손잡이로 끌어올리고 내리며, 접힘 상태를 기억한다', () => {
@@ -159,4 +159,17 @@ test('숫자 코드 인식 결과는 자동 이동하지 않고 시트의 단추
 });
 test('옛 로고 동작(기본 비서로 돌아가기)은 왼쪽 메뉴 "나비" 항목으로 옮겼다', () => {
   assert.match(menu, /id="mi-navi"[^>]*parent\._returnToNavi/);
+});
+test('설치·알림 팝업은 크롬 설치 창 하나로 통일: 첫 터치에 설치 창, 승인 뒤 진행 표시·알림·앱 전환·탭 닫기', () => {
+  assert.match(gate, /var NATIVE = !isIOS && !inApp/);
+  assert.match(gate, /window\.naviInstall\(\)/);                       // 설치 창은 사용자 터치 안에서 연다
+  assert.match(gate, /addEventListener\('pointerup', go, true\)/);
+  assert.match(gate, /Notification\.requestPermission/);              // 알림은 같은 흐름 안에서
+  assert.match(gate, /intent:\/\/naviweb\.kr\/webapp\.html/);         // 설치된 앱으로 전환 시도
+  assert.match(gate, /window\.close\(\)/);                            // 탭 닫기
+  assert.match(gate, /function fallback\(\)/);                        // 설치 창을 못 주는 폰은 예전 시트
+  const ng = rd('src/gopang/ui/notify-gate.js');
+  assert.match(ng, /_askOnFirstTap\(\)/);
+  assert.doesNotMatch(ng, /_render\('default'\)/);                    // '알림을 받겠습니까?' 카드는 더 띄우지 않는다
+  assert.match(rd('src/pwa/gopang-pwa.js'), /window\.naviInstall = installPWA/);
 });
