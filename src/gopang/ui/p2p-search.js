@@ -26,37 +26,37 @@ export function openSearch(prefillQuery) {
   overlay.id = '_search-overlay';
   overlay.style.cssText = [
     'position:fixed;inset:0;z-index:9998',
-    'background:rgba(0,0,0,0.4)',
+    'background:rgba(27,31,42,.4)',
     'display:flex;align-items:flex-start;justify-content:center',
     'padding:60px 16px 16px;box-sizing:border-box',
   ].join(';');
 
   overlay.innerHTML = `
-    <div style="background:#fff;border-radius:20px;width:100%;max-width:400px;
+    <div style="background:var(--m3-surface,#FAFBFF);border-radius:28px;width:100%;max-width:400px;
                 box-sizing:border-box;overflow:hidden;
-                box-shadow:0 8px 32px rgba(0,0,0,0.18)">
+                box-shadow:0 8px 32px rgba(0,0,0,0.2)">
 
       <!-- 헤더 -->
       <div style="display:flex;align-items:center;padding:16px 20px;
-                  border-bottom:1px solid #f0f0f0">
-        <span style="font-size:calc(0.9375rem*var(--hondi-fs,1));font-weight:600;color:#111827;flex:1">사용자 검색</span>
+                  border-bottom:0">
+        <span style="font-size:calc(0.9375rem*var(--hondi-fs,1));font-weight:500;color:var(--m3-on-surface,#161A22);flex:1">사용자 검색</span>
         <button id="_search-close"
           style="border:none;background:none;font-size:calc(1.25rem*var(--hondi-fs,1));cursor:pointer;
-                 color:#9ca3af;padding:0 4px">✕</button>
+                 color:var(--m3-on-surface-v,#484E5B);padding:0 4px">✕</button>
       </div>
 
       <!-- 검색 입력 -->
       <div style="padding:16px 20px 8px">
         <div style="display:flex;align-items:center;
-                    border:1px solid #e5e7eb;border-radius:12px;
-                    background:#f9fafb;overflow:hidden" id="_sq-field">
+                    border:0;border-radius:28px;
+                    background:var(--m3-surface-ch,#E7EAF1);overflow:hidden" id="_sq-field">
           <input id="_sq-input" type="text" placeholder="이름, 이메일 ID 또는 전화번호를 정확히 입력"
             style="flex:1;padding:0 14px;height:48px;border:none;background:transparent;
-                   font-size:calc(0.9375rem*var(--hondi-fs,1));font-family:inherit;outline:none;color:#111827;min-width:0"
+                   font-size:calc(0.9375rem*var(--hondi-fs,1));font-family:inherit;outline:none;color:var(--m3-on-surface,#161A22);min-width:0"
             autocomplete="off"/>
           <button id="_sq-btn"
             style="padding:0 16px;height:48px;border:none;background:transparent;
-                   cursor:pointer;color:#1A73E8;font-size:calc(0.875rem*var(--hondi-fs,1));font-weight:600">
+                   cursor:pointer;color:var(--m3-primary,#2563EB);font-size:calc(0.875rem*var(--hondi-fs,1));font-weight:600">
             검색
           </button>
         </div>
@@ -64,8 +64,8 @@ export function openSearch(prefillQuery) {
 
       <div style="padding:0 20px 8px">
         <button id="_sq-contacts" type="button"
-          style="width:100%;height:40px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;
-                 color:#1A73E8;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;cursor:pointer">
+          style="width:100%;height:40px;border:0;border-radius:20px;background:var(--m3-primary-container,#D8E2F8);
+                 color:var(--m3-on-primary-container,#071E4F);font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;cursor:pointer">
           📇 연락처에서 찾기·초대하기
         </button>
       </div>
@@ -88,7 +88,7 @@ export function openSearch(prefillQuery) {
   overlay.addEventListener('click', e => { if (e.target === overlay) _closeSearch(); });
 
   // 포커스
-  input.addEventListener('focus', () => field.style.borderColor = '#1A73E8');
+  input.addEventListener('focus', () => field.style.borderColor = 'var(--m3-primary,#2563EB)');
   input.addEventListener('blur',  () => field.style.borderColor = '#e5e7eb');
 
   // 입력 중 자동 검색은 하지 않는다 — 정확 일치 조회는 시간당 한도가 있어, 검색 버튼·Enter 때만 조회한다.
@@ -176,7 +176,7 @@ function _rememberKnownPhone(user, e164) {
   try { if (user && user.guid && e164) localStorage.setItem('navi_known_phone_' + user.guid, JSON.stringify({ e164, ts: Date.now() })); } catch {}
 }
 const _esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const _INVITE_BTN_STYLE = 'display:inline-block;padding:6px 14px;background:#fff;color:#1A73E8;border:1px solid #1A73E8;border-radius:8px;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;text-decoration:none;flex-shrink:0';
+const _INVITE_BTN_STYLE = 'display:inline-block;padding:6px 14px;background:#fff;color:var(--m3-primary,#2563EB);border:1px solid var(--m3-primary,#2563EB);border-radius:8px;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;text-decoration:none;flex-shrink:0';
 async function _fillInviteButton(el, e164) {
   if (!el) return;
   const inv = await _loadInvite();
@@ -222,7 +222,7 @@ async function _searchContacts(resultsEl) {
   mine.forEach((x, i) => {
     const u = member.get(x.e164);
     html += rowHtml(`<b>${_esc(x.name || u.nickname)}</b>${u.nickname && u.nickname !== x.name ? ` <span style="${sub}">${_esc(u.nickname)}</span>` : ''}`,
-      `<button data-m="${i}" style="padding:6px 14px;background:#1A73E8;color:#fff;border:none;border-radius:8px;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;cursor:pointer;flex-shrink:0">대화</button>`);
+      `<button data-m="${i}" style="padding:6px 14px;background:var(--m3-primary,#2563EB);color:#fff;border:none;border-radius:8px;font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;cursor:pointer;flex-shrink:0">대화</button>`);
   });
   if (others.length) html += `<div style="padding:8px 20px;${sub}">초대하기 · 가입하면 초대한 분께 1,000 GDC</div>`;
   others.forEach((x, i) => { html += rowHtml(_esc(x.name || x.e164), `<span data-i="${i}"></span>`); });
@@ -253,7 +253,7 @@ function _renderUserCard(u) {
         </div>
       </div>
       <button data-connect="${data}"
-        style="padding:6px 14px;background:#1A73E8;color:#fff;
+        style="padding:6px 14px;background:var(--m3-primary,#2563EB);color:#fff;
                border:none;border-radius:8px;font-size:calc(0.8125rem*var(--hondi-fs,1));
                font-weight:600;cursor:pointer;flex-shrink:0">
         대화
