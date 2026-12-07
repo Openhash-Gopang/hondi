@@ -69,9 +69,15 @@
     t.meBg = t.container; t.meTxt = t.onContainer; t.aiBg = t.surfaceCh; t.dark_ui = false;
     return t;
   }
+  /* 흰 바탕 위에 올리는 강조색 글자(탭·글자 버튼) — 앰버처럼 밝은 색은 4.5:1 이 되도록 어둡게 섞는다 */
+  function ink(h) {
+    var rgb = parse(h); if (!rgb) return h;
+    for (var i = 0; i < 20 && lum(rgb) > .18; i++) rgb = rgb.map(function (v) { return Math.round(v * .94); });
+    return '#' + rgb.map(function (v) { var t = v.toString(16); return t.length < 2 ? '0' + t : t; }).join('').toUpperCase();
+  }
   function apply(mode, hexv) {
     var t = resolve(mode, hexv), st = document.documentElement.style, set = function (k, v) { st.setProperty(k, v); };
-    set('--m3-primary', t.primary); set('--m3-on-primary', t.onPrimary); set('--m3-primary-dk', t.dark);
+    set('--m3-primary', t.primary); set('--m3-on-primary', t.onPrimary); set('--m3-primary-dk', t.dark); set('--m3-primary-ink', ink(t.primary));
     set('--m3-primary-container', t.container); set('--m3-on-primary-container', t.onContainer);
     set('--m3-surface', t.surface); set('--m3-surface-c', t.surfaceC); set('--m3-surface-ch', t.surfaceCh);
     set('--m3-on-surface', t.onSurface); set('--m3-on-surface-v', t.onSurfaceV); set('--m3-outline-v', t.outlineV);

@@ -173,3 +173,13 @@ test('설치·알림 팝업은 크롬 설치 창 하나로 통일: 첫 터치에
   assert.doesNotMatch(ng, /_render\('default'\)/);                    // '알림을 받겠습니까?' 카드는 더 띄우지 않는다
   assert.match(rd('src/pwa/gopang-pwa.js'), /window\.naviInstall = installPWA/);
 });
+test('글자 가독성: 앰버 위 글자는 어둡게, 흰 바탕 위 앰버 글자는 진하게, 옛 어두운 글자는 어두운 테마에서 밝게', () => {
+  const th = rd('assets/navi-theme.js'), mp = rd('assets/material-popup.css'), auth = rd('src/gopang/core/auth.js');
+  assert.match(th, /--m3-primary-ink/);
+  assert.match(mp, /\.mp-btn-primary\{[^}]*color:var\(--m3-on-primary,#fff\)/);
+  assert.match(auth, /md-tab\[aria-selected="true"\]\{color:var\(--m3-primary-ink/);
+  assert.doesNotMatch(auth, /color:#9ca3af/);
+  assert.match(css, /style\*="color:#333"/);
+  assert.match(css, /account-delete-drawer \.sheet-title\{color:#FF8A80/);
+  assert.match(th, /onSurface: '#F8FAFB'/);
+});

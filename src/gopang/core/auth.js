@@ -1642,7 +1642,7 @@ function _showPhonePopupLegacy(resolve) {
         #_mode-tabs .md-tab:active{background:rgba(0,121,107,.16)}
         #_mode-tabs .md-tab::after{content:"";position:absolute;left:18%;right:18%;bottom:0;height:3px;border-radius:3px 3px 0 0;
           background:var(--m3-primary,#2563EB);transform:scaleX(0);transition:transform .2s cubic-bezier(.2,0,0,1)}
-        #_mode-tabs .md-tab[aria-selected="true"]{color:var(--m3-primary,#2563EB)}
+        #_mode-tabs .md-tab[aria-selected="true"]{color:var(--m3-primary-ink,var(--m3-primary,#2563EB))}
         #_mode-tabs .md-tab[aria-selected="true"]::after{transform:scaleX(1)}
       </style>
       <div id="_mode-tabs" role="tablist">
@@ -1660,7 +1660,7 @@ function _showPhonePopupLegacy(resolve) {
                      flex-shrink:0;display:flex;align-items:center;gap:4px;font-family:inherit">
               <span id="_flag-icon" style="display:none">🇰🇷</span>
               <span id="_dial-code" style="font-size:calc(0.875rem*var(--hondi-fs,1));color:#111827">+82</span>
-              <span style="font-size:calc(0.5625rem*var(--hondi-fs,1));color:#9ca3af">▼</span>
+              <span style="font-size:calc(0.5625rem*var(--hondi-fs,1));color:#6b7280">▼</span>
             </button>
             <div id="_kr-areatype-row" style="display:none;flex-shrink:0">
               <button id="_kr-areatype-btn" type="button"
@@ -1668,7 +1668,7 @@ function _showPhonePopupLegacy(resolve) {
                        background:transparent;cursor:pointer;font-family:inherit;font-size:calc(0.875rem*var(--hondi-fs,1));
                        color:#111827;display:flex;align-items:center;gap:4px">
                 <span id="_kr-areatype-label">010</span>
-                <span style="font-size:calc(0.5625rem*var(--hondi-fs,1));color:#9ca3af">▼</span>
+                <span style="font-size:calc(0.5625rem*var(--hondi-fs,1));color:#6b7280">▼</span>
               </button>
             </div>
             <input id="_phone-input" type="tel" aria-label="전화번호" maxlength="8"
@@ -1734,7 +1734,7 @@ function _showPhonePopupLegacy(resolve) {
         </div>
       </div>
       <div id="_mid-error" class="mp-error" style="display:none"></div>
-      <div id="_mid-hint" style="font-size:calc(0.75rem*var(--hondi-fs,1));color:#9ca3af;padding:0 4px;margin-bottom:0;line-height:1.6"></div>
+      <div id="_mid-hint" style="font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280;padding:0 4px;margin-bottom:0;line-height:1.6"></div>
       <!-- 이메일 ID를 정하면 메일 주소와 프로필 주소가 함께 정해진다(2026-11-15) -->
       <div id="_addr-box" style="display:none;background:#f3f4f6;border-radius:10px;padding:6px 14px;margin:0 0 10px">
         <div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0"><span style="font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280;white-space:nowrap;flex-shrink:0">메일</span><span id="_addr-mail" style="font-size:calc(0.8125rem*var(--hondi-fs,1));font-weight:600;color:#111827;min-width:0;overflow-wrap:anywhere;text-align:right"></span></div>
@@ -1759,7 +1759,7 @@ function _showPhonePopupLegacy(resolve) {
         class="mp-btn mp-btn-primary">
         시작하기
       </button>
-      <div id="_terms-line" style="font-size:calc(0.6875rem*var(--hondi-fs,1));color:#9ca3af;text-align:center;margin-top:12px;white-space:nowrap">
+      <div id="_terms-line" style="font-size:calc(0.6875rem*var(--hondi-fs,1));color:#6b7280;text-align:center;margin-top:12px;white-space:nowrap">
         시작하면 <span onclick="window.openTermsOfUse&&window.openTermsOfUse()" style="color:#6b7280;text-decoration:underline;cursor:pointer">이용 약정서</span>에 동의한 것으로 봅니다.
       </div>
       <span id="_handle-preview" style="display:none"></span>
@@ -1906,7 +1906,7 @@ function _showPhonePopupLegacy(resolve) {
         <span style="font-size:calc(1.25rem*var(--hondi-fs,1));flex-shrink:0;width:28px;text-align:center">${c.flag}</span>
         <span style="flex:1;color:#111827;font-size:calc(0.875rem*var(--hondi-fs,1))">${c.name}</span>
         <span style="color:#6b7280;font-size:calc(0.75rem*var(--hondi-fs,1));margin-right:4px">${key}</span>
-        <span style="color:#9ca3af;font-size:calc(0.875rem*var(--hondi-fs,1))">${c.code}</span>
+        <span style="color:#6b7280;font-size:calc(0.875rem*var(--hondi-fs,1))">${c.code}</span>
       </div>`).join('');
 
     listEl.querySelectorAll('[data-country]').forEach(el => {
@@ -2067,8 +2067,8 @@ function _showPhonePopupLegacy(resolve) {
     clearTimeout(_midTimer);
     const v = midInput.value.trim().toLowerCase();
     _updateAddrBox();
-    if (v.length < 3) { midHint.innerHTML = v ? '<span style="color:#9ca3af">3자 이상 입력해 주세요.</span>' : ''; return; }
-    midHint.innerHTML = '<span style="color:#9ca3af">확인 중…</span>';
+    if (v.length < 3) { midHint.innerHTML = v ? '<span style="color:#6b7280">3자 이상 입력해 주세요.</span>' : ''; return; }
+    midHint.innerHTML = '<span style="color:#6b7280">확인 중…</span>';
     _midTimer = setTimeout(async () => {
       const c = await _checkMailIdAvailable(v);
       if (midInput.value.trim().toLowerCase() !== v) return;   // 그 사이 입력이 바뀌었으면 옛 결과는 버린다
@@ -2090,7 +2090,7 @@ function _showPhonePopupLegacy(resolve) {
     if (!nickHintEl) {
       nickHintEl = document.createElement('div');
       nickHintEl.id = '_nick-hint';
-      nickHintEl.style.cssText = 'font-size:calc(0.75rem*var(--hondi-fs,1));color:#9ca3af;padding:0 4px;margin-bottom:0;line-height:1.6';
+      nickHintEl.style.cssText = 'font-size:calc(0.75rem*var(--hondi-fs,1));color:#6b7280;padding:0 4px;margin-bottom:0;line-height:1.6';
       nickErr.insertAdjacentElement('afterend', nickHintEl);
     }
     if (nick.length < 2) { nickHintEl.innerHTML = ''; return; }

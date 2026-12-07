@@ -622,7 +622,7 @@ html.m3:root:root{--teal:var(--m3-primary,#2563EB);--teal-d:var(--m3-on-primary-
   --ink:var(--m3-on-surface,#1B1F2A);--mut:var(--m3-on-surface-v,#4A5062);--faint:color-mix(in srgb,var(--m3-on-surface-v,#4A5062) 70%,var(--m3-surface,#FAFBFF));--line:var(--m3-outline-v,#C5CAD8);--bg:var(--m3-surface,#FAFBFF);--card:var(--m3-surface-c,#EEF1F8);--soft:var(--m3-surface-ch,#E6EAF3);--r:16px}
 html.m3 body{font-family:'Noto Sans KR',Pretendard,-apple-system,sans-serif;background:var(--bg)}
 /* 어두운 테마: 앰버 글자가 카드색 위에서 4.0 대비라 흐리다 — 연한 앰버로 올린다 */
-html.m3.navi-dark .btn:not(.pri){color:var(--m3-on-primary-container,#FFD98A)}
+html.m3 .btn:not(.pri),html.m3 .seg button:not([aria-pressed=true]){color:var(--m3-on-primary-container,#FFD98A)}
 /* ── 금고 두 줄 메뉴: 윗줄=메인(채워진 알약, 크게) / 아랫줄=서브(밑줄 탭, 띠 배경) + 오른쪽·왼쪽에 더 있음 표시 (2026-12-08) ── */
 html.m3 .head .seg,html.m3 .head .btn{height:44px}
 html.m3 .head .seg button{height:42px;font-size:14px;font-weight:600;padding:0 20px}
