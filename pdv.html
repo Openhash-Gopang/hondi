@@ -619,7 +619,7 @@ html.embed .bot{position:absolute;bottom:auto;right:20px}
 /* ── 2026-12-07(주피터 지시): 폰 화면 Material 3 — 금고. 부모 화면이 새 레이아웃(html.m3)일 때만 ── */
 .m3-back{display:none}
 html.m3:root:root{--teal:var(--m3-primary,#2563EB);--teal-d:var(--m3-on-primary-container,#071E4F);--teal-l:var(--m3-primary,#2563EB);--sky:var(--m3-primary-container,#D8E2F8);--sky-l:var(--m3-surface-c,#F0F2F7);--bar:var(--m3-surface-ch,#E7EAF1);--bar-line:rgba(255,255,255,.6);
-  --ink:#1B1F2A;--mut:#4A5062;--faint:#6B7185;--line:#C5CAD8;--bg:#FAFBFF;--card:#EEF1F8;--soft:#E6EAF3;--r:16px}
+  --ink:var(--m3-on-surface,#1B1F2A);--mut:var(--m3-on-surface-v,#4A5062);--faint:color-mix(in srgb,var(--m3-on-surface-v,#4A5062) 70%,var(--m3-surface,#FAFBFF));--line:var(--m3-outline-v,#C5CAD8);--bg:var(--m3-surface,#FAFBFF);--card:var(--m3-surface-c,#EEF1F8);--soft:var(--m3-surface-ch,#E6EAF3);--r:16px}
 html.m3 body{font-family:'Noto Sans KR',Pretendard,-apple-system,sans-serif;background:var(--bg)}
 html.m3 .wrap{max-width:none;padding:0 16px 24px}
 html.m3 .m3-back{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin-left:-12px;border:0;border-radius:24px;background:none;color:var(--ink);cursor:pointer}
@@ -629,6 +629,9 @@ html.m3 .head h1{font-size:22px;line-height:28px;font-weight:500;letter-spacing:
 html.m3 .card{border:0;padding:16px}
 html.m3 .btn,html.m3 .seg button,html.m3 .search{min-height:40px}
 html.m3 .tab{height:48px}
+html.m3:root:root:root{--bg:var(--m3-surface,#FAFBFF);--btn-rest:var(--m3-surface-ch,#E6EAF3)}
+html.m3 .btn.pri,html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg button[aria-pressed=true],html.m3 .feat,html.m3 .dupont .res,html.m3 .brand .lg,html.m3 .fab,html.m3 .bot-av,html.m3 .msg.me,html.m3 .ib-send{color:var(--m3-on-primary,#fff)}
+html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg button[aria-pressed=true]{background:var(--m3-primary,#2563EB)}
 </style>
 </head>
 <body>

@@ -66,7 +66,7 @@ u.searchParams.delete('fcm');history.replaceState(history.state,'',u.pathname+u.
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <script src="/assets/hondi-fontscale.js"></script>
-<script src="/assets/navi-theme.js?v=20261207a"></script>
+<script src="/assets/navi-theme.js?v=20261207b"></script>
 <script src="/assets/navi-pinch.js?v=20261207a"></script>
 <script src="/src/pwa/install-gate.js?v=20261207b"></script>
 
@@ -1072,7 +1072,7 @@ body.gopang-authed #gopang-auth-gate{display:none}
 /* 앱 색상 패널(2026-12-07) */
 .navi-swatches{display:flex;flex-wrap:wrap;gap:12px}
 .navi-sw{width:40px;height:40px;border-radius:50%;border:0;padding:0;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent}
-.navi-sw[aria-checked="true"]{box-shadow:0 0 0 3px #fff,0 0 0 5px var(--m3-primary,#2563EB)}
+.navi-sw[aria-checked="true"]{box-shadow:0 0 0 3px #fff,0 0 0 5px #1b1f2a}
 .navi-sw[aria-checked="true"]::after{content:"";position:absolute;left:13px;top:9px;width:8px;height:15px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
 .navi-color-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .navi-color-custom{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 8px;border:1px solid var(--m3-outline-v,#C5CAD8);border-radius:20px;cursor:pointer;font-size:calc(0.875rem*var(--hondi-fs,1));font-weight:500;color:var(--m3-primary,#2563EB)}
@@ -1397,7 +1397,7 @@ html.is-embedded .bubble-ai code,html.is-embedded .msg-bubble-ai code,html.is-em
 <!-- 2026-07-23 — 공용 입력창 모듈(chat-input.js)이 쓰는 색-중립 스타일.
      테마(파랑)는 mountChatInput() 호출부에서 THEME_HONDI_BLUE로 지정한다. -->
 <link rel="stylesheet" href="/assets/chat-input.css">
-<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207i">
+<link rel="stylesheet" href="/assets/phone-m3.css?v=20261207j">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap">
 <link rel="stylesheet" href="/assets/account-google.css?v=20261207a">
@@ -2164,23 +2164,24 @@ document.querySelectorAll('.gd-tab').forEach(tab => {
             <div class="settings-card-row" style="cursor:default;flex-direction:column;align-items:flex-start;gap:12px">
               <span class="settings-card-row-label">앱 색상</span>
               <div class="navi-swatches" id="navi-swatches" role="radiogroup" aria-label="앱 색상">
-                <button type="button" role="radio" class="navi-sw" data-hex="#2563EB" style="background:#2563EB" aria-label="파랑 (기본)"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#0288D1" style="background:#0288D1" aria-label="하늘"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#0D9488" style="background:#0D9488" aria-label="청록"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#16A34A" style="background:#16A34A" aria-label="초록"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#65A30D" style="background:#65A30D" aria-label="연두"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#F59E0B" style="background:#F59E0B" aria-label="노랑"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#EA580C" style="background:#EA580C" aria-label="주황"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#DC2626" style="background:#DC2626" aria-label="빨강"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#DB2777" style="background:#DB2777" aria-label="분홍"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#7C3AED" style="background:#7C3AED" aria-label="보라"></button>
-                <button type="button" role="radio" class="navi-sw" data-hex="#475569" style="background:#475569" aria-label="회색"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="blue" style="background:#2563EB" aria-label="청색"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="slate" style="background:linear-gradient(135deg,#344955 50%,#FAAB1A 50%)" aria-label="슬레이트·앰버 (기본)"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#0288D1" style="background:#0288D1" aria-label="하늘"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#0D9488" style="background:#0D9488" aria-label="청록"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#16A34A" style="background:#16A34A" aria-label="초록"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#65A30D" style="background:#65A30D" aria-label="연두"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#F59E0B" style="background:#F59E0B" aria-label="노랑"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#EA580C" style="background:#EA580C" aria-label="주황"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#DC2626" style="background:#DC2626" aria-label="빨강"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#DB2777" style="background:#DB2777" aria-label="분홍"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#7C3AED" style="background:#7C3AED" aria-label="보라"></button>
+                <button type="button" role="radio" class="navi-sw" data-key="#475569" style="background:#475569" aria-label="회색"></button>
               </div>
               <div class="navi-color-actions">
                 <label class="navi-color-custom"><input type="color" id="navi-color-input" value="#2563EB" aria-label="색 직접 고르기"><span>직접 고르기</span></label>
-                <button type="button" class="navi-color-reset" id="navi-color-reset">기본 청색으로</button>
+                <button type="button" class="navi-color-reset" id="navi-color-reset">기본(슬레이트·앰버)으로</button>
               </div>
-              <span style="font-size:calc(0.8125rem*var(--hondi-fs,1));color:#6b7280">고른 색은 이 기기의 모든 나비웹 화면(대화·메뉴·금고·서비스)에 적용됩니다.</span>
+              <span style="font-size:calc(0.8125rem*var(--hondi-fs,1));color:#6b7280">슬레이트·앰버가 기본이고 청색은 첫 번째 칸입니다. 고른 색은 이 기기의 모든 나비웹 화면(대화·메뉴·금고·서비스)에 적용됩니다.</span>
             </div>
           </div>
         </div>
@@ -6401,11 +6402,11 @@ window.hsSendAsAttachment = function () {
   if (!box || !window.NaviTheme) return;
   function legacyOff() { try { localStorage.removeItem('hondi_menu_color'); } catch (e) { } }   // 옛 '스킨' 값이 새 색을 덮지 않게
   function mark() {
-    var cur = window.NaviTheme.get().toUpperCase(), hit = false;
-    Array.prototype.forEach.call(box.querySelectorAll('.navi-sw'), function (b) { var on = b.getAttribute('data-hex') === cur; b.setAttribute('aria-checked', on ? 'true' : 'false'); if (on) hit = true; });
-    if (inp) inp.value = cur.toLowerCase();
+    var cur = String(window.NaviTheme.current()).toUpperCase(), hit = false;
+    Array.prototype.forEach.call(box.querySelectorAll('.navi-sw'), function (b) { var on = String(b.getAttribute('data-key')).toUpperCase() === cur; b.setAttribute('aria-checked', on ? 'true' : 'false'); if (on) hit = true; });
+    if (inp) inp.value = window.NaviTheme.get().toLowerCase();
   }
-  box.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.navi-sw'); if (!b) return; legacyOff(); window.NaviTheme.set(b.getAttribute('data-hex')); mark(); });
+  box.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.navi-sw'); if (!b) return; legacyOff(); window.NaviTheme.set(b.getAttribute('data-key')); mark(); });
   if (inp) inp.addEventListener('input', function () { legacyOff(); window.NaviTheme.set(inp.value); mark(); });
   if (rst) rst.addEventListener('click', function () { legacyOff(); window.NaviTheme.reset(); mark(); });
   window.addEventListener('storage', mark); mark();
