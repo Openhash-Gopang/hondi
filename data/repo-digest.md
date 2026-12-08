@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-09 04:28 KST · 기준 커밋 e519663e
+- 갱신: 2026-12-09 08:09 KST · 기준 커밋 23f482d8
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 Merge pull request #1453 from Openhash-Gopang/fix/gov-draft-empty-response
+- 2026-12-09 fix: SP-Author 기관 초안 생성 — 모든 text 블록 사용, 빈 응답이면 원인(stop_reason·블록 종류)을 남기고 실패, max_tokens 8000
 - 2026-12-09 Merge pull request #1452 from Openhash-Gopang/fix/gov-draft-retry-wait
 - 2026-12-09 fix: gov-draft retry — wait:true 로 단계·오류를 돌려주고, 갱신 실패도 기록
 - 2026-12-09 Merge pull request #1451 from Openhash-Gopang/fix/retired-claude-model
@@ -42,8 +44,6 @@
 - 2026-12-07 Merge pull request #1421 from Openhash-Gopang/feat-phone-m3
 - 2026-12-07 feat(phone): 폰 화면을 Material 3 레이아웃으로 (앱 바·하단 내비·입력 56dp·메뉴 서랍)
 - 2026-12-07 Merge pull request #1420 from Openhash-Gopang/feat-r2-upload-on
-- 2026-12-07 ci(desktop): R2 업로드를 다시 켠다(시크릿이 있을 때 실행)
-- 2026-12-07 Merge pull request #1419 from Openhash-Gopang/fix-update-429
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
