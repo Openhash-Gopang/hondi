@@ -11459,6 +11459,34 @@ async function handleSPIndustryTransformReview(request, env, corsHeaders, ctx) {
 }
 
 
+// GET /sp-author/gov-draft/lookup?institution=기관명
+// ★ 2026-12-09 신설 — 읽기 전용. SP-Author(/sp-author/queue 실시간 생성)가 만든 기관 SP 초안을
+// 나비웹(naviweb.kr) 등 바깥 화면이 읽어 쓸 수 있게 한다. 서빙 가능한 상태(active_pending_review·approved)만
+// 내용을 돌려주고, 생성 실패·거절·생성 중인 건은 found:false 로 둔다. 쓰기·생성은 일으키지 않는다.
+async function handleSPGovDraftLookup(request, url, env, corsHeaders) {
+  const institution = (url.searchParams.get('institution') || '').trim();
+  if (!institution || institution.length > 200) {
+    return new Response(JSON.stringify({ found: false, error: 'institution 필수(200자 이내)' }), { status: 400, headers: corsHeaders });
+  }
+  if (!env.L1_ADMIN_EMAIL || !env.L1_ADMIN_PASSWORD) {
+    return new Response(JSON.stringify({ found: false }), { headers: corsHeaders });
+  }
+  try {
+    const rec = await _l1FindGovDraftRealtime(env, _normalizeInstitutionKey(institution));
+    if (!rec || !rec.generated_content || !['active_pending_review', 'approved'].includes(rec.status)) {
+      return new Response(JSON.stringify({ found: false }), { headers: corsHeaders });
+    }
+    return new Response(JSON.stringify({
+      found: true, institution: rec.institution, status: rec.status,
+      reviewed: rec.status === 'approved', generated_content: rec.generated_content,
+      generated_at: rec.generated_at || '', rev: String(rec.updated || rec.generated_at || '').slice(0, 19),
+    }), { headers: corsHeaders });
+  } catch (e) {
+    console.warn('[gov-draft] lookup 실패(무시, 미스로 처리):', e.message);
+    return new Response(JSON.stringify({ found: false }), { headers: corsHeaders });
+  }
+}
+
 // POST /sp-author/gov-draft/review  body: {id, decision: 'approved'|'rejected', reviewer_note?}
 // 승인: status만 approved로 바꾼다(정식 gov-tree 파일 승격은 여전히 사람이
 // 기존 절차로 진행 — 이 엔드포인트는 "검토 완료" 표시만 한다).
@@ -14819,6 +14847,8 @@ export default {
       return handleGovTreeInstanceLookup(request, url, env, corsHeaders);
     if (pathname === '/gov-tree-instance/seed' && request.method === 'POST')
       return handleGovTreeInstanceSeed(request, env, corsHeaders);
+    if (pathname === '/sp-author/gov-draft/lookup' && request.method === 'GET')
+      return handleSPGovDraftLookup(request, url, env, corsHeaders);
     if (pathname === '/sp-author/gov-draft/review' && request.method === 'POST')
       return handleSPGovDraftReview(request, env, corsHeaders);
     if (pathname === '/sp-author/queue' && request.method === 'GET')
