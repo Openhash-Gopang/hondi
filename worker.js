@@ -2007,6 +2007,7 @@ const HONDI_TIER_MODELS = {
 // 100K 초과 프롬프트는 단가가 5배(입력 $0.50·출력 $2.50)이므로 HAIKU_LONG_*로 따로 계산한다.
 // ═══════════════════════════════════════════════════════════
 const HAIKU_MODEL = 'claude-haiku-5-5';
+// 2026-12-09: SP-Author 실시간 생성 등이 쓰던 'claude-sonnet-4-20250514' 는 더 이상 존재하지 않아(HTTP 404) 전부 현재 모델로 교체.
 HONDI_TIER_MODELS['hondi-haiku'] = {
   backendModel: HAIKU_MODEL,
   price: { cacheHit: 0.10, cacheMiss: 0.10, output: 0.50 },
@@ -8842,7 +8843,7 @@ async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 4000, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 4000, system: systemPrompt, messages }),
     });
     if (!res.ok) throw new Error(`Claude API 호출 실패 (HTTP ${res.status})`);
     const data = await res.json();
@@ -9136,7 +9137,7 @@ ${siblingRecords}
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 3000, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 3000, system: systemPrompt, messages }),
     });
     if (!res.ok) throw new Error(`Claude API 호출 실패 (HTTP ${res.status})`);
     const data = await res.json();
@@ -10491,7 +10492,7 @@ async function handleGovTreeStepExecute(request, env, corsHeaders) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-20250514',
+      model: 'claude-sonnet-5-5',
       max_tokens: 2000,
       system: govTreeResult.systemPrompt,
       messages: [{ role: 'user', content: task }],
@@ -11302,7 +11303,7 @@ PHASE 0~5 전문만 출력하십시오.`;
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-20250514', max_tokens: 4000, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 4000, system: systemPrompt, messages }),
     });
     if (!res.ok) throw new Error(`Claude API 호출 실패 (HTTP ${res.status})`);
     const data = await res.json();
@@ -11458,6 +11459,51 @@ async function handleSPIndustryTransformReview(request, env, corsHeaders, ctx) {
   return new Response(JSON.stringify({ status: 'ok', record: updated }), { headers: corsHeaders });
 }
 
+
+// POST /sp-author/gov-draft/retry  body: {institution}
+// ★ 2026-12-09 신설 — 생성이 실패(generation_failed)로 남은 기관 SP 를 다시 생성한다. 원인이 모델명 폐기(HTTP 404)였던 경우처럼
+// 실패 기록이 같은 institution_key 로 남아 새 요청의 실시간 생성을 막기 때문에 필요하다. 실패 상태인 레코드만 다룬다
+// (이미 서빙 중이거나 승인·거절된 것은 건드리지 않음). 생성은 백그라운드로 하고 결과는 lookup?diag=1 로 본다.
+async function handleSPGovDraftRetry(request, env, corsHeaders, ctx) {
+  let payload;
+  try { payload = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid json' }), { status: 400, headers: corsHeaders }); }
+  const institution = String(payload.institution || '').trim();
+  if (!institution || institution.length > 200) return new Response(JSON.stringify({ error: 'institution 필수(200자 이내)' }), { status: 400, headers: corsHeaders });
+  if (!env.L1_ADMIN_EMAIL || !env.L1_ADMIN_PASSWORD) return new Response(JSON.stringify({ status: 'skipped', reason: 'pocketbase_not_configured' }), { headers: corsHeaders });
+  const rec = await _l1FindGovDraftRealtime(env, _normalizeInstitutionKey(institution)).catch(() => null);
+  if (!rec) return new Response(JSON.stringify({ status: 'not_found' }), { headers: corsHeaders });
+  if (rec.status !== 'generation_failed') return new Response(JSON.stringify({ status: 'not_retryable', current: rec.status }), { headers: corsHeaders });
+  ctx?.waitUntil?.((async () => {
+    try {
+      const content = await _generateGovDraftSP(env, rec.institution, rec.task, rec.tier_hint, ctx);
+      const validation = _validateGovDraftSP(content);
+      await _l1UpdateGovDraftRealtime(env, rec.id, {
+        status: validation.valid ? 'active_pending_review' : 'generation_failed',
+        generated_content: content,
+        validation_notes: validation.valid ? '' : `필수 섹션 누락: ${validation.missing.join(', ')}`,
+        generated_at: new Date().toISOString(),
+      });
+      if (!validation.valid) return;
+      try {
+        const profRes = await _handleUnclaimedProfilePost({
+          entity_type: 'institution', name: rec.institution,
+          description: `${rec.institution} — ${rec.task}(SP-Author 실시간 생성, 사람 검토 대기 중)`,
+          tags: ['sp-author', 'realtime', 'pending_human_review'], occupation: '정부기관/공공기관',
+          entity_subtype: `sp-author-realtime:${rec.institution_key}`, claim_source: 'sp_author_realtime', claim_status: 'unclaimed',
+        }, env, corsHeaders);
+        if (!profRes.ok) throw new Error(await profRes.text().catch(() => 'unknown'));
+      } catch (e) {
+        await _l1CreateEscalation(env, { to: '@owner', reason: 'sp_author_profile_registration_failed', ref_collection: 'sp_gov_draft_realtime', ref_id: rec.id,
+          summary: `[등록 실패] ${rec.institution} 재생성은 됐으나 profiles 등록 실패 — 수동 확인 필요: ${e.message}`.slice(0, 2000), read: false }).catch(() => {});
+      }
+      await _l1CreateEscalation(env, { to: '@owner', reason: 'sp_draft_request', ref_collection: 'sp_gov_draft_realtime', ref_id: rec.id,
+        summary: `[재생성·활성화됨·검토대기] ${rec.institution} — ${rec.task}`.slice(0, 2000), read: false }).catch(() => {});
+    } catch (e) {
+      await _l1UpdateGovDraftRealtime(env, rec.id, { validation_notes: `재생성 실패: ${e.message}`.slice(0, 500), generated_at: new Date().toISOString() }).catch(() => {});
+    }
+  })());
+  return new Response(JSON.stringify({ status: 'retrying', id: rec.id }), { headers: corsHeaders });
+}
 
 // GET /sp-author/gov-draft/lookup?institution=기관명
 // ★ 2026-12-09 신설 — 읽기 전용. SP-Author(/sp-author/queue 실시간 생성)가 만든 기관 SP 초안을
@@ -14851,6 +14897,8 @@ export default {
       return handleGovTreeInstanceLookup(request, url, env, corsHeaders);
     if (pathname === '/gov-tree-instance/seed' && request.method === 'POST')
       return handleGovTreeInstanceSeed(request, env, corsHeaders);
+    if (pathname === '/sp-author/gov-draft/retry' && request.method === 'POST')
+      return handleSPGovDraftRetry(request, env, corsHeaders, ctx);
     if (pathname === '/sp-author/gov-draft/lookup' && request.method === 'GET')
       return handleSPGovDraftLookup(request, url, env, corsHeaders);
     if (pathname === '/sp-author/gov-draft/review' && request.method === 'POST')
@@ -22356,7 +22404,7 @@ try{if(provider!=='anthropic'){
   if(!content)throw new Error('AI 응답 없음: '+JSON.stringify(data));
   return new Response(JSON.stringify({content,provider:_useOR?'openrouter':'deepseek',model:_orMdl}),{status:200,headers:corsHeaders});}else{
   const _anthropicSystem=_universalInjected?(system?_universalInjected+'\n\n---\n\n'+system:_universalInjected):system;
-  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY||env.OpenAI,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:model||'claude-sonnet-4-20250514',max_tokens,...(_anthropicSystem?{system:_anthropicSystem}:{}),messages:_insertSystemNote(messages||[],[_buildLocationNote(currentLocation),_buildDateNote()].filter(Boolean).join(''))})});const data=await res.json();const content=data.content?.find(c=>c.type==='text')?.text;return new Response(JSON.stringify({content,provider:'anthropic'}),{status:200,headers:corsHeaders});}}catch(e){return _err(502,'AI_ERROR',e.message,corsHeaders);}}
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':env.ANTHROPIC_API_KEY||env.OpenAI,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:model||'claude-sonnet-5-5',max_tokens,...(_anthropicSystem?{system:_anthropicSystem}:{}),messages:_insertSystemNote(messages||[],[_buildLocationNote(currentLocation),_buildDateNote()].filter(Boolean).join(''))})});const data=await res.json();const content=data.content?.find(c=>c.type==='text')?.text;return new Response(JSON.stringify({content,provider:'anthropic'}),{status:200,headers:corsHeaders});}}catch(e){return _err(502,'AI_ERROR',e.message,corsHeaders);}}
 async function callOpenAIFromGeminiBody(bodyText,env,corsHeaders,meta=null){const apiKey=env.OpenAI;if(!apiKey)return _err(500,'CONFIG_ERROR','OpenAI key not configured',corsHeaders);let geminiBody;try{geminiBody=JSON.parse(bodyText);}catch{return _err(400,'INVALID_JSON','Invalid JSON body',corsHeaders);}const systemPrompt=geminiBody.system_instruction?.parts?.[0]?.text||'';const parts=geminiBody.contents?.[0]?.parts||[];const textPart=parts.find(p=>p.text)?.text||'';const imagePart=parts.find(p=>p.inline_data);const maxTokens=geminiBody.generationConfig?.maxOutputTokens||1500;const messages=[];if(systemPrompt)messages.push({role:'system',content:systemPrompt});if(imagePart?.inline_data){messages.push({role:'user',content:[{type:'image_url',image_url:{url:`data:${imagePart.inline_data.mime_type};base64,${imagePart.inline_data.data}`}},{type:'text',text:textPart||'이미지를 분석하여 JSON으로만 출력하라.'}]});}else{messages.push({role:'user',content:textPart});}
 _dlog(env, JSON.stringify({tag:'AI_PROXY_CALL',fn:'callOpenAIFromGeminiBody',ts:new Date().toISOString(),...meta}));
 try{const res=await fetch(OPENAI_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${apiKey}`},body:JSON.stringify({model:OPENAI_MODEL,messages,max_tokens:maxTokens,temperature:geminiBody.generationConfig?.temperature??0.1})});const data=await res.json();if(!res.ok)throw new Error(data.error?.message||`HTTP ${res.status}`);env.AI_METER?.usage(data?.usage,OPENAI_MODEL);const text=data.choices?.[0]?.message?.content||'{}';return new Response(JSON.stringify({candidates:[{content:{parts:[{text}],role:'model'},finishReason:'STOP'}],_provider:'openai',_model:OPENAI_MODEL}),{headers:corsHeaders});}catch(e){const fbBody=JSON.stringify({model:DEEPSEEK_MODEL,messages,max_tokens:maxTokens,temperature:0.1,stream:false});return callDeepSeek(fbBody,env,corsHeaders,e.message,meta);}}
