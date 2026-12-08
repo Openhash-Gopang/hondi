@@ -8843,7 +8843,7 @@ async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8000, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8000, thinking: { type: 'disabled' }, system: systemPrompt, messages }),
     });
     if (!res.ok) throw new Error(`Claude API 호출 실패 (HTTP ${res.status})`);
     const data = await res.json();
