@@ -8843,9 +8843,9 @@ async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8000, thinking: { type: 'disabled' }, system: systemPrompt, messages }),
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 16000, system: systemPrompt, messages }),
     });
-    if (!res.ok) throw new Error(`Claude API 호출 실패 (HTTP ${res.status})`);
+    if (!res.ok) { const eb = (await res.text().catch(() => '')).slice(0, 300); throw new Error(`Claude API 호출 실패 (HTTP ${res.status}) ${eb}`); }
     const data = await res.json();
     // 모든 text 블록을 이어 붙인다(새 모델은 text 앞에 다른 블록이 올 수 있다). 비어 있으면 원인을 남기고 실패시킨다.
     const text = (data.content || []).filter(c => c.type === 'text').map(c => c.text || '').join('\n');
