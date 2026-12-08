@@ -18,7 +18,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   display:flex;flex-direction:column;min-height:100dvh}
 
 /* ── 상단 바 ── */
-.topbar{background:#4B7BE5;padding:calc(env(safe-area-inset-top,0px)+12px) 16px 0;
+.topbar{background:#3B68D6;padding:calc(env(safe-area-inset-top,0px)+12px) 16px 0;
   display:flex;align-items:center;gap:10px;flex-shrink:0}
 .back-btn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.15);
   border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
@@ -27,7 +27,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .topbar-mode{font-size:12px;color:rgba(255,255,255,.7);font-weight:400}
 
 /* ── 진행 바 ── */
-.progress-wrap{background:#4B7BE5;padding:10px 16px 18px;flex-shrink:0}
+.progress-wrap{background:#3B68D6;padding:10px 16px 18px;flex-shrink:0}
 .progress-bar{height:4px;background:rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
 .progress-fill{height:100%;background:#fff;border-radius:2px;width:0%;transition:width .4s ease}
 
@@ -44,7 +44,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .name-input{width:100%;border:none;outline:none;font-size:22px;font-weight:600;
   color:#111;font-family:inherit;background:transparent;
   padding:4px 0;border-bottom:2px solid var(--m3-primary,var(--m3-primary,#2563EB))}
-.name-input::placeholder{color:#c7c7cc;font-weight:400}
+.name-input::placeholder{color:#6b7280;font-weight:400}
 
 /* ── 퀵 액션 ── */
 .qa-row{display:flex;justify-content:space-around;padding:14px 8px 10px;gap:4px}
@@ -71,10 +71,10 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .info-icon{color:var(--m3-primary,var(--m3-primary,#2563EB));flex-shrink:0;font-size:19px;display:flex;align-items:center}
 .info-input{flex:1;border:none;outline:none;font-size:15px;color:#111;
   font-family:inherit;background:transparent;min-width:0}
-.info-input::placeholder{color:#9ca3af}
+.info-input::placeholder{color:#6b7280}
 .info-btn{width:28px;height:28px;border-radius:8px;background:none;border:none;
   cursor:pointer;display:flex;align-items:center;justify-content:center;
-  font-size:16px;flex-shrink:0;color:#c7c7cc;transition:color .15s}
+  font-size:16px;flex-shrink:0;color:#6b7280;transition:color .15s}
 .info-btn.blue{color:var(--m3-primary,var(--m3-primary,#2563EB))}
 .info-btn.green{color:#22c55e}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -94,18 +94,18 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
 .custom-header{display:flex;align-items:center;gap:10px;padding:11px 16px 0}
 .custom-icon{font-size:17px;color:var(--m3-primary,var(--m3-primary,#2563EB));flex-shrink:0}
 .custom-name-inp{flex:1;border:none;outline:none;font-size:13px;font-weight:600;
-  color:#9ca3af;font-family:inherit;background:transparent;
+  color:#6b7280;font-family:inherit;background:transparent;
   text-transform:uppercase;letter-spacing:.04em}
-.custom-name-inp::placeholder{color:#c7c7cc;font-weight:400;text-transform:none;letter-spacing:0}
+.custom-name-inp::placeholder{color:#6b7280;font-weight:400;text-transform:none;letter-spacing:0}
 .custom-del{width:26px;height:26px;border-radius:50%;background:none;border:none;
-  cursor:pointer;color:#c7c7cc;display:flex;align-items:center;justify-content:center;font-size:15px}
+  cursor:pointer;color:#6b7280;display:flex;align-items:center;justify-content:center;font-size:15px}
 .custom-value-row{display:flex;align-items:center;gap:8px;padding:6px 16px 11px}
 .custom-val-inp{flex:1;border:none;outline:none;font-size:15px;color:#111;
   font-family:inherit;background:transparent}
-.custom-val-inp::placeholder{color:#9ca3af}
+.custom-val-inp::placeholder{color:#6b7280}
 .custom-attach{width:28px;height:28px;border-radius:8px;background:none;border:none;
   cursor:pointer;display:flex;align-items:center;justify-content:center;
-  color:#c7c7cc;font-size:16px;flex-shrink:0}
+  color:#6b7280;font-size:16px;flex-shrink:0}
 .ai-chip{display:inline-flex;align-items:center;gap:3px;
   margin:0 16px 10px;padding:3px 9px;border-radius:20px;
   font-size:11px;font-weight:500;color:var(--m3-primary-dk,var(--m3-primary-dk,#1D4ED8));background:var(--m3-primary-container,#EFF4FF)}
@@ -136,7 +136,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   border-radius:12px;font-size:16px;font-weight:600;font-family:inherit;
   cursor:pointer;margin-top:12px;transition:opacity .15s}
 .submit-btn:disabled{opacity:.4;cursor:not-allowed}
-.submit-note{font-size:12px;color:#9ca3af;text-align:center;
+.submit-note{font-size:12px;color:#6b7280;text-align:center;
   margin-top:8px;line-height:1.6;padding-bottom:4px}
 
 /* ── AI 분류 로딩 오버레이 ── */
@@ -149,7 +149,7 @@ body{font-family:'Pretendard',-apple-system,sans-serif;background:#f5f5f5;color:
   border-top-color:var(--m3-primary,var(--m3-primary,#2563EB));border-radius:50%;animation:spin .8s linear infinite;
   margin:0 auto 14px}
 .ai-status-msg{font-size:14px;color:#374151;font-weight:500}
-.ai-status-sub{font-size:12px;color:#9ca3af;margin-top:4px}
+.ai-status-sub{font-size:12px;color:#6b7280;margin-top:4px}
 
 /* ── 토스트 ── */
 .toast{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px)+20px);

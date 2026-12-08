@@ -37,11 +37,11 @@ body{font-family:'Pretendard',-apple-system,'Helvetica Neue',sans-serif;
 .summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
 @media (max-width:420px){.summary-grid{grid-template-columns:1fr}}
 .summary-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px}
-.summary-label{font-size:12.5px;color:#6b7280;margin-bottom:8px;display:flex;
+.summary-label{font-size:12.5px;color:#5f6673;margin-bottom:8px;display:flex;
   align-items:center;justify-content:space-between;gap:6px}
 .summary-value{font-size:26px;font-weight:700;letter-spacing:-.5px;color:#111}
-.summary-value .unit{font-size:13px;font-weight:500;color:#9ca3af;margin-left:4px}
-.summary-sub{font-size:12px;color:#9ca3af;margin-top:6px}
+.summary-value .unit{font-size:13px;font-weight:500;color:#5f6673;margin-left:4px}
+.summary-sub{font-size:12px;color:#5f6673;margin-top:6px}
 .topup-btn{background:#111;color:#fff;border:none;border-radius:20px;
   padding:6px 14px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;
   white-space:nowrap}
@@ -53,24 +53,24 @@ body{font-family:'Pretendard',-apple-system,'Helvetica Neue',sans-serif;
 .quota-bar-fill{height:100%;border-radius:4px;background:var(--m3-primary,var(--m3-primary,#2563EB));transition:width .3s ease}
 .quota-bar-fill.warn{background:#dc2626}
 .quota-text{font-size:12.5px;color:#374151}
-.quota-est{font-size:12px;color:#6b7280;margin-top:8px;line-height:1.55}
+.quota-est{font-size:12px;color:#5f6673;margin-top:8px;line-height:1.55}
 
 /* ── 상세 내역 테이블 ── */
 .detail-section{background:#fff;border:1px solid #e5e7eb;border-radius:14px;overflow:hidden}
 .detail-header{padding:14px 16px;border-bottom:1px solid #f2f2f7;
   display:flex;align-items:center;justify-content:space-between}
 .detail-header-title{font-size:13.5px;font-weight:600;color:#111}
-.detail-header-sub{font-size:11.5px;color:#9ca3af}
+.detail-header-sub{font-size:11.5px;color:#5f6673}
 .detail-table{width:100%;border-collapse:collapse}
-.detail-table th{text-align:left;font-size:11px;color:#9ca3af;font-weight:500;
+.detail-table th{text-align:left;font-size:11px;color:#5f6673;font-weight:500;
   padding:8px 16px;background:#fafafa;white-space:nowrap}
 .detail-table td{padding:10px 16px;font-size:13px;color:#111;border-top:1px solid #f5f5f5;white-space:nowrap}
 .detail-table th.num,.detail-table td.num{text-align:right}
-.detail-empty{padding:32px 16px;text-align:center;color:#9ca3af;font-size:13px}
+.detail-empty{padding:32px 16px;text-align:center;color:#5f6673;font-size:13px}
 .detail-empty-icon{font-size:24px;margin-bottom:8px;opacity:.4}
 
 /* ── 상태 ── */
-.state-box{text-align:center;padding:60px 20px;color:#9ca3af;font-size:13.5px}
+.state-box{text-align:center;padding:60px 20px;color:#5f6673;font-size:13.5px}
 .spinner{width:22px;height:22px;border:2.5px solid #e5e7eb;border-top-color:var(--m3-primary,var(--m3-primary,#2563EB));
   border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -85,9 +85,9 @@ body{font-family:'Pretendard',-apple-system,'Helvetica Neue',sans-serif;
   padding:20px 20px calc(env(safe-area-inset-bottom,0px)+20px);max-height:88vh;overflow-y:auto}
 .modal-title{font-size:16px;font-weight:700;margin-bottom:14px;display:flex;
   align-items:center;justify-content:space-between}
-.modal-close{background:none;border:none;font-size:20px;color:#9ca3af;cursor:pointer;padding:4px}
+.modal-close{background:none;border:none;font-size:20px;color:#5f6673;cursor:pointer;padding:4px}
 .modal-input:focus{outline:none;border-bottom:2px solid var(--m3-primary,var(--m3-primary,#2563EB));padding-bottom:11px}
-.modal-label{font-size:12.5px;color:#6b7280;margin:14px 0 6px}
+.modal-label{font-size:12.5px;color:#5f6673;margin:14px 0 6px}
 .modal-input{width:100%;padding:12px 2px;border:0;border-bottom:1px solid #9e9e9e;border-radius:0;
   font-size:15px;font-family:inherit}
 .modal-primary-btn{width:100%;margin-top:18px;padding:13px;border:none;border-radius:4px;min-height:44px;
@@ -112,7 +112,7 @@ body{font-family:'Pretendard',-apple-system,'Helvetica Neue',sans-serif;
   font-weight:600}
 .charge-status-pill.pending{background:#FFF4E5;color:#B45309}
 .charge-status-pill.matched{background:#E7F7EE;color:#0F9D58}
-.charge-status-pill.expired,.charge-status-pill.cancelled{background:#F3F4F6;color:#6b7280}
+.charge-status-pill.expired,.charge-status-pill.cancelled{background:#F3F4F6;color:#5f6673}
 .chq-row{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;
   border-top:1px solid #f5f5f5;font-size:13px}
 .chq-row:first-child{border-top:none}
@@ -125,7 +125,7 @@ body{font-family:'Pretendard',-apple-system,'Helvetica Neue',sans-serif;
 @media (max-width:520px){.u-stats{grid-template-columns:1fr}}
 .u-chart{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px 16px;margin-bottom:12px}
 .u-chart h3{font-size:13px;font-weight:600;color:#111;margin-bottom:2px;display:flex;justify-content:space-between;gap:8px}
-.u-chart h3 span{font-weight:500;color:#6b7280}
+.u-chart h3 span{font-weight:500;color:#5f6673}
 .u-chart svg{display:block;width:100%;height:auto;margin-top:6px}
 .u-model{font-size:13px;font-weight:600;color:#111;margin:14px 2px 8px}
 .u-grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -136,7 +136,7 @@ body.embed .scroll-body{max-width:960px;padding-top:12px}
 /* 충전 내역: 눌러서 아래로 펼치고(slide out) 다시 누르면 접는다(slide in). 처음에는 닫힌 상태. */
 .ch-toggle{width:100%;background:none;border:0;font:inherit;text-align:left;cursor:pointer;color:inherit}
 .ch-toggle:hover{background:#fafafa}
-.ch-arrow{flex:none;color:#6b7280;transition:transform .35s cubic-bezier(.4,0,.2,1)}
+.ch-arrow{flex:none;color:#5f6673;transition:transform .35s cubic-bezier(.4,0,.2,1)}
 .ch-toggle[aria-expanded="true"] .ch-arrow{transform:rotate(180deg)}
 .ch-toggle[aria-expanded="true"]{border-bottom:1px solid #f2f2f7}
 .ch-toggle[aria-expanded="false"]{border-bottom-color:transparent}
@@ -161,7 +161,7 @@ body.embed .scroll-body{max-width:960px;padding-top:12px}
 
   <div id="state-error" class="state-box" style="display:none">
     사용량 정보를 불러오지 못했습니다.
-    <div id="state-error-detail" style="font-size:12px;color:#c7c7cc;margin-top:6px"></div>
+    <div id="state-error-detail" style="font-size:12px;color:#5f6673;margin-top:6px"></div>
     <button class="retry-btn" onclick="loadUsage()">다시 시도</button>
   </div>
 
@@ -269,7 +269,7 @@ body.embed .scroll-body{max-width:960px;padding-top:12px}
       실행하는 방식만 사용합니다 — 필요한 만큼만, 필요할 때만 충전하시면 됩니다.
     </div>
 
-    <div id="charge-info-loading" style="padding:24px 0;text-align:center;color:#9ca3af;font-size:13px">불러오는 중...</div>
+    <div id="charge-info-loading" style="padding:24px 0;text-align:center;color:#5f6673;font-size:13px">불러오는 중...</div>
     <div id="charge-info-error" style="display:none;color:#dc2626;font-size:12.5px;line-height:1.6"></div>
 
     <div id="charge-info-body" style="display:none">
@@ -286,16 +286,16 @@ body.embed .scroll-body{max-width:960px;padding-top:12px}
 
       <div class="modal-label">입금자명(보내는 분)을 아래 이름과 같게 입금해 주세요</div>
       <div class="cr-code" id="ci-match-code"></div>
-      <div style="font-size:12px;color:#6b7280;margin-top:2px">나비웹에 가입한 이름입니다. 띄어쓰기는 달라도 됩니다. 금액은 원하는 만큼 입금하면 자동으로 충전돼요.</div>
+      <div style="font-size:12px;color:#5f6673;margin-top:2px">나비웹에 가입한 이름입니다. 띄어쓰기는 달라도 됩니다. 금액은 원하는 만큼 입금하면 자동으로 충전돼요.</div>
 
       <div class="charge-bonus-box">
         <div style="font-weight:700;margin-bottom:4px">필드 테스트 기간(2026년 12월 말까지)</div>
         <div class="cr-row"><span>월 10,000원 입금</span><span>10,000T 충전</span></div>
         <div class="cr-row"><span>연 100,000원 입금</span><span>120,000T 충전</span></div>
-        <div style="font-size:11px;color:#9ca3af;margin:2px 0 8px">위 금액을 정확히 한 번에 입금할 때만 적용돼요.</div>
+        <div style="font-size:11px;color:#5f6673;margin:2px 0 8px">위 금액을 정확히 한 번에 입금할 때만 적용돼요.</div>
         <div style="font-weight:700;margin-bottom:4px">그 밖의 금액</div>
         <div class="cr-row"><span>입금한 금액만큼 (1원 = 1 GDC)</span><span>배율 없음</span></div>
-        <div style="font-size:11px;color:#9ca3af;margin-top:6px">나눠서 여러 번 입금하면 각 건별로 계산돼요(합산되지 않아요).</div>
+        <div style="font-size:11px;color:#5f6673;margin-top:6px">나눠서 여러 번 입금하면 각 건별로 계산돼요(합산되지 않아요).</div>
       </div>
 
       <div class="charge-warn">
@@ -419,10 +419,10 @@ function _niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(M
 function _barChart(vals, labels, color, fmtY, minMax) {
   const W = 560, H = 190, L = 44, R = 8, T = 10, B = 24, max = Math.max(_niceMax(Math.max.apply(null, vals.concat([0]))), minMax || 0), iw = W - L - R, ih = H - T - B, n = vals.length, bw = Math.max(2, iw / n * .62);
   let g = '';
-  for (let i = 0; i <= 2; i++) { const y = T + ih - ih * i / 2; g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#e5e7eb"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#9ca3af">${fmtY(max * i / 2)}</text>`; }
+  for (let i = 0; i <= 2; i++) { const y = T + ih - ih * i / 2; g += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#e5e7eb"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#6b7280">${fmtY(max * i / 2)}</text>`; }
   vals.forEach((v, i) => { const h = ih * v / max, x = L + iw * (i + .5) / n - bw / 2; if (v > 0) g += `<rect x="${x.toFixed(1)}" y="${(T + ih - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h, 1).toFixed(1)}" rx="2" fill="${color}"><title>${escapeHtml(labels[i])}: ${fmtY(v)}</title></rect>`; });
   const step = Math.ceil(n / 6);
-  labels.forEach((l, i) => { if (i % step === 0 || i === n - 1 && n < 8) g += `<text x="${(L + iw * (i + .5) / n).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="#9ca3af">${escapeHtml(l)}</text>`; });
+  labels.forEach((l, i) => { if (i % step === 0 || i === n - 1 && n < 8) g += `<text x="${(L + iw * (i + .5) / n).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="10.5" fill="#6b7280">${escapeHtml(l)}</text>`; });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="막대 그래프">${g}</svg>`;
 }
 function _renderUse() {
