@@ -17,7 +17,7 @@ function _card(n) {
   const body = document.createElement('div');
   body.textContent = n.body || '';
   const when = document.createElement('div');
-  when.style.cssText = 'font-size:.75em;opacity:.7;margin-top:2px';
+  when.style.cssText = 'font-size:.75em;opacity:.85;margin-top:2px';
   try { when.textContent = new Date(n.timestamp || Date.now()).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch {}
   b.append(t, body, when);
   row.appendChild(b);

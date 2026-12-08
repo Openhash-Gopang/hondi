@@ -183,3 +183,9 @@ test('글자 가독성: 앰버 위 글자는 어둡게, 흰 바탕 위 앰버 �
   assert.match(css, /account-delete-drawer \.sheet-title\{color:#FF8A80/);
   assert.match(th, /onSurface: '#F8FAFB'/);
 });
+test('글자 가독성: 프로필·사용량·등록 페이지와 알림 카드의 옅은 회색 글자 제거', () => {
+  for (const f of ['profile.html', 'usage.html', 'register-profile.html'])
+    assert.doesNotMatch(rd(f), /[;{"]color:\s*#(9ca3af|c7c7cc)/i, f);
+  assert.match(rd('register-profile.html'), /\.topbar\{background:#3B68D6/);
+  assert.match(rd('src/gopang/ui/notify-inbox.js'), /opacity:\.85/);
+});
