@@ -11473,6 +11473,10 @@ async function handleSPGovDraftLookup(request, url, env, corsHeaders) {
   }
   try {
     const rec = await _l1FindGovDraftRealtime(env, _normalizeInstitutionKey(institution));
+    // ?diag=1 — 생성 진단(내용은 주지 않음): 레코드 유무·상태·검증 메모만. 실시간 생성이 왜 서빙까지 못 갔는지 볼 때 쓴다.
+    if (url.searchParams.get('diag') === '1') {
+      return new Response(JSON.stringify({ found: false, diag: true, exists: !!rec, status: rec ? rec.status : null, validation_notes: rec ? String(rec.validation_notes || '').slice(0, 300) : '', content_length: rec ? String(rec.generated_content || '').length : 0, generated_at: rec ? rec.generated_at || '' : '' }), { headers: corsHeaders });
+    }
     if (!rec || !rec.generated_content || !['active_pending_review', 'approved'].includes(rec.status)) {
       return new Response(JSON.stringify({ found: false }), { headers: corsHeaders });
     }
