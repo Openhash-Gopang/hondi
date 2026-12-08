@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-08 09:09 KST · 기준 커밋 9bf4e850
+- 갱신: 2026-12-09 03:56 KST · 기준 커밋 7af83f06
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 Merge pull request #1449 from Openhash-Gopang/feat/gov-draft-lookup
+- 2026-12-09 feat: GET /sp-author/gov-draft/lookup — SP-Author 기관 SP 초안 읽기 전용 조회
 - 2026-12-08 가독성: 프로필·사용량·등록 페이지와 알림 카드의 옅은 회색·흰 글자 대비 보강
 - 2026-12-08 fix(phone): 가입·로그인 창·설정 시트·계정 삭제·왼쪽 메뉴 글자 가독성
 - 2026-12-08 feat(pwa): 설치·알림 팝업을 크롬 '나비 설치' 창 하나로 통일, 승인 뒤 진행 표시·알림·앱 전환·탭 닫기
@@ -42,8 +44,6 @@
 - 2026-12-07 Merge pull request #1417 from Openhash-Gopang/fix-offer-answered-elsewhere
 - 2026-12-07 fix: 한 기기에서 대화 요청에 응답하면 다른 기기의 수락 팝업을 닫는다
 - 2026-12-07 Merge pull request #1416 from Openhash-Gopang/feat-desktop-chat-notify
-- 2026-12-07 feat: PC 앱에서 창이 가려졌을 때 대화 요청을 윈도우 알림으로 알린다
-- 2026-12-07 Merge pull request #1415 from Openhash-Gopang/fix-auth-cookie-fallback
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
