@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-09 04:17 KST · 기준 커밋 1ea17e4b
+- 갱신: 2026-12-09 04:28 KST · 기준 커밋 e519663e
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 Merge pull request #1452 from Openhash-Gopang/fix/gov-draft-retry-wait
+- 2026-12-09 fix: gov-draft retry — wait:true 로 단계·오류를 돌려주고, 갱신 실패도 기록
 - 2026-12-09 Merge pull request #1451 from Openhash-Gopang/fix/retired-claude-model
 - 2026-12-09 fix: 폐기된 Claude 모델명(claude-sonnet-4-20250514, HTTP 404) 교체 + 생성 실패 기관 SP 재생성 엔드포인트
 - 2026-12-09 Merge pull request #1450 from Openhash-Gopang/feat/gov-draft-lookup-diag
@@ -42,8 +44,6 @@
 - 2026-12-07 Merge pull request #1420 from Openhash-Gopang/feat-r2-upload-on
 - 2026-12-07 ci(desktop): R2 업로드를 다시 켠다(시크릿이 있을 때 실행)
 - 2026-12-07 Merge pull request #1419 from Openhash-Gopang/fix-update-429
-- 2026-12-07 fix(desktop): 업데이트 확인의 429(요청 제한)를 재시도하고 안내를 알기 쉽게 한다 (0.5.6)
-- 2026-12-07 Merge pull request #1418 from Openhash-Gopang/fix-app-update-fallback
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
