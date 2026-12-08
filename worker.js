@@ -11473,16 +11473,20 @@ async function handleSPGovDraftRetry(request, env, corsHeaders, ctx) {
   const rec = await _l1FindGovDraftRealtime(env, _normalizeInstitutionKey(institution)).catch(() => null);
   if (!rec) return new Response(JSON.stringify({ status: 'not_found' }), { headers: corsHeaders });
   if (rec.status !== 'generation_failed') return new Response(JSON.stringify({ status: 'not_retryable', current: rec.status }), { headers: corsHeaders });
-  ctx?.waitUntil?.((async () => {
+  let outcome = { step: 'start' };
+  const job = (async () => {
     try {
+      outcome.step = 'generate';
       const content = await _generateGovDraftSP(env, rec.institution, rec.task, rec.tier_hint, ctx);
       const validation = _validateGovDraftSP(content);
+      outcome = { step: 'update', valid: validation.valid, missing: validation.missing || [], length: content.length };
       await _l1UpdateGovDraftRealtime(env, rec.id, {
         status: validation.valid ? 'active_pending_review' : 'generation_failed',
         generated_content: content,
         validation_notes: validation.valid ? '' : `필수 섹션 누락: ${validation.missing.join(', ')}`,
         generated_at: new Date().toISOString(),
       });
+      outcome.step = 'saved';
       if (!validation.valid) return;
       try {
         const profRes = await _handleUnclaimedProfilePost({
@@ -11499,9 +11503,13 @@ async function handleSPGovDraftRetry(request, env, corsHeaders, ctx) {
       await _l1CreateEscalation(env, { to: '@owner', reason: 'sp_draft_request', ref_collection: 'sp_gov_draft_realtime', ref_id: rec.id,
         summary: `[재생성·활성화됨·검토대기] ${rec.institution} — ${rec.task}`.slice(0, 2000), read: false }).catch(() => {});
     } catch (e) {
-      await _l1UpdateGovDraftRealtime(env, rec.id, { validation_notes: `재생성 실패: ${e.message}`.slice(0, 500), generated_at: new Date().toISOString() }).catch(() => {});
+      outcome.error = String(e.message || e).slice(0, 400);
+      await _l1UpdateGovDraftRealtime(env, rec.id, { validation_notes: `재생성 실패(${outcome.step}): ${e.message}`.slice(0, 500), generated_at: new Date().toISOString() }).catch((e2) => { outcome.update_error = String(e2.message || e2).slice(0, 300); });
     }
-  })());
+  })();
+  // wait:true 면 끝날 때까지 기다려 결과(단계·오류)를 돌려준다(진단용). 아니면 백그라운드.
+  if (payload.wait === true) { await job; return new Response(JSON.stringify({ status: outcome.error ? 'failed' : 'done', id: rec.id, outcome }), { headers: corsHeaders }); }
+  ctx?.waitUntil?.(job);
   return new Response(JSON.stringify({ status: 'retrying', id: rec.id }), { headers: corsHeaders });
 }
 
