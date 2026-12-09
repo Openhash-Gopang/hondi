@@ -1113,7 +1113,7 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
         var c=function(v){return v?esc(v.value)+' '+esc(x.unit)+' <span class="mut">'+M.fmtAt(v.at).slice(5)+'</span>':'<span class="mut">기록 없음</span>'};
         return '<tr><td>'+esc(x.metric)+'</td><td>'+c(x.before)+'</td><td>'+c(x.after)+'</td><td>'+(x.delta==null?'—':(x.delta>0?'+':'')+x.delta)+'</td></tr>'}).join('')+'</table>':'<p class="mut">전후 7일 안의 측정값이 없습니다. 생체 정보를 기록하면 여기에 짝지어 나타납니다.</p>');
     }
-    return h+'<p><button type="button" class="btn" data-md="del" data-id="'+esc(r.id)+'">삭제</button></p>';
+    return h+'<p class="mut" style="font-size:12.5px">PDV 기록은 누구도 고치거나 지울 수 없습니다. 이 기록을 어디에 제공할지는 아래 "병원과 주고받기"에서 정합니다.</p>';
   }
   function render(){
     var l=M.search(R.filter(function(r){return !flt||r.mtype===flt}),$('md-q').value).sort(M.byTime), L=$('md-list');
@@ -1132,8 +1132,6 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
   $('md-q').addEventListener('input',render);
   $('md-chips').addEventListener('click',function(e){var b=e.target.closest('[data-f]'); if(!b)return; flt=b.getAttribute('data-f'); [].forEach.call($('md-chips').children,function(c){c.setAttribute('aria-pressed',c===b)}); render();});
   $('md-list').addEventListener('click',function(e){
-    var d=e.target.closest('[data-md=del]');
-    if(d){ (window.mpConfirm||function(m){return Promise.resolve(confirm(m))})('이 의료 기록을 삭제할까요? 되돌릴 수 없습니다.').then(function(ok){ if(ok) call('delete',{id:d.getAttribute('data-id')}).then(load); }); return; }
     var b=e.target.closest('.md-item'); if(!b)return; var open=b.getAttribute('aria-expanded')==='true';
     [].forEach.call($('md-list').querySelectorAll('.md-item'),function(o){o.setAttribute('aria-expanded','false');$(o.getAttribute('aria-controls')).classList.remove('open')});
     if(!open){b.setAttribute('aria-expanded','true');$(b.getAttribute('aria-controls')).classList.add('open')}
