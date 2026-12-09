@@ -400,6 +400,11 @@ _scan_single(r'^k-watch_v', '.md', 'k-watch')
 #      에서도 제거).
 _scan_single(r'^CONTROL-TOWER-PRINCIPLE_v', '.md', 'CONTROL-TOWER-PRINCIPLE')
 
+# 7-c) AGENCY-PROPOSAL-VERIFY — 2026-12-10, 기관 SP 갱신 제안의 사실 확인 SP.
+#      sp-catalog.json에 이미 키가 있으나 스캔 블록이 없어 재생성 때 빠지고
+#      잔여 파일 검사에서 걸렸다. 단일 파일 패턴.
+_scan_single(r'^AGENCY-PROPOSAL-VERIFY_v', '.md', 'AGENCY-PROPOSAL-VERIFY')
+
 # ── 잔여 파일 자기검증 (2026-07-29 신설) ────────────────────────────────
 # prompts/ 최상위(하위 폴더 제외)의 .md/.txt 파일 중 위 어떤 패턴에도
 # 안 걸리는 게 있으면, 카탈로그 대상이 원래 아닌 문서(설계도·감사록 등,
