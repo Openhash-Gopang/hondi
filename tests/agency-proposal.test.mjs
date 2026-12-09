@@ -85,13 +85,13 @@ test('이력: 로그인 필요, 이름을 가려 돌려준다 / 관리자 검토
   assert.ok(ver.verified_at);
 });
 
-test('화면: 상단 갱신 제안 단추와 제안 페이지가 있다', () => {
+test('화면: 상단 갱신 제안 단추가 naviweb.kr 의 제안 페이지를 연다', () => {
   const w = readFileSync(new URL('../webapp.html', import.meta.url), 'utf8');
   const i = w.indexOf("addEventListener('hondi-agency-sp'"), j = w.indexOf('if (window.parent !== window && window.EmbedDelegate) {');
   assert.ok(i > 0 && i < j, '기관 대화 이벤트 수신은 iframe 조건 밖(폰 직접 열기)에 있어야 한다');
-  assert.ok(w.includes("id = 'agency-propose'") && w.includes('/pages/agency-proposal.html?code='));
+  assert.ok(w.includes("id = 'agency-propose'") && w.includes('https://naviweb.kr/agency-proposal.html?code='));
   const p = readFileSync(new URL('../pages/agency-proposal.html', import.meta.url), 'utf8');
-  for (const s of ['/agency-proposals/submit', '/agency-proposals/list', '작성자', '제출일', '검토일', '갱신일', 'type="file"', '경고문 v1.0']) assert.ok(p.includes(s), s);
+  assert.ok(p.includes('location.replace(to)') && p.includes('https://naviweb.kr/agency-proposal.html'));   // 본체는 naviweb.kr(mail 저장소)
   const m = readFileSync(new URL('../pb_migrations/1796400005_created_agency_proposals.js', import.meta.url), 'utf8');
   assert.ok(m.includes('"listRule": null') && m.includes('verified_at') && m.includes('applied_at'));
 });
