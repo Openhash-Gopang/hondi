@@ -17,6 +17,9 @@ test('업무 항목의 코드는 기관 코드 색인에 있고 필수 필드를
     for (const s of d.s) assert.match(s.u, /^https?:\/\//, c + " 출처 URL");
   }
 });
+test('모든 업무 항목은 버전(ver)을 갖는다', () => {
+  for (const [c, d] of items) assert.match(d.ver, /^v\d+\.\d+$/, c + ' ver');
+});
 test('확인됨(ok) 이외 상태는 사유(note)가 있다', () => {
   for (const [c, d] of items) if (d.st !== 'ok') assert.ok(d.note, c + ' note 필요');
 });
