@@ -180,7 +180,7 @@
         if (!ok) { rejected.push({ index: i, error: 'BAD_SIGNATURE' }); return; }
         var n = normalize(Object.assign({}, e.rec, { src: 'hospital', org: org.name }), now);
         if (n.error) { rejected.push({ index: i, error: n.error }); return; }
-        accepted.push(Object.assign({}, n.rec, { orgId: org.id, sig: e.sig, signed: e.rec }));
+        accepted.push(Object.assign({}, n.rec, { orgId: org.id, sig: e.sig, signed: e.rec }, e.anchor ? { anchor: e.anchor } : {}));
       });
     });
     return Promise.all(jobs).then(function () { return { accepted: accepted, rejected: rejected }; });
