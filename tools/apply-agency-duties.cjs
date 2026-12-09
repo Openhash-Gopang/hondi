@@ -19,11 +19,14 @@ function section(code, d) {
   return L.join('\n');
 }
 let changed = 0, bad = 0, skipped = 0;
+const done = new Set(); // 한 SP 파일을 여러 코드가 공유하면(예: 법원 본청·법정) 먼저 나온 항목만 SP에 싣는다
 for (const [code, d] of Object.entries(duties)) {
   if (code[0] === '_') continue;
   const e = codes[code];
   if (!e) { console.error('코드 없음: ' + code); bad++; continue; }
   if (!e.sp || !/\.md$/.test(e.sp)) { skipped++; continue; } // md가 아닌 SP(예: 읍면동 JSON)는 프로필 입력으로만 쓰인다
+  if (done.has(e.sp)) continue;
+  done.add(e.sp);
   const f = path.join(root, e.sp); let s = fs.readFileSync(f, 'utf8');
   const sec = section(code, d);
   let out;
