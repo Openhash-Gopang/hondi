@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="icon" href="data:,">
+<title>갱신 제안 검토 — 나비웹 관리자</title>
+<!-- 2026-12-10 — 기관·부서 SP 갱신 제안 검토 화면(관리자). 로그인은 /admin.html 에서 하고, 이 화면은 같은 토큰을 쓴다. -->
+<style>
+:root{--bg:#fef7ff;--sf:#fff;--sc:#f3edf7;--on:#1d1b20;--ov:#49454f;--pr:#6750a4;--op:#fff;--ol:#cac4d0;--er:#b3261e;--ok:#146c2e;--wn:#7d5700;--tc:#e8def8}
+@media(prefers-color-scheme:dark){:root{--bg:#141218;--sf:#1d1b20;--sc:#2b2930;--on:#e6e0e9;--ov:#cac4d0;--pr:#d0bcff;--op:#381e72;--ol:#49454f;--er:#f2b8b5;--ok:#7bd88f;--wn:#f0c36a;--tc:#4a4458}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--on);font:14px/1.6 system-ui,"Noto Sans KR",sans-serif}
+header{background:var(--sc);padding:10px 16px;border-bottom:1px solid var(--ol);display:flex;gap:12px;align-items:center}header h1{font-size:16px;margin:0;flex:1;font-weight:500}header a{color:var(--pr)}
+main{max-width:1000px;margin:0 auto;padding:16px}.card{background:var(--sf);border:1px solid var(--ol);border-radius:16px;padding:16px;margin:0 0 12px}
+select,input,textarea{font:inherit;color:var(--on);background:var(--sf);border:1px solid var(--ol);border-radius:8px;padding:8px 10px}textarea{width:100%;min-height:60px}
+button{font:500 13px system-ui;border:0;border-radius:18px;padding:8px 16px;cursor:pointer;background:var(--pr);color:var(--op);margin:2px}button.s{background:var(--tc);color:var(--on)}button.d{background:var(--er);color:#fff}
+.chip{display:inline-block;background:var(--tc);border-radius:8px;padding:0 8px;line-height:22px;font-size:12px;margin-right:6px}.dim{color:var(--ov)}.ok{color:var(--ok)}.bad{color:var(--er)}.wn{color:var(--wn)}
+pre{white-space:pre-wrap;background:var(--sc);border-radius:8px;padding:8px;margin:4px 0}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--ol);padding:4px 6px;text-align:left;font-size:13px}
+</style></head>
+<body>
+<header><h1>갱신 제안 검토</h1><select id="st"><option value="">전체</option><option value="submitted">제출됨</option><option value="hold">보류</option><option value="verified">검증 통과</option><option value="rejected">반려</option><option value="reviewed">검토 완료</option><option value="published">반영됨</option></select><button class="s" id="re">새로고침</button><a href="/admin.html">관리자 로그인</a></header>
+<main><div id="out" class="dim">불러오는 중…</div></main>
+<script>
+(function () {
+  var API = 'https://hondi-proxy.tensor-city.workers.dev';
+  var $ = function (i) { return document.getElementById(i); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var LB = { submitted: '제출됨', format_rejected: '형식 반려', verified: '검증 통과', hold: '보류', rejected: '반려', reviewed: '검토 완료', published: '반영됨', superseded: '대체됨' };
+  var TG = { duties: '업무·소관', contact: '전화·팩스', address: '주소·위치', link: '누리집·링크', name: '명칭·조직', other: '기타' };
+  function tok() { try { var o = JSON.parse(localStorage.getItem('hondi_admin_token') || 'null'); return o && o.token && Date.now() / 1000 < o.exp ? o.token : null; } catch (e) { return null; } }
+  function H(j) { return { 'Authorization': 'Bearer ' + tok(), 'Content-Type': 'application/json' }; }
+  async function call(path, body) { var r = await fetch(API + path, body ? { method: 'POST', headers: H(), body: JSON.stringify(body) } : { headers: H() }); return r.json(); }
+  async function load() {
+    var out = $('out');
+    if (!tok()) { out.innerHTML = '관리자 로그인이 필요합니다. <a href="/admin.html">로그인</a> 후 다시 여세요.'; return; }
+    var j = await call('/admin/agency-proposals' + ($('st').value ? '?status=' + $('st').value : ''));
+    if (!j.ok) { out.textContent = j.message || '불러오지 못했습니다'; return; }
+    if (!j.items.length) { out.textContent = '제안이 없습니다.'; return; }
+    out.innerHTML = j.items.map(card).join('');
+    j.items.forEach(function (x) { bind(x); });
+  }
+  function checks(v) {
+    if (!v || !v.checks) return '';
+    return '<table>' + v.checks.map(function (c) { return '<tr><td>' + esc(c.id) + '</td><td class="' + (c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'wn') + '">' + (c.ok === true ? '충족' : c.ok === false ? '문제' : '확인 못함') + '</td><td>' + esc(c.note) + '</td></tr>'; }).join('') + '</table>'
+      + ((v.needs_human || []).length ? '<div class="wn">사람이 볼 점: ' + v.needs_human.map(esc).join(' · ') + '</div>' : '') + ((v.suspect || []).length ? '<div class="bad">의심: ' + v.suspect.map(esc).join(' · ') + '</div>' : '');
+  }
+  function card(x) {
+    var urls = (x.evidence_urls || []).map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + '</a>'; }).join('<br>');
+    var files = (x.attachments || []).map(function (n) { return '<button class="s" data-f="' + esc(x.id) + '|' + esc(n) + '">' + esc(n) + '</button>'; }).join('');
+    return '<div class="card" id="c-' + x.id + '"><div><span class="chip">' + esc(LB[x.status] || x.status) + '</span><span class="chip">코드 ' + esc(x.code) + '</span><span class="chip">' + esc(TG[x.target] || x.target) + ' · ' + esc(x.change_type) + '</span><span class="chip">기준 ' + esc(x.base_ver || '-') + '</span></div>'
+      + '<div class="dim">작성자 ' + esc(x.by_name || '(이름 없음)') + ' · 제출 ' + esc(String(x.created || '').slice(0, 16)) + ' · 동의 ' + esc(x.warn_ver) + ' ' + esc(String(x.consented_at || '').slice(0, 16)) + ' · 검토 ' + esc(String(x.verified_at || '-').slice(0, 16)) + ' · 갱신 ' + esc(String(x.applied_at || '-').slice(0, 10)) + '</div>'
+      + '<b>현재</b><pre>' + esc(x.before_text || '(없음)') + '</pre><b>바꾸려는 내용</b><pre>' + esc(x.after_text) + '</pre><b>이유</b><pre>' + esc(x.reason) + '</pre>'
+      + (urls ? '<div>근거 주소: ' + urls + '</div>' : '') + (files ? '<div>첨부(내려받기만 가능): ' + files + '</div>' : '')
+      + (x.verdict_note ? '<div style="margin-top:6px"><b>사실 확인</b> ' + esc(x.reviewed_by || '') + ': ' + esc(x.verdict_note) + '</div>' + checks(x.verdict_json) : '')
+      + '<div style="margin-top:8px"><textarea id="n-' + x.id + '" placeholder="검토 의견(반려·보류 사유는 제출자 이력에 보입니다)"></textarea>'
+      + '<button data-a="verify" data-id="' + x.id + '"' + (['submitted', 'hold'].indexOf(x.status) < 0 ? ' disabled' : '') + '>사실 확인 다시 실행</button><button class="s" data-a="reviewed" data-id="' + x.id + '">검토 완료</button><button class="s" data-a="hold" data-id="' + x.id + '">보류</button><button class="d" data-a="rejected" data-id="' + x.id + '">반려</button>'
+      + '<input id="v-' + x.id + '" placeholder="반영 버전 예: v1.1" size="12"><button data-a="published" data-id="' + x.id + '">반영 완료 기록</button><button class="s" data-a="export" data-id="' + x.id + '">반영 파일 내려받기</button></div></div>';
+  }
+  function bind(x) {
+    var c = $('c-' + x.id);
+    c.addEventListener('click', async function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.f) { var p = b.dataset.f.split('|'); var r = await fetch(API + '/admin/agency-proposals/file?id=' + encodeURIComponent(p[0]) + '&name=' + encodeURIComponent(p[1]), { headers: H() }); if (!r.ok) return alert('파일을 받지 못했습니다'); var bl = await r.blob(); var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = p[1]; a.click(); return; }
+      var act = b.dataset.a; if (!act) return;
+      if (act === 'export') { var blob = new Blob([JSON.stringify({ id: x.id, code: x.code, change_type: x.change_type, target: x.target, before_text: x.before_text, after_text: x.after_text, evidence_urls: x.evidence_urls || [], effective_date: x.effective_date || '' }, null, 2)], { type: 'application/json' }); var l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = 'proposal-' + x.id + '.json'; l.click(); return; }
+      b.disabled = true;
+      var res = act === 'verify' ? await call('/admin/agency-proposals/verify', { id: x.id }) : await call('/admin/agency-proposals/review', { id: x.id, status: act, note: $('n-' + x.id).value, applied_ver: $('v-' + x.id).value.trim() });
+      if (!res.ok) { alert(res.message || '실패'); b.disabled = false; return; }
+      load();
+    });
+  }
+  $('st').onchange = load; $('re').onclick = load; load();
+})();
+</script></body></html>
