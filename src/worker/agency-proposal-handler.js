@@ -5,8 +5,14 @@
 //   POST /admin/agency-proposals/verify  관리자 Bearer. { id } — 사실 확인 SP 실행(제출 직후 자동으로도 돈다)
 //   GET  /admin/agency-proposals/file    관리자 Bearer. ?id=&name= — 첨부 파일 내려받기
 //   POST /admin/agency-proposals/review  관리자 Bearer. { id, status, note?, applied_ver? } — 검증 SP/검토자 결과 기록. 검토일·갱신일은 서버가 찍는다
+//   POST /agency-proposals/my-sanctions  로그인 사용자. 본인 제재 목록(사유·기한·이의 신청 가능 여부)
+//   POST /agency-proposals/appeal        로그인 사용자. { id, text } — 제재 한 건에 1회, 통지일부터 14일 이내
+//   GET  /admin/proposer-sanctions       관리자. ?appeal=pending 이면 이의 접수 중인 것만
+//   POST /admin/proposer-sanctions/impose  관리자. { proposal_id, reason, grave? } — 단계는 서버가 정한다(경고→정지 30일→제명, 중대 사유는 바로 제명)
+//   POST /admin/proposer-sanctions/decide  관리자. { id, result:'upheld'|'lifted', note } — 이의 신청 결과
 // 제안은 검토 대기(submitted)로만 쌓이며 SP·agency-duties.json 에 자동 반영하지 않는다.
 import { sanitizeProposal, checkFiles, listView, REVIEW_STATUSES, MAX_PER_DAY } from './agency-proposal.js';
+import { nextKind, activeBlock, buildSanction, canAppeal, sanctionView, fmt, KINDS } from './agency-sanction.js';
 
 const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
 const err = (status, code, message, cors) => json({ ok: false, code, message }, status, cors);
@@ -18,6 +24,7 @@ async function sha256Hex(s) {
 
 export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), verify = null, afterSubmit = null }) {
   const col = `${base}/api/collections/agency_proposals/records`;
+  const scol = `${base}/api/collections/proposer_sanctions/records`;
   const auth_h = async (json_ = true) => ({ 'Authorization': 'Bearer ' + (await getToken()), ...(json_ ? { 'Content-Type': 'application/json' } : {}) });
 
   async function readBody(request) {
@@ -42,6 +49,13 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     } catch { return ''; }
   }
 
+  async function sanctionsOf(by) {
+    const r = await fetchImpl(`${scol}?perPage=50&sort=-created&filter=${encodeURIComponent(`by='${quote(by)}'`)}`, { headers: await auth_h() });
+    if (!r.ok) throw new Error('SANCTIONS_UNAVAILABLE');
+    return (await r.json()).items || [];
+  }
+  const byOf = async (guid) => (await sha256Hex('agency-proposal:' + guid)).slice(0, 32);
+
   async function submit(request, env, cors) {
     const got = await readBody(request);
     if (!got) return err(400, 'INVALID_BODY', '요청 본문이 올바르지 않습니다', cors);
@@ -53,6 +67,11 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     const f = checkFiles(files);
     if (!f.ok) return err(400, f.code, f.message, cors);
     const by = (await sha256Hex('agency-proposal:' + auth.guid)).slice(0, 32);
+    const blk = activeBlock(await sanctionsOf(by), now());
+    if (blk) {
+      const v = sanctionView(blk, now());
+      return json({ ok: false, code: 'SANCTIONED', message: blk.kind === 'expel' ? '제안 제출이 영구 제한되어 있습니다. 이의 신청은 제안 페이지에서 할 수 있습니다.' : `제안 제출이 ${v.ends_at}까지 정지되어 있습니다.`, sanction: v }, 403, cors);
+    }
     const since = new Date(now() - 24 * 3600 * 1000).toISOString().replace('T', ' ');
     const cnt = await fetchImpl(`${col}?perPage=1&filter=${encodeURIComponent(`by='${by}' && created>='${since}'`)}`, { headers: await auth_h() });
     if (cnt.ok && ((await cnt.json()).totalItems || 0) >= MAX_PER_DAY) return err(429, 'DAILY_LIMIT', `하루에 ${MAX_PER_DAY}건까지 제출할 수 있습니다`, cors);
@@ -83,6 +102,73 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     if (!res.ok) return err(502, 'LIST_FAILED', '제안 이력을 불러오지 못했습니다', cors);
     const items = ((await res.json()).items || []).map((r) => listView(r, by));
     return json({ ok: true, code, items }, 200, cors);
+  }
+
+  async function mySanctions(request, env, cors) {
+    const got = await readBody(request);
+    if (!got) return err(400, 'INVALID_BODY', '요청 본문이 올바르지 않습니다', cors);
+    const auth = await kAuth.resolveGuid(env, got.fields, { sigMsg: `agency-proposal-sanctions:${got.fields.guid}:${got.fields.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const items = (await sanctionsOf(await byOf(auth.guid))).map((x) => sanctionView(x, now()));
+    return json({ ok: true, items }, 200, cors);
+  }
+  async function appeal(request, env, cors) {
+    const got = await readBody(request);
+    if (!got) return err(400, 'INVALID_BODY', '요청 본문이 올바르지 않습니다', cors);
+    const auth = await kAuth.resolveGuid(env, got.fields, { sigMsg: `agency-proposal-appeal:${got.fields.guid}:${got.fields.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const id = String(got.fields.id || ''), text = String(got.fields.text || '').trim();
+    if (!/^[a-z0-9]{15}$/.test(id)) return err(400, 'BAD_ID', '제재 번호가 올바르지 않습니다', cors);
+    if (text.length < 10) return err(400, 'TEXT_REQUIRED', '이의 사유를 10자 이상 적어 주세요', cors);
+    const g = await fetchImpl(`${scol}/${id}`, { headers: await auth_h() });
+    if (!g.ok) return err(404, 'NOT_FOUND', '제재를 찾지 못했습니다', cors);
+    const rec = await g.json();
+    if (rec.by !== await byOf(auth.guid)) return err(404, 'NOT_FOUND', '제재를 찾지 못했습니다', cors);   // 남의 제재는 있는지조차 알려 주지 않는다
+    const c = canAppeal(rec, now());
+    if (!c.ok) return err(409, c.code, c.message, cors);
+    const w = await fetchImpl(`${scol}/${id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify({ appeal_text: text.slice(0, 2000), appeal_at: fmt(now()) }) });
+    if (!w.ok) return err(502, 'SAVE_FAILED', '이의 신청을 저장하지 못했습니다', cors);
+    return json({ ok: true, id, appealed_at: fmt(now()).slice(0, 10) }, 200, cors);
+  }
+  async function adminSanctions(url, cors) {
+    const pend = url.searchParams.get('appeal') === 'pending';
+    const f = pend ? "&filter=" + encodeURIComponent("appeal_at!='' && appeal_result=''") : '';
+    const r = await fetchImpl(`${scol}?perPage=100&sort=-created${f}`, { headers: await auth_h() });
+    if (!r.ok) return err(502, 'LIST_FAILED', '제재 목록을 불러오지 못했습니다', cors);
+    return json({ ok: true, items: (await r.json()).items || [] }, 200, cors);
+  }
+  async function impose(request, who, cors) {
+    const b = await request.json().catch(() => null);
+    if (!b || !/^[a-z0-9]{15}$/.test(String(b.proposal_id || ''))) return err(400, 'BAD_ID', '제안 번호가 올바르지 않습니다', cors);
+    const reason = String(b.reason || '').trim();
+    if (reason.length < 5) return err(400, 'REASON_REQUIRED', '제출자에게 알릴 사유를 적어 주세요', cors);
+    const g = await fetchImpl(`${col}/${b.proposal_id}`, { headers: await auth_h() });
+    if (!g.ok) return err(404, 'NOT_FOUND', '제안을 찾지 못했습니다', cors);
+    const by = (await g.json()).by;
+    const hist = await sanctionsOf(by);
+    if (hist.some((x) => x.proposal_id === b.proposal_id && x.status !== 'lifted')) return err(409, 'ALREADY_SANCTIONED', '이 제안에는 이미 제재가 있습니다', cors);
+    const kind = nextKind(hist, b.grave === true);
+    const rec = buildSanction({ by, kind, reason, proposal_id: b.proposal_id, nowMs: now() });
+    const w = await fetchImpl(scol, { method: 'POST', headers: await auth_h(), body: JSON.stringify({ ...rec, decided_by: String(who).slice(0, 100) }) });
+    if (!w.ok) return err(502, 'SAVE_FAILED', '제재를 저장하지 못했습니다', cors);
+    return json({ ok: true, kind, kind_label: KINDS[kind], ends_at: rec.ends_at.slice(0, 10), appeal_deadline: rec.appeal_deadline.slice(0, 10) }, 200, cors);
+  }
+  async function decide(request, who, cors) {
+    const b = await request.json().catch(() => null);
+    if (!b || !/^[a-z0-9]{15}$/.test(String(b.id || ''))) return err(400, 'BAD_ID', 'id 가 올바르지 않습니다', cors);
+    if (!['upheld', 'lifted'].includes(b.result)) return err(400, 'BAD_RESULT', '결과는 유지(upheld) 또는 해제(lifted)입니다', cors);
+    const note = String(b.note || '').trim();
+    if (note.length < 5) return err(400, 'NOTE_REQUIRED', '제출자에게 알릴 결정 사유를 적어 주세요', cors);
+    const g = await fetchImpl(`${scol}/${b.id}`, { headers: await auth_h() });
+    if (!g.ok) return err(404, 'NOT_FOUND', '제재를 찾지 못했습니다', cors);
+    const cur = await g.json();
+    if (!cur.appeal_at) return err(409, 'NO_APPEAL', '이의 신청이 없습니다', cors);
+    if (cur.appeal_result) return err(409, 'ALREADY_DECIDED', '이미 결정했습니다', cors);
+    const patch = { appeal_result: b.result, appeal_note: note.slice(0, 1000), decided_by: String(who).slice(0, 100), decided_at: fmt(now()) };
+    if (b.result === 'lifted') patch.status = 'lifted';
+    const w = await fetchImpl(`${scol}/${b.id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify(patch) });
+    if (!w.ok) return err(502, 'SAVE_FAILED', '결정을 저장하지 못했습니다', cors);
+    return json({ ok: true, id: b.id, ...patch }, 200, cors);
   }
 
   // 사실 확인 SP 실행 → 결과를 기록(verified_at 은 이때 찍힌다). 모델이 통과라 해도 규칙으로 낮출 수 있고, 반영(published)은 하지 않는다.
@@ -141,6 +227,16 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
       try {
         if (p === '/agency-proposals/submit' && m === 'POST') return await submit(request, env, cors);
         if (p === '/agency-proposals/list' && m === 'POST') return await list(request, env, cors);
+        if (p === '/agency-proposals/my-sanctions' && m === 'POST') return await mySanctions(request, env, cors);
+        if (p === '/agency-proposals/appeal' && m === 'POST') return await appeal(request, env, cors);
+        if (p === '/admin/proposer-sanctions' || p.startsWith('/admin/proposer-sanctions/')) {
+          const admin = await requireAdmin(request, env);
+          if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);
+          const who = String(admin?.admin || admin?.email || 'admin');
+          if (p === '/admin/proposer-sanctions' && m === 'GET') return await adminSanctions(url, cors);
+          if (p === '/admin/proposer-sanctions/impose' && m === 'POST') return await impose(request, who, cors);
+          if (p === '/admin/proposer-sanctions/decide' && m === 'POST') return await decide(request, who, cors);
+        }
         if (p === '/admin/agency-proposals' || p.startsWith('/admin/agency-proposals/')) {
           const admin = await requireAdmin(request, env);
           if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);

@@ -14890,7 +14890,7 @@ export default {
       return _metered(env, ctx, 'doc-find', (menv) => makeDocFindHandler({ kAuth: _kAuth,
         llm: (messages) => deepseekChatText({ env: menv, apiKey: menv.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages, max_tokens: 400, temperature: 0.1, timeoutMs: 20000, fallbackText: '' }) }).handle(request, url, menv, corsHeaders));
     // 기관·부서 SP 갱신 제안(2026-12-10) — 로그인 사용자가 제출, 검토 대기로만 저장. 자동 반영 없음.
-    if (pathname.startsWith('/agency-proposals/') || pathname === '/admin/agency-proposals' || pathname.startsWith('/admin/agency-proposals/'))
+    if (pathname.startsWith('/agency-proposals/') || pathname === '/admin/agency-proposals' || pathname.startsWith('/admin/agency-proposals/') || pathname === '/admin/proposer-sanctions' || pathname.startsWith('/admin/proposer-sanctions/'))
       return makeAgencyProposalHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env),
         // 제출 직후 사실 확인 SP(prompts/AGENCY-PROPOSAL-VERIFY_v1_0.md)를 돌린다. 결과는 참고이며 SP 반영은 사람만 한다.
         afterSubmit: (id, run) => ctx.waitUntil(run(id).catch(() => null)),
