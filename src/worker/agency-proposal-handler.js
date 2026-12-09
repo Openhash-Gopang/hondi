@@ -2,6 +2,8 @@
 //   POST /agency-proposals/submit        로그인 사용자. multipart(파일 첨부) 또는 JSON. 작성자는 로그인 정보로 서버가 정한다(본문의 이름은 무시).
 //   POST /agency-proposals/list          로그인 사용자. { code } → 그 기관의 제안 이력(작성자는 가린 이름, 제출·검토·갱신 날짜)
 //   GET  /admin/agency-proposals         관리자 Bearer. ?status=submitted — 실명·근거 포함
+//   POST /admin/agency-proposals/verify  관리자 Bearer. { id } — 사실 확인 SP 실행(제출 직후 자동으로도 돈다)
+//   GET  /admin/agency-proposals/file    관리자 Bearer. ?id=&name= — 첨부 파일 내려받기
 //   POST /admin/agency-proposals/review  관리자 Bearer. { id, status, note?, applied_ver? } — 검증 SP/검토자 결과 기록. 검토일·갱신일은 서버가 찍는다
 // 제안은 검토 대기(submitted)로만 쌓이며 SP·agency-duties.json 에 자동 반영하지 않는다.
 import { sanitizeProposal, checkFiles, listView, REVIEW_STATUSES, MAX_PER_DAY } from './agency-proposal.js';
@@ -14,7 +16,7 @@ async function sha256Hex(s) {
   return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a) }) {
+export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), verify = null, afterSubmit = null }) {
   const col = `${base}/api/collections/agency_proposals/records`;
   const auth_h = async (json_ = true) => ({ 'Authorization': 'Bearer ' + (await getToken()), ...(json_ ? { 'Content-Type': 'application/json' } : {}) });
 
@@ -65,6 +67,7 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     const res = await fetchImpl(col, { method: 'POST', headers: await auth_h(false), body: fd });
     if (!res.ok) return err(502, 'SAVE_FAILED', '제안서를 저장하지 못했습니다', cors);
     const rec = await res.json();
+    if (afterSubmit) { try { afterSubmit(rec.id, verifyOne); } catch { /* 검증은 나중에 관리자가 다시 돌릴 수 있다 */ } }
     return json({ ok: true, id: rec.id, status: 'submitted', submitted_at: String(rec.created || '').slice(0, 10) }, 200, cors);
   }
 
@@ -80,6 +83,32 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     if (!res.ok) return err(502, 'LIST_FAILED', '제안 이력을 불러오지 못했습니다', cors);
     const items = ((await res.json()).items || []).map((r) => listView(r, by));
     return json({ ok: true, code, items }, 200, cors);
+  }
+
+  // 사실 확인 SP 실행 → 결과를 기록(verified_at 은 이때 찍힌다). 모델이 통과라 해도 규칙으로 낮출 수 있고, 반영(published)은 하지 않는다.
+  async function verifyOne(id) {
+    if (!verify) return { ok: false, code: 'VERIFY_UNAVAILABLE' };
+    const g = await fetchImpl(`${col}/${id}`, { headers: await auth_h() });
+    if (!g.ok) return { ok: false, code: 'NOT_FOUND' };
+    const rec = await g.json();
+    if (!['submitted', 'hold'].includes(rec.status)) return { ok: false, code: 'ALREADY_REVIEWED' };
+    const by = rec.by;
+    let history = {};
+    try {
+      const h = await fetchImpl(`${col}?perPage=50&filter=${encodeURIComponent(`by='${quote(by)}'`)}`, { headers: await auth_h() });
+      const items = h.ok ? (await h.json()).items || [] : [];
+      history = { 제출_수: items.length, 반려_수: items.filter((x) => x.status === 'rejected').length, 서로_다른_기관_수: new Set(items.map((x) => x.code)).size };
+    } catch { /* 이력 없이 진행 */ }
+    const out = await verify({ proposal: rec, history, fileCount: (rec.attachments || []).length, files: rec.attachments || [] });
+    const stamp = new Date(now()).toISOString().replace('T', ' ');
+    const patch = { status: out.status, verdict_note: out.note, verdict_json: out.verdict_json, verified_at: stamp, reviewed_by: 'AGENCY-PROPOSAL-VERIFY v1.0' };
+    const w = await fetchImpl(`${col}/${id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify(patch) });
+    if (!w.ok) return { ok: false, code: 'SAVE_FAILED' };
+    return { ok: true, id, status: out.status, note: out.note, verified_at: stamp };
+  }
+  async function fileToken() {
+    const r = await fetchImpl(`${base}/api/files/token`, { method: 'POST', headers: await auth_h() });
+    return r.ok ? (await r.json()).token : null;
   }
 
   async function adminList(url, cors) {
@@ -112,6 +141,20 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
           const admin = await requireAdmin(request, env);
           if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);
           if (p === '/admin/agency-proposals' && m === 'GET') return await adminList(url, cors);
+          if (p === '/admin/agency-proposals/verify' && m === 'POST') {
+            const b = await request.json().catch(() => null);
+            if (!b || !/^[a-z0-9]{15}$/.test(String(b.id || ''))) return err(400, 'BAD_ID', 'id 가 올바르지 않습니다', cors);
+            const r = await verifyOne(b.id);
+            return r.ok ? json(r, 200, cors) : err(r.code === 'NOT_FOUND' ? 404 : r.code === 'ALREADY_REVIEWED' ? 409 : 502, r.code, '사실 확인을 실행하지 못했습니다(' + r.code + ')', cors);
+          }
+          if (p === '/admin/agency-proposals/file' && m === 'GET') {
+            const id = String(url.searchParams.get('id') || ''), name = String(url.searchParams.get('name') || '');
+            if (!/^[a-z0-9]{15}$/.test(id) || !/^[\w.\-가-힣]{1,120}$/.test(name)) return err(400, 'BAD_FILE', '파일 지정이 올바르지 않습니다', cors);
+            const tk = await fileToken(); if (!tk) return err(502, 'FILE_TOKEN_FAILED', '파일 열람 토큰을 받지 못했습니다', cors);
+            const f = await fetchImpl(`${base}/api/files/agencyprop00001/${id}/${encodeURIComponent(name)}?token=${encodeURIComponent(tk)}`);
+            if (!f.ok) return err(404, 'FILE_NOT_FOUND', '파일을 찾지 못했습니다', cors);
+            return new Response(f.body, { status: 200, headers: { 'Content-Type': f.headers.get('content-type') || 'application/octet-stream', 'Content-Disposition': 'attachment', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', ...cors } });
+          }
           if (p === '/admin/agency-proposals/review' && m === 'POST') return await review(request, String(admin?.admin || admin?.email || 'admin'), cors);
         }
         return err(404, 'NOT_FOUND', '없는 경로입니다', cors);
