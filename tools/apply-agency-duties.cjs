@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const duties = JSON.parse(fs.readFileSync(path.join(root, 'assets/agency-duties.json'), 'utf8'));
 const codes = JSON.parse(fs.readFileSync(path.join(root, 'assets/agency-codes.json'), 'utf8'));
-const ST = { ok: '확인됨', partial: '일부 확인', tbd: '확인 필요' };
+const ST = { ok: '확인됨', partial: '일부 확인', tbd: '확인 필요', inferred: '이름으로 추정' };
 const B = '<!-- DUTIES:BEGIN -->', E = '<!-- DUTIES:END -->';
 function section(code, d) {
   const L = [B, '## §DUTIES. 소관 업무 (v1.1 · ' + d.v + ' 조사 반영 · 상태: ' + ST[d.st] + ')', ''];
@@ -22,6 +22,7 @@ let changed = 0, bad = 0, skipped = 0;
 const done = new Set(); // 한 SP 파일을 여러 코드가 공유하면(예: 법원 본청·법정) 먼저 나온 항목만 SP에 싣는다
 for (const [code, d] of Object.entries(duties)) {
   if (code[0] === '_') continue;
+  if (d.st === 'inferred') { skipped++; continue; } // 이름으로 유추한 항목은 프로필(대화)에만 쓰고 SP 문서(공유 템플릿 포함)에는 싣지 않는다
   const e = codes[code];
   if (!e) { console.error('코드 없음: ' + code); bad++; continue; }
   if (!e.sp || !/\.md$/.test(e.sp)) { skipped++; continue; } // md가 아닌 SP(예: 읍면동 JSON)는 프로필 입력으로만 쓰인다

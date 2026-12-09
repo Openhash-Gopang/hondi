@@ -10,10 +10,10 @@ test('업무 항목의 코드는 기관 코드 색인에 있고 필수 필드를
   assert.ok(items.length >= 4);
   for (const [c, d] of items) {
     assert.ok(codes[c], c + ' 색인에 없음');
-    assert.ok(['ok', 'partial', 'tbd'].includes(d.st), c + ' 상태');
+    assert.ok(['ok', 'partial', 'tbd', 'inferred'].includes(d.st), c + ' 상태');
     assert.match(d.v, /^\d{4}-\d{2}-\d{2}$/, c + ' 확인일');
     assert.ok(Array.isArray(d.d) && d.d.length > 0, c + ' 업무');
-    assert.ok(Array.isArray(d.s) && d.s.length > 0, c + ' 출처 없음');
+    assert.ok(Array.isArray(d.s) && (d.s.length > 0 || d.st === 'inferred'), c + ' 출처 없음(이름으로 추정한 항목만 비울 수 있다)');
     for (const s of d.s) assert.match(s.u, /^https?:\/\//, c + " 출처 URL");
   }
 });
@@ -22,7 +22,7 @@ test('확인됨(ok) 이외 상태는 사유(note)가 있다', () => {
 });
 test('SP 문서에 DUTIES 절과 공식 서비스 아님 고지가 있고 스크립트와 동기화되어 있다', () => {
   for (const [c] of items) {
-    if (!/\.md$/.test(codes[c].sp || '')) continue; // md 아닌 SP는 프로필 입력으로만 사용
+    if (duties[c].st === 'inferred' || !/\.md$/.test(codes[c].sp || '')) continue; // md 아닌 SP는 프로필 입력으로만 사용
     const s = fs.readFileSync(codes[c].sp, 'utf8');
     assert.ok(s.includes('<!-- DUTIES:BEGIN -->'), c);
     assert.match(s, /공식 서비스가 아니다/, c);
