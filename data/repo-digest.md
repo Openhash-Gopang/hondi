@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-10 07:16 KST · 기준 커밋 6ece03a2
+- 갱신: 2026-12-10 07:24 KST · 기준 커밋 df7f7c7e
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-10 Merge pull request #1488 from Openhash-Gopang/feat/pdv-medical-tab
+- 2026-12-10 feat(pdv): 의료 탭 — 생체 정보·진단·검사·투약 처치 기록, 복용 전후 변화, 병원 제공·결과 가져오기와 이력
 - 2026-12-10 feat: 기관·부서 SP 갱신 제안 — 상단 '갱신 제안' 단추, 제안 페이지, 제안 API·컬렉션
 - 2026-12-10 docs: 기관 SP 자체 수정 설계 — 경고문 v1.0 확정(조항 근거 표)
 - 2026-12-10 나비웹: 기관 SP 직접 갱신 설계안을 소속 확인 없이 경고문+허위 사실 검증 SP 방식으로 수정
@@ -42,8 +44,6 @@
 - 2026-12-09 fix: SP-Author 기관 초안 생성 — thinking 비활성화(사고 블록이 토큰을 소진해 본문이 비던 문제)
 - 2026-12-09 Merge pull request #1453 from Openhash-Gopang/fix/gov-draft-empty-response
 - 2026-12-09 fix: SP-Author 기관 초안 생성 — 모든 text 블록 사용, 빈 응답이면 원인(stop_reason·블록 종류)을 남기고 실패, max_tokens 8000
-- 2026-12-09 Merge pull request #1452 from Openhash-Gopang/fix/gov-draft-retry-wait
-- 2026-12-09 fix: gov-draft retry — wait:true 로 단계·오류를 돌려주고, 갱신 실패도 기록
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
