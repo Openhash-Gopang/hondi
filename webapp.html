@@ -5596,14 +5596,27 @@ function _messagesWithLocation(historyArr) {
     /* 2026-12-09(주피터 지시) — 기관·부서·개인의 프로필은 모두 "대화창"이다. 스캔한 기관 코드가 열리면 이 패널의 SP 를 그 기관의 SP(+프로필)로 바꾸고
      * "<기관>입니다. 무엇을 도와드릴까요?" 한 문장으로 시작한다. 호스트(iframe) 메시지가 아니라 같은 페이지의 CustomEvent 로만 받는다.
      *  event 'hondi-agency-sp'  detail { key, label, text, greeting }   (key 가 비면 원래의 나비로) */
+    /* 2026-12-10 — 기관·부서 대화 중에는 헤더 SP 이름 옆에 "나비로 돌아가기" 단추를 둔다(눌러도 같은 이벤트를 key 없이 보낼 뿐). */
+    const _agencyBack = (on) => {
+      const l = document.getElementById('ai-sp-label'); if (!l) return;
+      let b = document.getElementById('agency-back');
+      if (!b) {
+        b = document.createElement('button'); b.id = 'agency-back'; b.type = 'button'; b.textContent = '나비로 돌아가기';
+        b.style.cssText = 'margin-left:8px;padding:2px 12px;border:0;border-radius:16px;background:#e8def8;color:#1d192b;font:500 12px/20px system-ui,sans-serif;cursor:pointer';
+        b.addEventListener('click', () => window.dispatchEvent(new CustomEvent('hondi-agency-sp', { detail: { key: '' } })));
+        l.insertAdjacentElement('afterend', b);
+      }
+      b.hidden = !on;
+    };
     window.addEventListener('hondi-agency-sp', (ev) => {
       const d = (ev && ev.detail) || {};
       const key = String(d.key || '').slice(0, 80);
-      if (!key) { window.__hondiEmbedSp = null; if (typeof window.__setSPLabel === 'function') window.__setSPLabel(''); _panelHistory.length = 0; msgList.innerHTML = ''; _appendPanelMsg('ai', '원래의 나비로 돌아왔습니다. 무엇을 도와드릴까요?'); return; }
+      if (!key) { _agencyBack(false); window.__hondiEmbedSp = null; if (typeof window.__setSPLabel === 'function') window.__setSPLabel(''); _panelHistory.length = 0; msgList.innerHTML = ''; _appendPanelMsg('ai', '원래의 나비로 돌아왔습니다. 무엇을 도와드릴까요?'); return; }
       const text = String(d.text || ''); if (text.length < 50) return;
       const label = String(d.label || '').slice(0, 40);
       window.__hondiEmbedSp = { key, label, text: text.slice(0, 16000), expert: false, context: '' };
       if (typeof window.__setSPLabel === 'function') window.__setSPLabel(label);
+      _agencyBack(true);
       _panelHistory.length = 0; msgList.innerHTML = '';
       _appendPanelMsg('ai', String(d.greeting || (label + '입니다. 무엇을 도와드릴까요?')).slice(0, 200));
     });
@@ -6072,16 +6085,24 @@ let _profileAgency = null;
 const _DIGIT_WORKER = 'https://hondi-proxy.tensor-city.workers.dev';
 // 기관·부서 코드(전화번호 코드) — assets/agency-codes.json 색인에 있으면 기관 프로필(pages/agency-profile.html)을 연다(2026-12-09).
 let _agencyIdx = null;
+// 임시 코드를 099 표식 체계로 바꾸기 전의 옛 코드(항목의 o)로 들어와도 새 코드로 잇는다(2026-12-10).
+function _agencyCanon(serial) {
+  serial = String(serial); if (!_agencyIdx || _agencyIdx[serial]) return serial;
+  for (const k in _agencyIdx) if (_agencyIdx[k].o === serial) return k;
+  return serial;
+}
 async function findAgencyByCode(serial) {
   if (!/^0[0-9]{9}$/.test(String(serial))) return null;
   try {
     if (!_agencyIdx) _agencyIdx = await (await fetch('/assets/agency-codes.json', { cache: 'no-cache', signal: AbortSignal.timeout(8000) })).json();
   } catch (e) { return null; }
+  serial = _agencyCanon(serial);
   const a = _agencyIdx && _agencyIdx[serial]; if (!a) return null;
   return { handle: '', handleText: a.k + (a.t ? ' · ' + a.t : ''), name: a.n, url: '', agency: serial };
 }
 // 기관·부서 대화창 — 기관 SP(.md)에 프로필(이름·분류·전화·주소·소관 업무)을 붙여 이 앱의 대화 패널 SP 로 건다.
 async function openAgencyChat(serial) {
+  serial = _agencyCanon(serial);
   const a = _agencyIdx && _agencyIdx[serial]; if (!a) throw new Error('기관 정보를 찾지 못했어요 (' + serial + ')');
   let duty = null; try { duty = (await (await fetch('/assets/agency-duties.json', { cache: 'no-cache', signal: AbortSignal.timeout(8000) })).json())[serial] || null; } catch (e) { /* 업무 정보 없이 */ }
   let sp = ''; if (a.sp && /^prompts\/gov-tree\/[A-Za-z0-9_\-\/.]+\.md$/.test(a.sp) && a.sp.indexOf('..') < 0) { try { const r = await fetch('/' + a.sp, { cache: 'no-cache', signal: AbortSignal.timeout(8000) }); if (r.ok) sp = (await r.text()).slice(0, 9000); } catch (e) { /* 프로필만으로 */ } }
