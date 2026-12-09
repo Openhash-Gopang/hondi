@@ -130,16 +130,96 @@
     return { schema: 'pdv-med/1', types: types, from: from, to: to, count: items.length, items: items };
   }
 
-  /** 병원이 새로 기록하려는 검사·진단·투약을 받는다. 출처는 hospital 로 고정하고 기관 이름이 없으면 받지 않는다. */
-  function importFromHospital(input, org, now) {
-    org = str(org, 80);
-    if (!org) return { error: 'NO_ORG', accepted: [], rejected: [] };
+  // ── 병원 서명(2026-12-10) ──
+  // 의료 기록은 병원의 디지털 서명이 반드시 붙고, 환자 본인과 환자가 승인한 의료 기관만 접근한다.
+  // 기관 = ECDSA P-256 공개키(환자가 승인할 때 등록, id = 공개키 지문). 서명은 정렬된 JSON(canonical)에 건다.
+  // 병원이 쓰는 기록: { org, rec, sig } — 승인된 기관이고 서명이 맞아야 받는다.
+  // 병원이 읽는 요청: { org, types, from, to, ts, nonce, sig } — 인출할 때마다 서명·승인·시각(5분)·일회용 번호를 검증한다.
+  var REQ_WINDOW = 5 * 60000;
+  function subtle() { var c = (typeof globalThis !== 'undefined' && globalThis.crypto) || root.crypto; return c.subtle; }
+  function canonical(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+    return '{' + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ':' + canonical(v[k]); }).join(',') + '}';
+  }
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function unhex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return a; }
+  function pubOnly(j) { return { kty: 'EC', crv: 'P-256', x: String(j && j.x || ''), y: String(j && j.y || '') }; }
+  function orgId(pub) {
+    return subtle().digest('SHA-256', new TextEncoder().encode(canonical(pubOnly(pub)))).then(function (d) { return hex(d).slice(0, 16); });
+  }
+  function verifySig(pub, payload, sigHex) {
+    if (!pub || typeof sigHex !== 'string' || !/^[0-9a-f]{128}$/.test(sigHex)) return Promise.resolve(false);
+    return subtle().importKey('jwk', pubOnly(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+      .then(function (k) { return subtle().verify({ name: 'ECDSA', hash: 'SHA-256' }, k, unhex(sigHex), new TextEncoder().encode(canonical(payload))); })
+      .catch(function () { return false; });
+  }
+  /** 병원 쪽 도구·시험용: 개인키(JWK)로 서명한다(64바이트 r‖s 를 16진수로). */
+  function signWith(privJwk, payload) {
+    return subtle().importKey('jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+      .then(function (k) { return subtle().sign({ name: 'ECDSA', hash: 'SHA-256' }, k, new TextEncoder().encode(canonical(payload))); }).then(hex);
+  }
+  function activeOrg(orgs, id) { return (orgs || []).filter(function (o) { return o.id === id && !o.revokedAt; })[0] || null; }
+
+  /** 승인할 기관 정보를 받는다: { name, publicKey(JWK) } → { org:{id,name,pub} } */
+  function makeOrg(info) {
+    var name = str(info && info.name, 80);
+    if (!name) return Promise.resolve({ error: 'NO_ORG' });
+    var pub = info.publicKey;
+    if (!pub || pub.kty !== 'EC' || pub.crv !== 'P-256' || !pub.x || !pub.y) return Promise.resolve({ error: 'BAD_KEY' });
+    return orgId(pub).then(function (id) { return { org: { id: id, name: name, pub: pubOnly(pub) } }; });
+  }
+
+  /** 병원이 낸 기록 묶음({org, rec, sig}[])을 검증해 받는다. 승인되지 않은 기관·서명 불일치·형식 오류는 받지 않는다. */
+  function importSigned(envs, orgs, now) {
     var accepted = [], rejected = [];
-    (Array.isArray(input) ? input : []).forEach(function (r, i) {
-      var n = normalize(Object.assign({}, r, { src: 'hospital', org: org }), now);
-      if (n.error) rejected.push({ index: i, error: n.error }); else accepted.push(n.rec);
+    var jobs = (Array.isArray(envs) ? envs : []).map(function (e, i) {
+      var org = e && activeOrg(orgs, e.org);
+      if (!org) { rejected.push({ index: i, error: 'ORG_NOT_APPROVED' }); return Promise.resolve(); }
+      return verifySig(org.pub, { org: e.org, rec: e.rec }, e.sig).then(function (ok) {
+        if (!ok) { rejected.push({ index: i, error: 'BAD_SIGNATURE' }); return; }
+        var n = normalize(Object.assign({}, e.rec, { src: 'hospital', org: org.name }), now);
+        if (n.error) { rejected.push({ index: i, error: n.error }); return; }
+        accepted.push(Object.assign({}, n.rec, { orgId: org.id, sig: e.sig, signed: e.rec }));
+      });
     });
-    return { accepted: accepted, rejected: rejected };
+    return Promise.all(jobs).then(function () { return { accepted: accepted, rejected: rejected }; });
+  }
+
+  /** 저장된 병원 기록의 서명을 다시 확인하고, 서명된 원문에서 기록을 다시 만든다(저장된 값이 바뀌었어도 새지 않는다). */
+  function recheck(r, orgs, now) {
+    if (r.src !== 'hospital') return Promise.resolve(r);
+    var org = activeOrg(orgs, r.orgId);
+    if (!org || !r.signed) return Promise.resolve(null);
+    return verifySig(org.pub, { org: r.orgId, rec: r.signed }, r.sig).then(function (ok) {
+      if (!ok) return null;
+      var n = normalize(Object.assign({}, r.signed, { src: 'hospital', org: org.name }), now);
+      return n.error ? null : Object.assign({}, n.rec, { id: r.id, orgId: r.orgId, sig: r.sig, signed: r.signed });
+    });
+  }
+
+  /**
+   * 서명된 인출 요청 처리. 인출할 때마다 (1) 승인된 기관인지 (2) 요청 서명 (3) 시각 (4) 일회용 번호를 검증한다.
+   * 담기는 기록은 요청한 종류·기간뿐이고, 병원 기록은 서명을 다시 검증해 통과한 것만 담는다.
+   */
+  function exportSigned(all, req, orgs, seen, now) {
+    now = now || Date.now();
+    var org = req && activeOrg(orgs, req.org);
+    if (!org) return Promise.resolve({ error: 'ORG_NOT_APPROVED' });
+    var payload = { org: req.org, types: req.types, from: req.from, to: req.to, ts: req.ts, nonce: req.nonce };
+    return verifySig(org.pub, payload, req.sig).then(function (ok) {
+      if (!ok) return { error: 'BAD_SIGNATURE' };
+      if (typeof req.nonce !== 'string' || req.nonce.length < 8) return { error: 'BAD_NONCE' };
+      if (Math.abs(now - Number(req.ts)) > REQ_WINDOW) return { error: 'EXPIRED' };
+      if ((seen || []).indexOf(req.nonce) >= 0) return { error: 'REPLAY' };
+      return Promise.all(all.map(function (r) { return recheck(r, orgs, now); })).then(function (checked) {
+        var invalid = checked.filter(function (x) { return !x; }).length;
+        var b = exportBundle(checked.filter(Boolean), { types: req.types, from: req.from, to: req.to }, now);
+        if (b.error) return b;
+        b.org = org.id; b.orgName = org.name; b.invalid = invalid; b.ts = now;
+        return { bundle: b, nonce: req.nonce };
+      });
+    });
   }
 
   function fmtAt(at) {
@@ -147,6 +227,6 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
-  return { TYPES: TYPES, TYPE_LABEL: TYPE_LABEL, SRC_LABEL: SRC_LABEL, METRICS: METRICS, normalize: normalize, rxEffect: rxEffect,
-    rxDays: rxDays, search: search, exportBundle: exportBundle, importFromHospital: importFromHospital, fmtAt: fmtAt, byTime: byTime };
+  return { TYPES: TYPES, TYPE_LABEL: TYPE_LABEL, SRC_LABEL: SRC_LABEL, METRICS: METRICS, normalize: normalize, rxEffect: rxEffect, canonical: canonical, orgId: orgId, signWith: signWith, verifySig: verifySig, makeOrg: makeOrg, importSigned: importSigned, exportSigned: exportSigned, recheck: recheck, REQ_WINDOW: REQ_WINDOW,
+    rxDays: rxDays, search: search, exportBundle: exportBundle, fmtAt: fmtAt, byTime: byTime };
 });

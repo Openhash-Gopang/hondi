@@ -796,17 +796,22 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
       <div id="md-chips" class="md-chips" role="group" aria-label="종류 거르기"></div>
       <div id="md-list" aria-live="polite"><div class="mut">불러오는 중…</div></div>
     </section>
+    <section class="card" aria-label="의료 기관 승인">
+      <div class="t-h"><h2>승인한 의료 기관</h2><span class="sp"></span></div>
+      <p class="mut" style="margin:4px 0 10px;font-size:13px">내 의료 기록은 나와, 내가 승인한 의료 기관만 볼 수 있습니다. 병원이 기록을 남기거나 가져갈 때마다 그 병원의 디지털 서명이 검증되며, 서명이 없거나 맞지 않으면 받지도 내주지도 않습니다. 승인은 언제든 철회할 수 있습니다.</p>
+      <div id="mo-list" aria-live="polite"><div class="mut">승인한 기관이 없습니다.</div></div>
+      <div class="md-row"><input id="mo-name" placeholder="병원 이름" aria-label="병원 이름"><input id="mo-file" type="file" accept="application/json,.json" aria-label="병원 공개키 파일">
+        <button type="button" class="btn" id="mo-go">이 기관 승인</button></div>
+    </section>
     <section class="card" aria-label="병원과 주고받기">
       <div class="t-h"><h2>병원과 주고받기</h2><span class="sp"></span></div>
-      <p class="mut" style="margin:4px 0 10px;font-size:13px">병원 진료 때 보여 줄 범위를 내가 고릅니다. 고른 종류·기간의 기록만 파일로 만들어지고, 누구에게 무엇을 줬는지 아래 이력에 남습니다.</p>
       <div class="md-xfer">
-        <h3>병원에 제공</h3>
-        <div class="md-row"><input id="mx-org" placeholder="병원 이름" aria-label="병원 이름"><span id="mx-types"></span>
-          <label>부터 <input id="mx-from" type="date"></label><label>까지 <input id="mx-to" type="date"></label>
-          <button type="button" class="btn" id="mx-go">제공 파일 만들기</button></div>
-        <h3>병원이 낸 결과 가져오기</h3>
-        <div class="md-row"><input id="mi-org" placeholder="병원 이름" aria-label="병원 이름"><input id="mi-file" type="file" accept="application/json,.json" aria-label="병원 결과 파일">
-          <button type="button" class="btn" id="mi-go">기록에 추가</button><span id="mx-msg" class="mut" role="status"></span></div>
+        <h3>병원의 인출 요청에 응하기</h3>
+        <p class="mut" style="margin:2px 0 6px;font-size:13px">병원이 보낸 서명된 요청 파일을 열면 누가 무엇을 요청했는지 보여 줍니다. 서명은 허락할 때 다시 검증하고, 요청마다 한 번만 쓸 수 있습니다.</p>
+        <div class="md-row"><input id="mq-file" type="file" accept="application/json,.json" aria-label="병원 인출 요청 파일"><span id="mq-sum" class="mut"></span><button type="button" class="btn pri" id="mq-go" hidden>허락하고 제공 파일 만들기</button></div>
+        <h3>병원이 서명한 결과 가져오기</h3>
+        <div class="md-row"><input id="mi-file" type="file" accept="application/json,.json" aria-label="병원 서명 결과 파일"><button type="button" class="btn" id="mi-go">검증하고 기록에 추가</button></div>
+        <div id="mx-msg" class="mut" role="status"></div>
       </div>
       <h3 style="margin:14px 0 6px;font-size:14px">주고받은 이력</h3>
       <div id="md-log"><div class="mut">이력이 없습니다.</div></div>
@@ -1088,7 +1093,6 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
   $('md-form').insertAdjacentHTML('beforeend','<datalist id="md-metrics">'+Object.keys(M.METRICS).map(function(k){return '<option value="'+k+'">'}).join('')+'</datalist>');
   function fields(){ $('md-fields').innerHTML=FIELDS[$('md-type').value]; }
   $('md-type').addEventListener('change',fields); fields(); $('md-at').value=nowLocal();
-  $('mx-types').innerHTML=M.TYPES.map(function(t){return '<label><input type="checkbox" value="'+t+'"> '+M.TYPE_LABEL[t]+'</label>'}).join(' ');
   $('md-chips').innerHTML=['<button class="chip" type="button" data-f="" aria-pressed="true">전체</button>'].concat(M.TYPES.map(function(t){return '<button class="chip" type="button" data-f="'+t+'" aria-pressed="false">'+M.TYPE_LABEL[t]+'</button>'})).join('');
 
   function summary(r){
@@ -1097,7 +1101,7 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     return esc(r.title)+(r.code?' <span class="mut">'+esc(r.code)+'</span>':'')+(r.rel?' <span class="mut">('+esc(r.rel)+')</span>':'');
   }
   function detail(r){
-    var h='<dl class="w6"><div><dt>언제</dt><dd class="num">'+M.fmtAt(r.at)+(r.end?' ~ '+M.fmtAt(r.end):'')+'</dd></div><div><dt>누가 기록</dt><dd>'+M.SRC_LABEL[r.src||'self']+(r.org?' · '+esc(r.org):'')+'</dd></div>'+(r.note?'<div><dt>메모</dt><dd>'+esc(r.note)+'</dd></div>':'')+'</dl>';
+    var h='<dl class="w6"><div><dt>언제</dt><dd class="num">'+M.fmtAt(r.at)+(r.end?' ~ '+M.fmtAt(r.end):'')+'</dd></div><div><dt>누가 기록</dt><dd>'+M.SRC_LABEL[r.src||'self']+(r.org?' · '+esc(r.org):'')+(r.sig?' · 병원 서명 있음(열람·제공 때마다 검증)':'')+'</dd></div>'+(r.note?'<div><dt>메모</dt><dd>'+esc(r.note)+'</dd></div>':'')+'</dl>';
     if(r.mtype==='rx'){
       var rows=M.rxEffect(r,R);
       h+='<h3>복용 전후 생체 정보</h3>'+(rows.length?'<table class="md-eff"><tr><th>항목</th><th>복용 전</th><th>복용 후</th><th>변화</th></tr>'+rows.map(function(x){
@@ -1112,11 +1116,11 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     L.innerHTML=l.map(function(r,i){return '<button type="button" class="md-item" aria-expanded="false" aria-controls="mdp-'+i+'"><time class="num">'+M.fmtAt(r.at)+'</time><span><span class="tg">'+M.TYPE_LABEL[r.mtype]+'</span> '+summary(r)+'</span><span class="mut">'+M.SRC_LABEL[r.src||'self']+'</span></button><div class="rp" id="mdp-'+i+'" role="region" aria-label="기록 상세"><div class="rp-in"><div class="rp-body">'+detail(r)+'</div></div></div>'}).join('');
   }
   function renderLog(){
-    call('med_log').then(function(r){var l=(r.log||[]).slice().reverse().slice(0,30); $('md-log').innerHTML=l.length?l.map(function(e){return '<div class="mut" style="padding:5px 0;border-top:1px solid var(--line);font-size:13px">'+M.fmtAt(e.t)+' · '+esc(e.org)+' · '+(e.dir==='out'?'제공':'병원 기록')+' · '+(e.types||[]).map(function(t){return M.TYPE_LABEL[t]}).join(', ')+' '+e.count+'건</div>'}).join(''):'<div class="mut">이력이 없습니다.</div>'}).catch(function(){});
+    call('med_log').then(function(r){var l=(r.log||[]).slice().reverse().slice(0,30); $('md-log').innerHTML=l.length?l.map(function(e){return '<div class="mut" style="padding:5px 0;border-top:1px solid var(--line);font-size:13px">'+M.fmtAt(e.t)+' · '+esc(e.org)+' · '+(e.dir==='out'?'제공(서명 검증됨)':e.dir==='in'?'병원 기록(서명 검증됨)':e.dir==='org'?(e.act==='revoke'?'승인 철회':'기관 승인'):'거부 · '+esc(e.reason||''))+' · '+(e.types||[]).map(function(t){return M.TYPE_LABEL[t]}).join(', ')+(e.count?' '+e.count+'건':'')+'</div>'}).join(''):'<div class="mut">이력이 없습니다.</div>'}).catch(function(){});
   }
   function load(){
     call('list',{kind:'med'}).then(function(r){
-      R=(r.items||[]).map(function(x){try{var o=JSON.parse(x.body||'{}');o.id=x.id;return o}catch(e){return null}}).filter(Boolean); render(); renderLog();
+      R=(r.items||[]).map(function(x){try{var o=JSON.parse(x.body||'{}');o.id=x.id;return M.TYPES.indexOf(o.mtype)>=0?o:null}catch(e){return null}}).filter(Boolean); render(); renderLog();
     }).catch(function(){ $('md-list').innerHTML='<div class="mut">의료 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.</div>'; });
   }
   $('t-med').addEventListener('click',load);
@@ -1137,23 +1141,40 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     var n=M.normalize(rec); if(n.error){ $('md-err').textContent={NO_TIME:'시각을 입력하세요.',FUTURE:'미래 시각은 기록할 수 없습니다.',NO_VALUE:'값을 입력하세요.',END_BEFORE_START:'종료 시각이 시작보다 앞섭니다.'}[n.error]||'입력을 확인하세요.'; return; }
     call('put',{item:{kind:'med',mtype:n.rec.mtype,at:n.rec.at,status:'done',title:M.TYPE_LABEL[n.rec.mtype],body:JSON.stringify(n.rec)}}).then(function(){ $('md-form').reset(); $('md-at').value=nowLocal(); fields(); load(); }).catch(function(){ $('md-err').textContent='저장하지 못했습니다.'; });
   });
+  var ERR={ORG_NOT_APPROVED:'승인하지 않은 기관이거나 승인이 철회되었습니다.',BAD_SIGNATURE:'디지털 서명이 맞지 않습니다.',EXPIRED:'요청 시각이 5분을 넘었습니다. 병원에서 새 요청을 받으세요.',REPLAY:'이미 사용한 요청입니다.',BAD_NONCE:'요청 형식이 맞지 않습니다.',NO_SCOPE:'요청에 기록 종류가 없습니다.'};
   function msg(t){$('mx-msg').textContent=t||''}
-  $('mx-go').addEventListener('click',function(){
-    var types=[].slice.call($('mx-types').querySelectorAll('input:checked')).map(function(c){return c.value}), org=$('mx-org').value.trim();
-    if(!org){ msg('병원 이름을 입력하세요.'); return; } if(!types.length){ msg('제공할 기록 종류를 고르세요.'); return; }
-    var from=$('mx-from').value?Date.parse($('mx-from').value):0, to=$('mx-to').value?Date.parse($('mx-to').value)+86399999:Date.now();
-    call('med_export',{org:org,types:types,from:from,to:to}).then(function(r){
+  function readJson(inp){var f=inp.files&&inp.files[0]; return f?f.text().then(JSON.parse):Promise.reject(new Error('NO_FILE'))}
+  function orgs(){ return call('med_org_list').then(function(r){return r.orgs||[]}); }
+  function renderOrgs(){ orgs().then(function(l){ $('mo-list').innerHTML=l.length?l.map(function(o){return '<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px"><b>'+esc(o.name)+'</b><span class="mut">지문 '+esc(o.id)+' · '+M.fmtAt(o.approvedAt)+' 승인'+(o.revokedAt?' · '+M.fmtAt(o.revokedAt)+' 철회':'')+'</span><span class="sp" style="flex:1"></span>'+(o.revokedAt?'':'<button type="button" class="btn" data-org="'+esc(o.id)+'">승인 철회</button>')+'</div>'}).join(''):'<div class="mut">승인한 기관이 없습니다.</div>'; }).catch(function(){}); }
+  $('t-med').addEventListener('click',renderOrgs);
+  $('mo-go').addEventListener('click',function(){
+    var name=$('mo-name').value.trim(); if(!name){msg('병원 이름을 입력하세요.');return;}
+    readJson($('mo-file')).then(function(j){ return call('med_org_put',{info:{name:name,publicKey:j.publicKey||j}}); })
+      .then(function(){ msg(name+'을(를) 승인했습니다. 이제 이 기관의 서명이 있는 기록만 받습니다.'); $('mo-file').value=''; $('mo-name').value=''; renderOrgs(); renderLog(); })
+      .catch(function(e){ msg(e.message==='BAD_KEY'?'공개키 파일 형식이 맞지 않습니다.':'병원 공개키 파일(JSON)을 고르세요.'); });
+  });
+  $('mo-list').addEventListener('click',function(e){ var b=e.target.closest('[data-org]'); if(!b)return;
+    (window.mpConfirm||function(m){return Promise.resolve(confirm(m))})('이 기관의 승인을 철회할까요? 이후 이 기관은 내 기록을 볼 수 없고 기록도 남길 수 없습니다.').then(function(ok){ if(ok) call('med_org_revoke',{id:b.getAttribute('data-org')}).then(function(){renderOrgs();renderLog()}); }); });
+  var pending=null;
+  $('mq-file').addEventListener('change',function(){
+    pending=null; $('mq-go').hidden=true; $('mq-sum').textContent='';
+    Promise.all([readJson($('mq-file')),orgs()]).then(function(v){ var q=v[0], o=v[1].filter(function(x){return x.id===q.org&&!x.revokedAt})[0];
+      if(!o){ $('mq-sum').textContent='승인하지 않은 기관의 요청입니다. 허락할 수 없습니다.'; return; }
+      pending=q; $('mq-sum').textContent=o.name+' · '+(q.types||[]).map(function(t){return M.TYPE_LABEL[t]}).join(', ')+' · '+(q.from?M.fmtAt(q.from).slice(0,10):'처음')+' ~ '+(q.to?M.fmtAt(q.to).slice(0,10):'지금'); $('mq-go').hidden=false;
+    }).catch(function(){ $('mq-sum').textContent='요청 파일을 읽지 못했습니다.'; });
+  });
+  $('mq-go').addEventListener('click',function(){
+    if(!pending) return;
+    call('med_export',{request:pending}).then(function(r){
       var u=URL.createObjectURL(new Blob([JSON.stringify(r.bundle,null,1)],{type:'application/json'})), a=document.createElement('a');
-      a.href=u; a.download='의료기록-'+org.replace(/[^0-9A-Za-z가-힣 ._-]/g,'')+'-'+M.fmtAt(Date.now()).slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u)},4000);
-      msg(r.bundle.count+'건을 '+org+'에 제공할 파일로 만들었습니다.'); renderLog();
-    }).catch(function(err){ msg({NO_SCOPE:'제공할 기록 종류를 고르세요.'}[err.message]||'파일을 만들지 못했습니다.'); });
+      a.href=u; a.download='의료기록-'+r.bundle.orgName.replace(/[^0-9A-Za-z가-힣 ._-]/g,'')+'-'+M.fmtAt(Date.now()).slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u)},4000);
+      msg(r.bundle.orgName+'의 서명을 확인했습니다. '+r.bundle.count+'건을 제공 파일로 만들었습니다.'+(r.bundle.invalid?' 서명이 맞지 않는 병원 기록 '+r.bundle.invalid+'건은 제외했습니다.':'')); pending=null; $('mq-go').hidden=true; $('mq-sum').textContent=''; $('mq-file').value=''; renderLog();
+    }).catch(function(e){ msg(ERR[e.message]||'제공 파일을 만들지 못했습니다.'); renderLog(); });
   });
   $('mi-go').addEventListener('click',function(){
-    var org=$('mi-org').value.trim(), f=$('mi-file').files&&$('mi-file').files[0];
-    if(!org){ msg('병원 이름을 입력하세요.'); return; } if(!f){ msg('병원이 준 결과 파일을 고르세요.'); return; }
-    f.text().then(function(t){ var j=JSON.parse(t); var items=Array.isArray(j)?j:j.items; return call('med_import',{org:org,items:items}); }).then(function(r){
-      msg(r.saved+'건을 기록했습니다.'+(r.rejected&&r.rejected.length?' 형식이 맞지 않아 '+r.rejected.length+'건은 제외했습니다.':'')); $('mi-file').value=''; load();
-    }).catch(function(){ msg('파일을 읽지 못했습니다. 병원이 준 JSON 파일인지 확인하세요.'); });
+    readJson($('mi-file')).then(function(j){ return call('med_import',{items:Array.isArray(j)?j:j.items}); }).then(function(r){
+      msg(r.saved+'건의 서명을 확인해 기록했습니다.'+(r.rejected&&r.rejected.length?' 서명·승인 확인에 실패한 '+r.rejected.length+'건은 받지 않았습니다('+(ERR[r.rejected[0].error]||r.rejected[0].error)+').':'')); $('mi-file').value=''; load();
+    }).catch(function(){ msg('병원이 서명해 준 JSON 파일을 고르세요.'); });
   });
 })();
 
