@@ -18,11 +18,12 @@ function section(code, d) {
   L.push('', '이 절은 안내용이며 공식 서비스가 아니다. 처분·확정은 해당 기관의 실제 절차로만 이루어지고, 전화·주소·시행 일정은 해당 기관에 확인한다.', E);
   return L.join('\n');
 }
-let changed = 0, bad = 0;
+let changed = 0, bad = 0, skipped = 0;
 for (const [code, d] of Object.entries(duties)) {
   if (code[0] === '_') continue;
   const e = codes[code];
-  if (!e || !e.sp || !/\.md$/.test(e.sp)) { console.error('SP 문서 없음/대상 아님: ' + code); bad++; continue; }
+  if (!e) { console.error('코드 없음: ' + code); bad++; continue; }
+  if (!e.sp || !/\.md$/.test(e.sp)) { skipped++; continue; } // md가 아닌 SP(예: 읍면동 JSON)는 프로필 입력으로만 쓰인다
   const f = path.join(root, e.sp); let s = fs.readFileSync(f, 'utf8');
   const sec = section(code, d);
   let out;
@@ -31,5 +32,5 @@ for (const [code, d] of Object.entries(duties)) {
   else out = s.trimEnd() + '\n\n' + sec + '\n';
   if (out !== s) { changed++; if (!process.argv.includes('--check')) fs.writeFileSync(f, out); }
 }
-console.log((process.argv.includes('--check') ? '변경 필요 ' : '갱신 ') + changed + '개, 오류 ' + bad + '개');
+console.log((process.argv.includes('--check') ? '변경 필요 ' : '갱신 ') + changed + '개, 오류 ' + bad + '개' + (skipped ? ', md 아닌 SP 건너뜀 ' + skipped + '개' : ''));
 process.exit(bad || (process.argv.includes('--check') && changed) ? 1 : 0);
