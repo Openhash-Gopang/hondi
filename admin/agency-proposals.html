@@ -17,7 +17,7 @@ pre{white-space:pre-wrap;background:var(--sc);border-radius:8px;padding:8px;marg
 </style></head>
 <body>
 <header><h1>갱신 제안 검토</h1><select id="st"><option value="">전체</option><option value="submitted">제출됨</option><option value="hold">보류</option><option value="verified">검증 통과</option><option value="rejected">반려</option><option value="reviewed">검토 완료</option><option value="published">반영됨</option></select><button class="s" id="re">새로고침</button><a href="/admin.html">관리자 로그인</a></header>
-<main><div id="out" class="dim">불러오는 중…</div></main>
+<main><div id="ap"></div><div id="out" class="dim">불러오는 중…</div></main>
 <script>
 (function () {
   var API = 'https://hondi-proxy.tensor-city.workers.dev';
@@ -52,7 +52,8 @@ pre{white-space:pre-wrap;background:var(--sc);border-radius:8px;padding:8px;marg
       + (x.verdict_note ? '<div style="margin-top:6px"><b>사실 확인</b> ' + esc(x.reviewed_by || '') + ': ' + esc(x.verdict_note) + '</div>' + checks(x.verdict_json) : '')
       + '<div style="margin-top:8px"><textarea id="n-' + x.id + '" placeholder="검토 의견(반려·보류 사유는 제출자 이력에 보입니다)"></textarea>'
       + '<button data-a="verify" data-id="' + x.id + '"' + (['submitted', 'hold'].indexOf(x.status) < 0 ? ' disabled' : '') + '>사실 확인 다시 실행</button><button class="s" data-a="reviewed" data-id="' + x.id + '">검토 완료</button><button class="s" data-a="hold" data-id="' + x.id + '">보류</button><button class="d" data-a="rejected" data-id="' + x.id + '">반려</button>'
-      + '<input id="v-' + x.id + '" placeholder="반영 버전 예: v1.1" size="12"><button data-a="published" data-id="' + x.id + '">반영 완료 기록</button><button class="s" data-a="export" data-id="' + x.id + '">반영 파일 내려받기</button></div></div>';
+      + '<input id="v-' + x.id + '" placeholder="반영 버전 예: v1.1" size="12"><button data-a="published" data-id="' + x.id + '">반영 완료 기록</button><button class="s" data-a="export" data-id="' + x.id + '">반영 파일 내려받기</button>'
+      + '<div style="margin-top:6px" class="dim">제재(제출자에게 사유가 그대로 보입니다): <button class="s" data-a="sanction" data-id="' + x.id + '">일반 사유로 부과</button><button class="d" data-a="sanction-grave" data-id="' + x.id + '">중대 사유로 부과(제명)</button></div></div></div>';
   }
   function bind(x) {
     var c = $('c-' + x.id);
@@ -60,6 +61,14 @@ pre{white-space:pre-wrap;background:var(--sc);border-radius:8px;padding:8px;marg
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.f) { var p = b.dataset.f.split('|'); var r = await fetch(API + '/admin/agency-proposals/file?id=' + encodeURIComponent(p[0]) + '&name=' + encodeURIComponent(p[1]), { headers: H() }); if (!r.ok) return alert('파일을 받지 못했습니다'); var bl = await r.blob(); var a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = p[1]; a.click(); return; }
       var act = b.dataset.a; if (!act) return;
+      if (act === 'sanction' || act === 'sanction-grave') {
+        var grave = act === 'sanction-grave', why = $('n-' + x.id).value.trim();
+        if (why.length < 5) { alert('위 검토 의견 칸에 제출자에게 알릴 사유를 적어 주세요.'); return; }
+        if (!confirm((grave ? '중대 사유 — 바로 제명합니다.' : '일반 사유 — 이전 이력에 따라 경고, 정지(30일), 제명 중 서버가 정합니다.') + '\n사유: ' + why + '\n부과할까요?')) return;
+        b.disabled = true;
+        var sr = await call('/admin/proposer-sanctions/impose', { proposal_id: x.id, reason: why, grave: grave });
+        b.disabled = false; alert(sr.ok ? sr.kind_label + ' 부과(이의 신청 기한 ' + sr.appeal_deadline + ')' : (sr.message || '실패')); loadAppeals(); return;
+      }
       if (act === 'export') { var blob = new Blob([JSON.stringify({ id: x.id, code: x.code, change_type: x.change_type, target: x.target, before_text: x.before_text, after_text: x.after_text, evidence_urls: x.evidence_urls || [], effective_date: x.effective_date || '' }, null, 2)], { type: 'application/json' }); var l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = 'proposal-' + x.id + '.json'; l.click(); return; }
       b.disabled = true;
       var res = act === 'verify' ? await call('/admin/agency-proposals/verify', { id: x.id }) : await call('/admin/agency-proposals/review', { id: x.id, status: act, note: $('n-' + x.id).value, applied_ver: $('v-' + x.id).value.trim() });
@@ -67,6 +76,24 @@ pre{white-space:pre-wrap;background:var(--sc);border-radius:8px;padding:8px;marg
       load();
     });
   }
-  $('st').onchange = load; $('re').onclick = load; load();
+  async function loadAppeals() {
+    if (!tok()) return;
+    var j = await call('/admin/proposer-sanctions?appeal=pending'), box = $('ap');
+    if (!j.ok || !j.items.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="card"><b>이의 신청 접수 ' + j.items.length + '건</b> <span class="dim">(접수 후 14일 안에 처리)</span>' + j.items.map(function (x) {
+      return '<div id="s-' + x.id + '" style="margin-top:8px;border-top:1px solid var(--ol);padding-top:8px"><span class="chip">' + esc({ warn: '경고', suspend: '정지', expel: '제명' }[x.kind] || x.kind) + '</span>부과 ' + esc(String(x.starts_at || '').slice(0, 10)) + ' · 이의 ' + esc(String(x.appeal_at || '').slice(0, 10)) + ' · 제안 ' + esc(x.proposal_id || '')
+        + '<div><b>부과 사유</b><pre>' + esc(x.reason) + '</pre><b>이의 내용</b><pre>' + esc(x.appeal_text) + '</pre></div>'
+        + '<textarea id="sn-' + x.id + '" placeholder="결정 사유(제출자에게 그대로 보입니다)"></textarea>'
+        + '<button data-s="lifted" data-id="' + x.id + '">해제</button><button class="s" data-s="upheld" data-id="' + x.id + '">유지</button></div>';
+    }).join('') + '</div>';
+    box.onclick = async function (e) {
+      var b = e.target.closest('button[data-s]'); if (!b) return;
+      var note = $('sn-' + b.dataset.id).value.trim(); if (note.length < 5) { alert('결정 사유를 적어 주세요.'); return; }
+      b.disabled = true; var r = await call('/admin/proposer-sanctions/decide', { id: b.dataset.id, result: b.dataset.s, note: note });
+      if (!r.ok) { alert(r.message || '실패'); b.disabled = false; return; }
+      loadAppeals();
+    };
+  }
+  $('st').onchange = load; $('re').onclick = function () { load(); loadAppeals(); }; load(); loadAppeals();
 })();
 </script></body></html>
