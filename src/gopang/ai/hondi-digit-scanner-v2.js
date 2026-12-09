@@ -11,6 +11,25 @@ export const LOCK_FRAMES = 3;
 // 분석 창(ROI): 숫자 코드는 가로로 긴 모양(옛 배치 ≈ 2.8:1, 새 배치 ≈ 7.5:1)이라 프레임 중앙의 가로띠만 본다.
 // 테스트 페이지의 뷰파인더도 같은 비율로 보여 주므로 화면에 보이는 것 = 분석하는 것이다(다른 화면 요소가 덜 섞인다).
 export const ROI_ASPECT = 2.7;
+// 가로로 긴 인식 창(2026-12-09): 새 배치 코드 그림은 916×122(≈7.5:1)다. 화면 전체가 아니라 이 비율의 창 하나만 보여 주고,
+// 분석도 그 창(위아래로 ROI_PAD 만큼 여유)만 잘라 읽는다 — 화면에 보이는 것 = 분석하는 것.
+export const FRAME_ASPECT = 916 / 122;
+export const ROI_PAD = 0.3;            // 창 높이의 30%씩 위아래 여유(기울어진 코드·손떨림 대비)
+let _frameEl = null;
+/** 인식 창 요소를 지정한다(없으면 예전처럼 영상 중앙 가로띠). */
+export function setScanFrame(el) { _frameEl = el || null; }
+// 창(화면 좌표) → 영상 픽셀 좌표. 영상은 object-fit:cover 로 컨테이너를 채우므로 잘려 나간 부분을 보정한다.
+function _roiRect(video) {
+  if (!_frameEl) return null;
+  const vr = video.getBoundingClientRect(), fr = _frameEl.getBoundingClientRect();
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vr.width || !vr.height || !fr.width || !fr.height || !vw || !vh) return null;
+  const sc = Math.max(vr.width / vw, vr.height / vh), ox = (vw * sc - vr.width) / 2, oy = (vh * sc - vr.height) / 2;
+  const padY = fr.height * ROI_PAD;
+  let x = (fr.left - vr.left + ox) / sc, y = (fr.top - vr.top - padY + oy) / sc, w = fr.width / sc, h = (fr.height + 2 * padY) / sc;
+  x = Math.max(0, x); y = Math.max(0, y); w = Math.min(vw - x, w); h = Math.min(vh - y, h);
+  return w > 8 && h > 8 ? { x: Math.floor(x), y: Math.floor(y), w: Math.floor(w), h: Math.floor(h) } : null;
+}
 
 const REASON_HINT = {
   'no-ink': '코드를 화면에 비춰주세요.',
@@ -40,7 +59,7 @@ export async function startScanner(video, canvas, overlayCanvas, onResult, onSta
   _lockCount = 0; _lastKey = null; _locked = false; _hint = null; _hintLayout = null; _frameNo = 0;
   try {
     _stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
     });
     video.srcObject = _stream; await video.play();
     _onStatus?.('나비 로고와 숫자열이 함께 보이게 비춰주세요.');
@@ -74,15 +93,16 @@ function analyzeImageData(imageData, opts = {}) {
 function _frame(video, canvas) {
   if (video.readyState < 2) return;
   const vw = video.videoWidth, vh = video.videoHeight;
-  const W = vw, H = Math.min(vh, Math.round(vw / ROI_ASPECT)), y0 = Math.floor((vh - H) / 2);   // 중앙 가로띠
+  const rr = _roiRect(video);       // 가로로 긴 인식 창(있으면)
+  const W = rr ? rr.w : vw, H = rr ? rr.h : Math.min(vh, Math.round(vw / ROI_ASPECT)), y0 = rr ? rr.y : Math.floor((vh - H) / 2), x0 = rr ? rr.x : 0;   // 없으면 중앙 가로띠
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(video, 0, y0, W, H, 0, 0, W, H);
+  ctx.drawImage(video, x0, y0, W, H, 0, 0, W, H);
   // 회전·원근 보정 탐색은 비싸다(수백 ms) → 매 6번째 프레임에서만 시도하고, 성공하면 그 보정값을 다음 프레임에 재사용한다.
   _frameNo++;
   const r = analyzeImageData(ctx.getImageData(0, 0, W, H), { transformHint: _hint, hintLayout: _hintLayout, noRescue: _frameNo % 6 !== 0 });
   if (r.ok) { _hint = r.transform || null; _hintLayout = r.layout || null; }
-  _drawOverlay(r, W, H);
+  if (!_frameEl) _drawOverlay(r, W, H); else if (_overlay) { const oc = _overlay.getContext('2d'); oc.clearRect(0, 0, _overlay.width, _overlay.height); }   // 창 모드는 창 테두리가 안내한다
   _onFrame?.(r);                                    // 테스트 페이지용: 프레임마다 결과/사유 전달
   if (!r.ok) { _lockCount = 0; _lastKey = null; _onStatus?.(REASON_HINT[r.reason] || `인식 중… (${r.reason})`); return; }
   const key = `${r.n}:${r.serial}`;                 // 자릿수까지 같아야 같은 결과로 친다
