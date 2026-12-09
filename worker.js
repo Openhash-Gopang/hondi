@@ -8799,7 +8799,16 @@ function _validateGovDraftSP(content) {
 // 원형 없이 SP-AUTHOR 절차 설명만으로 처음부터 작성한다 — 품질이 다소
 // 낮을 수 있음을 인지하고 사람 검토에서 우선순위를 높게 둔다(아래
 // validation_notes에 tier_hint 없음을 명시).
-async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
+// ★ 2026-12-09 — 주피터 지시: 모든 기관 SP 문서 맨 위에 "초안으로 법적 효력이 없음."을 두고, 이 SP를 쓰는 AI가 사용자에게 고지하게 한다.
+// 모델 출력에 맡기지 않고 코드가 고정 머리말을 붙인다(이미 있으면 다시 붙이지 않음 — 멱등).
+const GOV_DRAFT_NOTICE_MARK = '초안으로 법적 효력이 없음.';
+function _withGovDraftNotice(content) {
+  const text = String(content || '');
+  if (!text.trim() || text.slice(0, 400).includes(GOV_DRAFT_NOTICE_MARK)) return text;
+  return `> **${GOV_DRAFT_NOTICE_MARK}**\n> [사용자 고지 의무] 이 문서는 사람이 최종 확인하기 전의 초안이다. 이 SP로 답하는 AI는 사용자에게 첫 안내에서 "${GOV_DRAFT_NOTICE_MARK}"을(를) 알리고, 정확한 절차·기한·서류는 해당 기관 또는 정부24(gov.kr)에서 한 번 더 확인하도록 안내한다.\n\n${text}`;
+}
+
+async function _generateGovDraftSP(env, institution, task, tierHint, ctx, riskTier) {
   const REPO_RAW = 'https://raw.githubusercontent.com/Openhash-Gopang/hondi/main';
   // SP-AUTHOR 최신본을 정본으로 매번 fetch(하드코딩 사본 금지 원칙 유지).
   const authorRes = await fetch(`${REPO_RAW}/prompts/SP-AUTHOR_v1_15.md`, { cache: 'no-cache' });
@@ -8819,8 +8828,10 @@ async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
 "${institution}"의 SP 문서를 실시간으로 작성해야 합니다. 이용자 용건: "${task}"
 (추정 계층: ${tierHint || '미상 — 스스로 판단'}).
 
-이건 risk_tier=low로 이미 판정된 요청입니다 — 담당 기관·절차가 이미 공개돼
-명확하고, 생명·신체·재산에 직접 영향을 주지 않는 사안입니다. 그렇다고 사실을
+${riskTier === 'high'
+  ? `이건 risk_tier=high로 판정된 기관입니다 — 생명·신체·재산에 직접 영향을 줄 수 있어, 사용자(운영자)가 초안 생성을 명시적으로 승인했습니다. 따라서 이 SP는 확정 판단·결정·집행을 하지 말고, 안내·서류 준비·사실 확인 보조에 한정하며, 결정이 필요한 대목은 담당 기관 공무원·해당 전문가(변호사·세무사 등)의 확인을 받도록 명시하십시오.`
+  : `이건 risk_tier=low로 이미 판정된 요청입니다 — 담당 기관·절차가 이미 공개돼 명확하고, 생명·신체·재산에 직접 영향을 주지 않는 사안입니다.`}
+그렇다고 사실을
 지어내도 된다는 뜻은 아닙니다(U2 원칙 그대로 유지) — 확인 안 된 세부사항
 (정확한 연락처·접수 기한 등)은 "TBD — 재검증 필요"로 명시하고, 필요하면
 검색을 씁니다: [WEB_SEARCH: query=검색어] 태그를 응답 끝에 내면 다음 턴에
@@ -8872,7 +8883,7 @@ async function _generateGovDraftSP(env, institution, task, tierHint, ctx) {
     break;
   }
 
-  return finalText;
+  return _withGovDraftNotice(finalText);
 }
 
 // ── gov-tree(04-city-dept·05-emd) 인스턴스 실시간 저작 저장소
@@ -11515,6 +11526,43 @@ async function handleSPGovDraftRetry(request, env, corsHeaders, ctx) {
   return new Response(JSON.stringify({ status: 'retrying', id: rec.id }), { headers: corsHeaders });
 }
 
+// POST /sp-author/gov-draft/approve-queue  body: {id, wait?}
+// ★ 2026-12-09 신설 — 사전 승인 큐(sp_draft_requests, risk_tier=high)의 기관을 사용자(운영자)가 승인하면 그 기관의 SP 초안을 생성해
+// sp_gov_draft_realtime 에 active_pending_review 로 올린다(문서 맨 위에 "초안으로 법적 효력이 없음." 고지 포함). high 이면서 queued 인 건만 다룬다.
+async function handleSPGovDraftApproveQueue(request, env, corsHeaders, ctx) {
+  let payload;
+  try { payload = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid json' }), { status: 400, headers: corsHeaders }); }
+  const id = String(payload.id || '').trim();
+  if (!id) return new Response(JSON.stringify({ error: 'id required' }), { status: 400, headers: corsHeaders });
+  if (!env.L1_ADMIN_EMAIL || !env.L1_ADMIN_PASSWORD) return new Response(JSON.stringify({ status: 'skipped', reason: 'pocketbase_not_configured' }), { headers: corsHeaders });
+  let q;
+  try { q = (await _l1ListDraftRequests(env, 'queued')).find(x => x.id === id); } catch (e) { return new Response(JSON.stringify({ error: e.message }), { status: 502, headers: corsHeaders }); }
+  if (!q) return new Response(JSON.stringify({ status: 'not_found_or_not_queued' }), { status: 404, headers: corsHeaders });
+  if (q.risk_tier !== 'high' || !q.institution) return new Response(JSON.stringify({ status: 'not_applicable', reason: 'risk_tier=high 이고 institution 이 있는 건만' }), { status: 400, headers: corsHeaders });
+  const key = _normalizeInstitutionKey(q.institution);
+  const existing = await _l1FindGovDraftRealtime(env, key).catch(() => null);
+  if (existing) return new Response(JSON.stringify({ status: 'exists', current: existing.status, id: existing.id }), { headers: corsHeaders });
+  let outcome = { step: 'generate' };
+  const job = (async () => {
+    try {
+      const content = await _generateGovDraftSP(env, q.institution, q.task, q.tier_hint, ctx, 'high');
+      const validation = _validateGovDraftSP(content);
+      outcome = { step: 'save', valid: validation.valid, missing: validation.missing || [], length: content.length };
+      const rec = await _l1CreateGovDraftRealtime(env, {
+        institution: q.institution, task: q.task, tier_hint: q.tier_hint, institution_key: key, risk_tier: 'high',
+        status: validation.valid ? 'active_pending_review' : 'generation_failed', generated_content: content,
+        validation_notes: validation.valid ? '고위험 기관 — 운영자 승인으로 초안 생성(법적 효력 없음 고지 포함)' : `필수 섹션 누락: ${validation.missing.join(', ')}`,
+        generated_at: new Date().toISOString(),
+      });
+      outcome.id = rec.id;
+      if (validation.valid) await _l1PatchDraftRequest(env, id, { status: 'drafted' });
+    } catch (e) { outcome.error = String(e.message || e).slice(0, 400); }
+  })();
+  if (payload.wait === true) { await job; return new Response(JSON.stringify({ status: outcome.error ? 'failed' : 'done', outcome }), { headers: corsHeaders }); }
+  ctx?.waitUntil?.(job);
+  return new Response(JSON.stringify({ status: 'generating', institution: q.institution }), { headers: corsHeaders });
+}
+
 // GET /sp-author/gov-draft/lookup?institution=기관명
 // ★ 2026-12-09 신설 — 읽기 전용. SP-Author(/sp-author/queue 실시간 생성)가 만든 기관 SP 초안을
 // 나비웹(naviweb.kr) 등 바깥 화면이 읽어 쓸 수 있게 한다. 서빙 가능한 상태(active_pending_review·approved)만
@@ -11538,7 +11586,7 @@ async function handleSPGovDraftLookup(request, url, env, corsHeaders) {
     }
     return new Response(JSON.stringify({
       found: true, institution: rec.institution, status: rec.status,
-      reviewed: rec.status === 'approved', generated_content: rec.generated_content,
+      reviewed: rec.status === 'approved', generated_content: _withGovDraftNotice(rec.generated_content),
       generated_at: rec.generated_at || '', rev: String(rec.updated || rec.generated_at || '').slice(0, 19),
     }), { headers: corsHeaders });
   } catch (e) {
@@ -14909,6 +14957,8 @@ export default {
       return handleGovTreeInstanceSeed(request, env, corsHeaders);
     if (pathname === '/sp-author/gov-draft/retry' && request.method === 'POST')
       return handleSPGovDraftRetry(request, env, corsHeaders, ctx);
+    if (pathname === '/sp-author/gov-draft/approve-queue' && request.method === 'POST')
+      return handleSPGovDraftApproveQueue(request, env, corsHeaders, ctx);
     if (pathname === '/sp-author/gov-draft/lookup' && request.method === 'GET')
       return handleSPGovDraftLookup(request, url, env, corsHeaders);
     if (pathname === '/sp-author/gov-draft/review' && request.method === 'POST')
