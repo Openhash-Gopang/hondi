@@ -51,7 +51,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;
       <div><label for="target">바꿀 항목</label><select id="target"><option value="duties">업무·소관</option><option value="contact">전화·팩스</option><option value="address">주소·위치</option><option value="link">누리집·링크</option><option value="name">명칭·조직</option><option value="other">기타</option></select></div>
     </div>
     <label for="before_text">현재 내용 <small>(선택 · 지금 안내가 어떻게 되어 있는지)</small></label><textarea id="before_text" maxlength="4000"></textarea>
-    <label for="after_text">바꾸려는 내용 <small>(필수)</small></label><textarea id="after_text" maxlength="4000"></textarea>
+    <label for="after_text">바꾸려는 내용 <small>(필수 · 업무는 한 줄에 한 항목. "정정"은 적은 내용 전체가 새 업무 목록이 되니, 한 줄만 고칠 때는 "삭제"와 "추가"로 나눠 내 주세요)</small></label><textarea id="after_text" maxlength="4000"></textarea>
     <label for="reason">이유와 근거 <small>(필수 · 어디에서 확인된 내용인지)</small></label><textarea id="reason" maxlength="2000"></textarea>
     <label for="evidence_urls">근거 주소 <small>(선택 · 공식 누리집·공고 등, 줄바꿈이나 공백으로 구분, 5개까지)</small></label><textarea id="evidence_urls" style="min-height:64px"></textarea>
     <div class="row">
@@ -98,6 +98,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;
     try {
       var a = await (await fetch('/assets/agency-codes.json')).json();
       var hit = a[code];
+      if (!hit) { var k = Object.keys(a).find(function (c) { return a[c].o === code; }); if (k) { code = k; valid = true; hit = a[k]; $('ag-code').textContent = '코드 ' + code; } }   // 옛 임시 코드는 새 코드로
       if (hit && (hit.n || hit.name)) { $('ag-name').textContent = hit.n || hit.name; $('title').textContent = (hit.n || hit.name) + ' — 갱신 제안'; }
     } catch (e) { /* 이름을 못 불러와도 제출은 가능 */ }
     try {

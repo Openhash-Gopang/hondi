@@ -67,8 +67,9 @@ export function listView(r, viewerBy) {
     submitted_at: ds(r.created), verified_at: ds(r.verified_at), applied_at: ds(r.applied_at), applied_ver: r.applied_ver || '',
     status: r.status, status_label: STATUSES[r.status] || r.status,
     change_label: CHANGE_TYPES[r.change_type] || '', target_label: TARGETS[r.target] || '',
-    summary: String(r.after_text || '').replace(/\s+/g, ' ').slice(0, 80),
+    // 검토 전 내용은 작성자 본인과 관리자만 본다(개인정보·허위 내용이 목록에 그대로 나가지 않게). 검토 완료·반영된 것만 요약을 공개한다.
+    summary: (r.by === viewerBy || r.status === 'reviewed' || r.status === 'published') ? String(r.after_text || '').replace(/\s+/g, ' ').slice(0, 80) : '(검토 전 — 내용은 작성자와 검토자만 볼 수 있습니다)',
     base_ver: r.base_ver || '', files: Array.isArray(r.attachments) ? r.attachments.length : 0,
-    verdict_note: r.status === 'rejected' || r.status === 'hold' ? String(r.verdict_note || '').slice(0, 200) : '',
+    verdict_note: (r.by === viewerBy && (r.status === 'rejected' || r.status === 'hold')) ? String(r.verdict_note || '').slice(0, 200) : '',
   };
 }

@@ -11,7 +11,8 @@ const prop = { code: '0647102114', target: 'duties', change_type: 'addition', af
 const pass = { result: 'pass', confidence: 0.9, summary: '확인됨', checks: [{ id: 'injection', ok: true, note: '' }], needs_human: [], suspect: [] };
 
 test('공식 도메인 판별', () => {
-  assert.ok(isOfficialHost('www.jeju.go.kr') && isOfficialHost('x.or.kr'));
+  assert.ok(isOfficialHost('www.jeju.go.kr') && isOfficialHost('www.korea.kr'));
+  assert.ok(!isOfficialHost('fake.or.kr') && !isOfficialHost('x.ac.kr'));
   assert.ok(!isOfficialHost('jeju-go-kr.blogspot.com') && !isOfficialHost('evilgo.kr.example.com') && !isOfficialHost(''));
 });
 
@@ -25,6 +26,7 @@ test('최종 판정: 공식 근거를 못 읽었으면 통과도 보류, 주입 
   const read = [{ url: 'https://www.jeju.go.kr/a', text: '내용' }], blog = [{ url: 'https://blog.naver.com/a', text: '내용' }];
   assert.equal(finalize({ verdict: pass, proposal: prop, pages: read, fileCount: 0 }).status, 'verified');
   assert.equal(finalize({ verdict: pass, proposal: prop, pages: blog, fileCount: 0 }).status, 'hold');
+  assert.equal(finalize({ verdict: pass, proposal: prop, pages: [{ url: 'https://fake.or.kr/a', text: '내용' }], fileCount: 0 }).status, 'hold');
   assert.equal(finalize({ verdict: pass, proposal: prop, pages: [], fileCount: 1 }).status, 'verified');
   assert.equal(finalize({ verdict: { ...pass, checks: [{ id: 'injection', ok: false, note: '지시문' }] }, proposal: prop, pages: read, fileCount: 0 }).status, 'rejected');
   assert.equal(finalize({ verdict: null, proposal: prop, pages: [], fileCount: 0 }).status, 'hold');
@@ -76,4 +78,12 @@ test('반영 도구(미리보기): 추가·정정·잘못된 항목', () => {
 test('관리자 검토 화면이 있다', () => {
   const a = readFileSync(new URL('../admin/agency-proposals.html', import.meta.url), 'utf8');
   for (const k of ['/admin/agency-proposals/verify', '/admin/agency-proposals/review', '/admin/agency-proposals/file', '반영 완료 기록', '반영 파일 내려받기']) assert.ok(a.includes(k), k);
+});
+
+test('반영 도구: 업무 정정은 --replace 없이는 막는다', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ap-')); const f = join(dir, 'p.json');
+  writeFileSync(f, JSON.stringify({ id: 'abc123def456ghi', code: '0647283400', change_type: 'correction', target: 'duties', after_text: '한 줄' }));
+  const t = new URL('../tools/apply-agency-proposal.cjs', import.meta.url).pathname;
+  const r = spawnSync('node', [t, f, '--dry'], { encoding: 'utf8' }); assert.notEqual(r.status, 0); assert.match(r.stderr, /--replace/);
+  assert.equal(spawnSync('node', [t, f, '--dry', '--replace'], { encoding: 'utf8' }).status, 0);
 });

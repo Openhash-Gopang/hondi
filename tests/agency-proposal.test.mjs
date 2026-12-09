@@ -29,6 +29,9 @@ test('작성자 이름은 가려서 나가고 날짜 필드가 실린다', () =>
   const v = listView({ id: 'x', by: 'h', by_name: '도영민', created: '2026-12-10 01:02:03.000Z', verified_at: '2026-12-11 00:00:00.000Z', applied_at: '', status: 'verified', change_type: 'correction', target: 'contact', after_text: '내용', attachments: ['a'] }, 'h');
   assert.equal(v.by_name, '도*민'); assert.equal(v.mine, true); assert.equal(v.submitted_at, '2026-12-10'); assert.equal(v.verified_at, '2026-12-11'); assert.equal(v.applied_at, ''); assert.equal(v.files, 1);
   assert.ok(!('by' in v));
+  const other = listView({ id: 'y', by: 'zz', by_name: '김철수', created: '2026-12-10', status: 'verified', verdict_note: '사유', change_type: 'addition', target: 'duties', after_text: '개인 전화 010-1234-5678' }, 'h');
+  assert.ok(!other.summary.includes('010') && other.verdict_note === '');   // 검토 전 내용은 남에게 보이지 않는다
+  assert.ok(listView({ id: 'y', by: 'zz', status: 'published', after_text: '공개 내용' }, 'h').summary.includes('공개 내용'));
 });
 
 function mk(store) {
@@ -84,6 +87,8 @@ test('이력: 로그인 필요, 이름을 가려 돌려준다 / 관리자 검토
 
 test('화면: 상단 갱신 제안 단추와 제안 페이지가 있다', () => {
   const w = readFileSync(new URL('../webapp.html', import.meta.url), 'utf8');
+  const i = w.indexOf("addEventListener('hondi-agency-sp'"), j = w.indexOf('if (window.parent !== window && window.EmbedDelegate) {');
+  assert.ok(i > 0 && i < j, '기관 대화 이벤트 수신은 iframe 조건 밖(폰 직접 열기)에 있어야 한다');
   assert.ok(w.includes("id = 'agency-propose'") && w.includes('/pages/agency-proposal.html?code='));
   const p = readFileSync(new URL('../pages/agency-proposal.html', import.meta.url), 'utf8');
   for (const s of ['/agency-proposals/submit', '/agency-proposals/list', '작성자', '제출일', '검토일', '갱신일', 'type="file"', '경고문 v1.0']) assert.ok(p.includes(s), s);

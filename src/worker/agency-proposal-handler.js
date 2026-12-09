@@ -124,7 +124,11 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     if (!REVIEW_STATUSES.includes(b.status)) return err(400, 'BAD_STATUS', '허용하지 않는 상태입니다', cors);
     const stamp = new Date(now()).toISOString().replace('T', ' ');
     const patch = { status: b.status, verdict_note: String(b.note || '').slice(0, 1000), reviewed_by: String(who).slice(0, 100) };
-    if (['verified', 'hold', 'rejected', 'reviewed'].includes(b.status)) patch.verified_at = stamp;   // 사실 확인(검증 SP·검토자) 날짜
+    if (['verified', 'hold', 'rejected', 'reviewed'].includes(b.status)) {   // 사실 확인 날짜: 이미 있으면(검증 SP가 먼저 돌았으면) 그대로 둔다
+      const cur = await fetchImpl(`${col}/${b.id}`, { headers: await auth_h() });
+      if (!cur.ok) return err(404, 'NOT_FOUND', '제안을 찾지 못했습니다', cors);
+      if (!(await cur.json()).verified_at) patch.verified_at = stamp;
+    }
     if (b.status === 'published') { patch.applied_at = stamp; patch.applied_ver = /^v\d+\.\d+$/.test(String(b.applied_ver || '')) ? b.applied_ver : ''; }
     const res = await fetchImpl(`${col}/${b.id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify(patch) });
     if (!res.ok) return err(res.status === 404 ? 404 : 502, 'REVIEW_FAILED', '검토 결과를 저장하지 못했습니다', cors);

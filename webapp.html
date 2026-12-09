@@ -5586,13 +5586,7 @@ function _messagesWithLocation(historyArr) {
     _embedDel.onNote((t) => { if (t) _appendPanelMsg('ai', t); });
   }
 
-  /* 2026-11-02 — 나비웹(mail.naviweb.kr) 화면의 '각종 기관' 선택: 이 패널의 SP 를 그 기관의 SP 로 바꾸고(host→page hondi-embed-sp),
-   * 그 화면 입력창의 말(hondi-embed-sp-ask)도 이 패널이 그 SP 로 답해 돌려준다(page→host hondi-embed-sp-reply). 기관 선택을 풀면 sp:null 로 원래대로.
-   *  host→page { type:'hondi-embed-sp', sp:'SP-02_k119'|null, label, greeting }   page→host { type:'hondi-embed-sp-ready', sp, ok, msg }
-   *  host→page { type:'hondi-embed-sp-ask', id, text }                              page→host { type:'hondi-embed-sp-reply', id, text }  */
-  if (window.parent !== window && window.EmbedDelegate) {
-    const _spHostOk = (e) => e.source === window.parent && window.EmbedDelegate.HOSTS.indexOf(e.origin) >= 0;
-    const _spPost = (e, m) => { try { window.parent.postMessage(m, e.origin); } catch (x) {} };
+  /* 2026-12-10 — 기관·부서 대화(스캔·?agency=)는 iframe 안이 아니어도(폰에서 직접 열 때) 동작해야 하므로 호스트 임베드 조건 밖에 둔다(아래 hondi-embed-sp 블록과 분리). */
     /* 2026-12-09(주피터 지시) — 기관·부서·개인의 프로필은 모두 "대화창"이다. 스캔한 기관 코드가 열리면 이 패널의 SP 를 그 기관의 SP(+프로필)로 바꾸고
      * "<기관>입니다. 무엇을 도와드릴까요?" 한 문장으로 시작한다. 호스트(iframe) 메시지가 아니라 같은 페이지의 CustomEvent 로만 받는다.
      *  event 'hondi-agency-sp'  detail { key, label, text, greeting }   (key 가 비면 원래의 나비로) */
@@ -5630,6 +5624,14 @@ function _messagesWithLocation(historyArr) {
       _panelHistory.length = 0; msgList.innerHTML = '';
       _appendPanelMsg('ai', String(d.greeting || (label + '입니다. 무엇을 도와드릴까요?')).slice(0, 200));
     });
+
+  /* 2026-11-02 — 나비웹(mail.naviweb.kr) 화면의 '각종 기관' 선택: 이 패널의 SP 를 그 기관의 SP 로 바꾸고(host→page hondi-embed-sp),
+   * 그 화면 입력창의 말(hondi-embed-sp-ask)도 이 패널이 그 SP 로 답해 돌려준다(page→host hondi-embed-sp-reply). 기관 선택을 풀면 sp:null 로 원래대로.
+   *  host→page { type:'hondi-embed-sp', sp:'SP-02_k119'|null, label, greeting }   page→host { type:'hondi-embed-sp-ready', sp, ok, msg }
+   *  host→page { type:'hondi-embed-sp-ask', id, text }                              page→host { type:'hondi-embed-sp-reply', id, text }  */
+  if (window.parent !== window && window.EmbedDelegate) {
+    const _spHostOk = (e) => e.source === window.parent && window.EmbedDelegate.HOSTS.indexOf(e.origin) >= 0;
+    const _spPost = (e, m) => { try { window.parent.postMessage(m, e.origin); } catch (x) {} };
     window.addEventListener('message', async (e) => {
       const d = e.data;
       if (!d || typeof d !== 'object' || !_spHostOk(e)) return;
