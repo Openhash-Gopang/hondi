@@ -43,6 +43,7 @@
 -->
 <script src="/pdv-store.js"></script>
 <script src="/pdv-med.js"></script>
+<script src="/pdv-evidence.js"></script>
 </head>
 <body>
 <script>
@@ -198,6 +199,14 @@
   function readNonces() { try { return JSON.parse(localStorage.getItem(NONCE_KEY) || '[]') || []; } catch (x) { return []; } }
   function writeNonce(n) { var l = readNonces(); l.push(n); try { localStorage.setItem(NONCE_KEY, JSON.stringify(l.slice(-500))); } catch (x) {} }
   function medOrgs() { return getAll().then(function (all) { return all.filter(function (x) { return x.kind === 'med' && x.mtype === 'org'; }).map(function (x) { try { return JSON.parse(x.body); } catch (e) { return null; } }).filter(Boolean); }); }
+  function medRole(o) { return o.filter(function (x) { return (x.role || 'med') === 'med'; }); }   // 의료 기관(role 'med')만 의료 기록을 읽고 쓴다
+  // OpenHash Network 확인 훅: 확인 주소(hondi_openhash_verify_url)가 정해져 있으면 앵커 해시를 물어 true·false 로, 없거나 못 물으면 null(확인 못함)로 답한다.
+  function anchorCheck(a) {
+    var u = ''; try { u = localStorage.getItem('hondi_openhash_verify_url') || ''; } catch (x) {}
+    if (!u || !a || !a.contentHash) return Promise.resolve(null);
+    return fetch(u.replace(/\/$/, '') + '/' + encodeURIComponent(a.contentHash)).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && typeof j.valid === 'boolean' ? j.valid : null; }).catch(function () { return null; });
+  }
   function medRecs(all) { return all.filter(function (x) { return x.kind === 'med' && x.mtype !== 'org'; }).map(function (x) { try { var r = JSON.parse(x.body || '{}'); r.id = x.id; return r; } catch (e) { return null; } }).filter(Boolean); }
   function medLog(e) { var l = readMedLog(); e.t = Date.now(); l.push(e); try { localStorage.setItem(MED_LOG_KEY, JSON.stringify(l.slice(-200))); } catch (x) {} }
 
@@ -303,17 +312,17 @@
       return { use: use };
     },
     // 2026-11-03: 이 중계가 받는 항목 종류를 알려 준다 — 옛 중계는 이 op 를 몰라 BAD_OP 로 답하므로, 부른 쪽이 새 종류(guide) 지원 여부를 알 수 있다
-    caps: function () { return { kinds: KINDS.slice(), ops: ['med_org_list', 'med_org_put', 'med_org_revoke', 'med_export', 'med_import', 'med_log', 'purge', 'profile_get', 'profile_set', 'profile_all', 'profile_put', 'profile_use', 'profile_log'] }; },
+    caps: function () { return { kinds: KINDS.slice(), ops: ['ev_import', 'ev_export', 'med_org_list', 'med_org_put', 'med_org_revoke', 'med_export', 'med_import', 'med_log', 'purge', 'profile_get', 'profile_set', 'profile_all', 'profile_put', 'profile_use', 'profile_log'] }; },
     // 2026-12-10 의료 기록(PDV = 환자의 의료 정보 곳간). 병원 기록에는 병원의 디지털 서명이 반드시 붙고,
     // 환자 본인과 환자가 승인한 의료 기관만 접근한다. 승인 = 기관의 공개키를 환자가 등록(철회하면 즉시 접근 불가).
     // 병원이 가져갈 때마다 요청 서명·승인·시각·일회용 번호를 검증하고, 병원이 쓴 기록은 서명을 다시 검증한다.
-    med_org_list: function () { return medOrgs().then(function (o) { return { orgs: o.map(function (x) { return { id: x.id, name: x.name, approvedAt: x.approvedAt, revokedAt: x.revokedAt || 0 }; }) }; }); },
+    med_org_list: function () { return medOrgs().then(function (o) { return { orgs: o.map(function (x) { return { id: x.id, name: x.name, role: x.role || 'med', approvedAt: x.approvedAt, revokedAt: x.revokedAt || 0 }; }) }; }); },
     med_org_put: function (m) {   // 환자가 승인한 기관만 등록된다(이 op 는 환자의 화면에서만 부른다)
       return PdvMed.makeOrg(m.info || {}).then(function (r) {
         if (r.error) throw new Error(r.error);
         var now = Date.now();
         return tx('readwrite', function (os) { os.put(clean({ kind: 'med', id: 'medorg-' + r.org.id, mtype: 'org', at: now, status: 'done', title: r.org.name,
-          body: JSON.stringify({ id: r.org.id, name: r.org.name, pub: r.org.pub, approvedAt: now, revokedAt: 0 }) }, null)); })
+          body: JSON.stringify({ id: r.org.id, name: r.org.name, role: ['med', 'provider', 'court'].indexOf(m.info.role) >= 0 ? m.info.role : 'med', pub: r.org.pub, approvedAt: now, revokedAt: 0 }) }, null)); })
           .then(function () { medLog({ dir: 'org', org: r.org.name, act: 'approve', types: [], count: 0 }); return { id: r.org.id }; });
       });
     },
@@ -326,7 +335,7 @@
     },
     // 서명된 인출 요청 → 묶음. 검증에 실패하면 어떤 기록도 나가지 않고, 실패도 이력에 남는다.
     med_export: function (m) {
-      return Promise.all([getAll(), medOrgs()]).then(function (v) {
+      return Promise.all([getAll(), medOrgs().then(medRole)]).then(function (v) {
         var recs = medRecs(v[0]), seen = readNonces(), req = m.request || {};
         return PdvMed.exportSigned(recs, req, v[1]).then(function (r) {
           var org = v[1].filter(function (o) { return o.id === req.org; })[0];
@@ -339,7 +348,7 @@
     },
     // 병원이 서명해 낸 새 검사·진단·투약 기록을 환자의 PDV 에 쓴다. 승인된 기관의 올바른 서명만 받는다.
     med_import: function (m) {
-      return medOrgs().then(function (orgs) { return PdvMed.importSigned(m.items, orgs); }).then(function (r) {
+      return medOrgs().then(medRole).then(function (orgs) { return PdvMed.importSigned(m.items, orgs); }).then(function (r) {
         var now = Date.now();
         return tx('readwrite', function (os) {
           r.accepted.forEach(function (rec, i) {
@@ -351,6 +360,42 @@
             pdvNote({ kind: 'med', mtype: r.accepted[0].mtype, title: '' }, '병원 기록 ' + r.accepted.length + '건 추가'); }
           if (r.rejected.length) medLog({ dir: 'deny', org: '(기록 거부)', reason: r.rejected[0].error, types: [], count: r.rejected.length });
           return { saved: r.accepted.length, rejected: r.rejected };
+        });
+      });
+    },
+    // 2026-12-10 사건 자료(재판): 제공 기관(role 'provider'·'med')이 서명한 기록을 받고, 재판부(role 'court')의 서명된 요청에 응해 꺼낸다.
+    ev_import: function (m) {
+      return medOrgs().then(function (orgs) {
+        var items = Array.isArray(m.items) ? m.items : [];
+        return Promise.all(items.map(function (e) { return PdvEvidence.checkRecord(e, orgs, anchorCheck); })).then(function (rs) {
+          var ok = [], rej = [], now = Date.now();
+          rs.forEach(function (r, i) { if (r.ok) ok.push(items[i]); else rej.push({ index: i, error: r.error }); });
+          return tx('readwrite', function (os) {
+            ok.forEach(function (e, i) { os.put(clean({ kind: 'med', id: 'med-ev-' + now.toString(36) + '-' + i + Math.random().toString(36).slice(2, 6), mtype: 'ev', at: e.rec.at, status: 'done',
+              title: String(e.rec.title || '제공 기관 기록').slice(0, 120), body: JSON.stringify({ org: e.org, rec: e.rec, sig: e.sig, anchor: e.anchor || null, mtype: 'ev' }) }, null)); });
+          }).then(function () {
+            if (ok.length) { medLog({ dir: 'in', org: String(PdvEvidence.active(orgs, ok[0].org, ['med', 'provider']).name), types: ['ev'], count: ok.length, verified: true }); pdvNote({ kind: 'med', mtype: 'ev', title: '' }, '제공 기관 서명 기록 ' + ok.length + '건 추가'); }
+            if (rej.length) medLog({ dir: 'deny', org: '(기록 거부)', reason: rej[0].error, types: [], count: rej.length });
+            return { saved: ok.length, rejected: rej };
+          });
+        });
+      });
+    },
+    ev_export: function (m) {
+      return Promise.all([getAll(), medOrgs()]).then(function (v) {
+        var cands = [];
+        v[0].filter(function (x) { return x.kind === 'med' && x.mtype !== 'org'; }).forEach(function (x) {
+          var b; try { b = JSON.parse(x.body || '{}'); } catch (e) { return; }
+          if (b.mtype === 'ev' && b.sig) cands.push({ org: b.org, rec: b.rec, sig: b.sig, anchor: b.anchor || undefined });
+          else if (b.src === 'hospital' && b.sig && b.signed) cands.push({ org: b.orgId, rec: b.signed, sig: b.sig, anchor: b.anchor || undefined });   // 병원이 서명한 의료 기록도 사건 자료가 된다
+        });
+        var req = m.request || {};
+        return PdvEvidence.exportCase(cands, req, v[1], readNonces(), anchorCheck).then(function (r) {
+          var c = v[1].filter(function (o) { return o.id === req.org; })[0];
+          if (r.error) { medLog({ dir: 'deny', org: c ? c.name : String(req.org || '').slice(0, 20), reason: r.error, types: [], count: 0 }); throw new Error(r.error); }
+          writeNonce(r.nonce);
+          medLog({ dir: 'case', org: r.bundle.courtName, side: r.bundle.side, case: String(r.bundle.case || '').slice(0, 40), types: [], count: r.bundle.count, excluded: r.bundle.excluded, verified: true });
+          return { bundle: r.bundle };
         });
       });
     },
