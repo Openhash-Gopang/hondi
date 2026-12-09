@@ -1,0 +1,123 @@
+// 기관·부서 SP 갱신 제안 API — 컬렉션 agency_proposals(L1 PocketBase, 규칙 전부 null; Worker 만 관리자 토큰으로 읽고 쓴다)
+//   POST /agency-proposals/submit        로그인 사용자. multipart(파일 첨부) 또는 JSON. 작성자는 로그인 정보로 서버가 정한다(본문의 이름은 무시).
+//   POST /agency-proposals/list          로그인 사용자. { code } → 그 기관의 제안 이력(작성자는 가린 이름, 제출·검토·갱신 날짜)
+//   GET  /admin/agency-proposals         관리자 Bearer. ?status=submitted — 실명·근거 포함
+//   POST /admin/agency-proposals/review  관리자 Bearer. { id, status, note?, applied_ver? } — 검증 SP/검토자 결과 기록. 검토일·갱신일은 서버가 찍는다
+// 제안은 검토 대기(submitted)로만 쌓이며 SP·agency-duties.json 에 자동 반영하지 않는다.
+import { sanitizeProposal, checkFiles, listView, REVIEW_STATUSES, MAX_PER_DAY } from './agency-proposal.js';
+
+const json = (body, status, cors = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors } });
+const err = (status, code, message, cors) => json({ ok: false, code, message }, status, cors);
+const quote = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+async function sha256Hex(s) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken, now = () => Date.now(), fetchImpl = (...a) => fetch(...a) }) {
+  const col = `${base}/api/collections/agency_proposals/records`;
+  const auth_h = async (json_ = true) => ({ 'Authorization': 'Bearer ' + (await getToken()), ...(json_ ? { 'Content-Type': 'application/json' } : {}) });
+
+  async function readBody(request) {
+    const ct = request.headers.get('content-type') || '';
+    if (ct.includes('multipart/form-data')) {
+      const fd = await request.formData();
+      const fields = {}, files = [];
+      for (const [k, v] of fd.entries()) {
+        if (typeof v === 'string') fields[k] = v;
+        else if (k === 'files' && v && v.size > 0) files.push(v);
+      }
+      return { fields, files };
+    }
+    const b = await request.json().catch(() => null);
+    return b ? { fields: b, files: [] } : null;
+  }
+  async function realName(guid) {
+    try {
+      const r = await fetchImpl(`${base}/api/collections/profiles/records?filter=${encodeURIComponent(`guid='${quote(guid)}'`)}&perPage=1`, { headers: await auth_h() });
+      const p = r.ok ? (await r.json()).items?.[0] : null;
+      return String(p?.real_name || p?.name || p?.extra?.core?.name || '').slice(0, 40);
+    } catch { return ''; }
+  }
+
+  async function submit(request, env, cors) {
+    const got = await readBody(request);
+    if (!got) return err(400, 'INVALID_BODY', '요청 본문이 올바르지 않습니다', cors);
+    const { fields, files } = got;
+    const auth = await kAuth.resolveGuid(env, fields, { sigMsg: `agency-proposal:${fields.guid}:${fields.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const s = sanitizeProposal(fields);
+    if (!s.ok) return err(400, s.code, s.message, cors);
+    const f = checkFiles(files);
+    if (!f.ok) return err(400, f.code, f.message, cors);
+    const by = (await sha256Hex('agency-proposal:' + auth.guid)).slice(0, 32);
+    const since = new Date(now() - 24 * 3600 * 1000).toISOString().replace('T', ' ');
+    const cnt = await fetchImpl(`${col}?perPage=1&filter=${encodeURIComponent(`by='${by}' && created>='${since}'`)}`, { headers: await auth_h() });
+    if (cnt.ok && ((await cnt.json()).totalItems || 0) >= MAX_PER_DAY) return err(429, 'DAILY_LIMIT', `하루에 ${MAX_PER_DAY}건까지 제출할 수 있습니다`, cors);
+    const fd = new FormData();
+    const v = s.value;
+    fd.set('code', v.code); fd.set('change_type', v.change_type); fd.set('target', v.target);
+    fd.set('before_text', v.before_text); fd.set('after_text', v.after_text); fd.set('reason', v.reason);
+    fd.set('evidence_urls', JSON.stringify(v.evidence_urls)); fd.set('effective_date', v.effective_date ? v.effective_date + ' 00:00:00.000Z' : '');
+    fd.set('base_ver', v.base_ver); fd.set('warn_ver', v.warn_ver); fd.set('consented_at', new Date(now()).toISOString().replace('T', ' '));
+    fd.set('status', 'submitted'); fd.set('by', by); fd.set('by_name', await realName(auth.guid));
+    for (const file of files) fd.append('attachments', file, String(file.name || 'file').replace(/[^\w.\-가-힣]/g, '_').slice(0, 80));
+    const res = await fetchImpl(col, { method: 'POST', headers: await auth_h(false), body: fd });
+    if (!res.ok) return err(502, 'SAVE_FAILED', '제안서를 저장하지 못했습니다', cors);
+    const rec = await res.json();
+    return json({ ok: true, id: rec.id, status: 'submitted', submitted_at: String(rec.created || '').slice(0, 10) }, 200, cors);
+  }
+
+  async function list(request, env, cors) {
+    const got = await readBody(request);
+    if (!got) return err(400, 'INVALID_BODY', '요청 본문이 올바르지 않습니다', cors);
+    const auth = await kAuth.resolveGuid(env, got.fields, { sigMsg: `agency-proposal-list:${got.fields.guid}:${got.fields.ts}` });
+    if (!auth.ok) return err(auth.status, auth.code, auth.message, cors);
+    const code = String(got.fields.code || '');
+    if (!/^0\d{9}$/.test(code)) return err(400, 'BAD_CODE', '기관·부서 코드가 올바르지 않습니다', cors);
+    const by = (await sha256Hex('agency-proposal:' + auth.guid)).slice(0, 32);
+    const res = await fetchImpl(`${col}?perPage=100&sort=-created&filter=${encodeURIComponent(`code='${code}'`)}`, { headers: await auth_h() });
+    if (!res.ok) return err(502, 'LIST_FAILED', '제안 이력을 불러오지 못했습니다', cors);
+    const items = ((await res.json()).items || []).map((r) => listView(r, by));
+    return json({ ok: true, code, items }, 200, cors);
+  }
+
+  async function adminList(url, cors) {
+    const st = String(url.searchParams.get('status') || '').replace(/[^a-z_]/g, '');
+    const res = await fetchImpl(`${col}?perPage=100&sort=-created${st ? '&filter=' + encodeURIComponent(`status='${st}'`) : ''}`, { headers: await auth_h() });
+    if (!res.ok) return err(502, 'LIST_FAILED', '목록을 불러오지 못했습니다', cors);
+    return json({ ok: true, items: (await res.json()).items || [] }, 200, cors);
+  }
+
+  async function review(request, who, cors) {
+    const b = await request.json().catch(() => null);
+    if (!b || !/^[a-z0-9]{15}$/.test(String(b.id || ''))) return err(400, 'BAD_ID', 'id 가 올바르지 않습니다', cors);
+    if (!REVIEW_STATUSES.includes(b.status)) return err(400, 'BAD_STATUS', '허용하지 않는 상태입니다', cors);
+    const stamp = new Date(now()).toISOString().replace('T', ' ');
+    const patch = { status: b.status, verdict_note: String(b.note || '').slice(0, 1000), reviewed_by: String(who).slice(0, 100) };
+    if (['verified', 'hold', 'rejected', 'reviewed'].includes(b.status)) patch.verified_at = stamp;   // 사실 확인(검증 SP·검토자) 날짜
+    if (b.status === 'published') { patch.applied_at = stamp; patch.applied_ver = /^v\d+\.\d+$/.test(String(b.applied_ver || '')) ? b.applied_ver : ''; }
+    const res = await fetchImpl(`${col}/${b.id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify(patch) });
+    if (!res.ok) return err(res.status === 404 ? 404 : 502, 'REVIEW_FAILED', '검토 결과를 저장하지 못했습니다', cors);
+    return json({ ok: true, id: b.id, ...patch }, 200, cors);
+  }
+
+  return {
+    async handle(request, url, env, cors) {
+      const p = url.pathname, m = request.method;
+      try {
+        if (p === '/agency-proposals/submit' && m === 'POST') return await submit(request, env, cors);
+        if (p === '/agency-proposals/list' && m === 'POST') return await list(request, env, cors);
+        if (p === '/admin/agency-proposals' || p.startsWith('/admin/agency-proposals/')) {
+          const admin = await requireAdmin(request, env);
+          if (!admin) return err(401, 'ADMIN_AUTH_REQUIRED', '관리자 인증이 필요합니다(/admin/login)', cors);
+          if (p === '/admin/agency-proposals' && m === 'GET') return await adminList(url, cors);
+          if (p === '/admin/agency-proposals/review' && m === 'POST') return await review(request, String(admin?.admin || admin?.email || 'admin'), cors);
+        }
+        return err(404, 'NOT_FOUND', '없는 경로입니다', cors);
+      } catch {
+        return err(503, 'STORE_UNAVAILABLE', '제안 저장소를 사용할 수 없습니다(컬렉션 미생성 또는 L1 오류)', cors);
+      }
+    },
+  };
+}

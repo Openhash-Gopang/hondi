@@ -34,6 +34,7 @@ import { maskPII as _maskPII } from './src/worker/pii-mask.js';
 import { nabiComplete as _nabiComplete, toolList as _nabiTools, routeFromToolCall as _nabiRoute, NABI_BASE_PROMPT as _NABI_BASE } from './src/worker/nabi-llm.js';
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
+import { makeAgencyProposalHandler } from './src/worker/agency-proposal-handler.js';
 import { makeDocFindHandler } from './src/worker/doc-find.js';
 import { taskStem as _tpStem, matchProcedures as _tpMatch } from './src/worker/task-procedure.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
@@ -14887,6 +14888,9 @@ export default {
     if ((pathname === '/doc-find/expand' || pathname === '/doc-find/expert') && request.method === 'POST')
       return _metered(env, ctx, 'doc-find', (menv) => makeDocFindHandler({ kAuth: _kAuth,
         llm: (messages) => deepseekChatText({ env: menv, apiKey: menv.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages, max_tokens: 400, temperature: 0.1, timeoutMs: 20000, fallbackText: '' }) }).handle(request, url, menv, corsHeaders));
+    // 기관·부서 SP 갱신 제안(2026-12-10) — 로그인 사용자가 제출, 검토 대기로만 저장. 자동 반영 없음.
+    if (pathname.startsWith('/agency-proposals/') || pathname === '/admin/agency-proposals' || pathname.startsWith('/admin/agency-proposals/'))
+      return makeAgencyProposalHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env) }).handle(request, url, env, corsHeaders);
     // 표준 업무 절차 DB(2026-11-26) — procedure_maps 와 별개. 검색은 승인분만, 쓰기는 로그인, 승인은 관리자.
     if (pathname.startsWith('/procedures/') || pathname === '/admin/procedures' || pathname.startsWith('/admin/procedures/'))
       return _metered(env, ctx, 'procedures', (menv) => makeTaskProcedureHandler({ kAuth: _kAuth, requireAdmin: _requireAdmin, base: L1_DEFAULT, getToken: () => _l1AdminToken(env),
