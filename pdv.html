@@ -8,6 +8,7 @@
 <link rel="icon" href="data:,">
 <script src="/assets/material-dialog.js"></script>
 <script src="/pdv-store.js?v=20261130r"></script>
+<script src="/pdv-med.js?v=20261210a"></script>
 <script src="/schedule-store.js?v=20261130s"></script>
 <script src="/gopang-wallet.js"></script>
 <meta charset="utf-8">
@@ -113,6 +114,16 @@ svg{display:block}
 .tcard{margin-top:16px;padding:0;overflow:hidden}
 .t-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:18px 20px 12px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
+.md-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.md-form input,.md-form select,.md-xfer input,.md-xfer select{height:38px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 10px;font:inherit;font-size:13px;color:var(--ink)}
+.md-form input[type=number]{width:96px}
+.md-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.md-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 14px;font-size:13px}
+.md-xfer h3{margin:8px 0 0;font-size:14px}
+.md-item{display:grid;grid-template-columns:110px 1fr auto;gap:12px;padding:12px 6px;border-top:1px solid var(--line);font-size:13.5px;align-items:start;width:100%;background:none;text-align:left;font-family:inherit;color:inherit;cursor:pointer}
+.md-item .tg{display:inline-block;margin:2px 6px 0 0;font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mut)}
+.md-eff{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.md-eff th,.md-eff td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-size:12.5px;font-weight:500;border-radius:999px;padding:5px 14px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--sky);color:var(--teal-d);border-color:var(--sky);font-weight:600}
 .cols,.row{display:grid;grid-template-columns:96px 1.1fr 1fr 2.2fr 1.5fr 110px;gap:12px;align-items:center;padding:13px 20px}
@@ -685,6 +696,7 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     <button class="tab" role="tab" id="t-cf" title="현금흐름표 (K-IFRS 1007)" aria-selected="false" aria-controls="p-cf" type="button" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 7l11-3v3M16 14h2"/></svg>현금흐름표</button>
     <button class="tab" role="tab" id="t-fa" title="재무분석 보고서" aria-selected="false" aria-controls="p-fa" type="button" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>재무분석 보고서</button>
     <button class="tab" role="tab" id="t-docs" title="발급받아 보관한 서류와 유효 기간" aria-selected="false" aria-controls="p-docs" type="button" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 13h5M10 17h5"/></svg>보관 서류</button>
+    <button class="tab" role="tab" id="t-med" title="생체 정보·진단·검사·투약 처치 기록" aria-selected="false" aria-controls="p-med" type="button" tabindex="-1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.6-7-10.2A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 7 2.8C19 16.4 12 21 12 21z"/><path d="M12 11v4M10 13h4"/></svg>의료</button>
   </div>
   <div id="p-vault" role="tabpanel" aria-labelledby="t-vault">
   <!-- 일기·메모 -->
@@ -767,6 +779,37 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
       <div class="t-h"><h2>보관 서류</h2><span class="pill">이 기기에만 보관</span><span class="sp"></span></div>
       <p class="mut" style="margin:4px 0 12px;font-size:13px">나비웹 도우미가 발급받았거나 서류에 첨부해 보관한 파일입니다. 유효 기간이 지나면 자동으로 지워지며, 언제든 직접 내려받거나 삭제할 수 있습니다.</p>
       <div id="kd-list" aria-live="polite"><div class="mut">불러오는 중…</div></div>
+    </section>
+  </div>
+  <div id="p-med" role="tabpanel" aria-labelledby="t-med" hidden>
+    <section class="card" aria-label="의료 기록">
+      <div class="t-h"><h2>의료 기록</h2><span class="pill">이 기기에만 보관</span><span class="sp"></span>
+        <label class="dy-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="md-q" type="search" placeholder="약·진단·검사·병원 검색" aria-label="의료 기록 검색"></label></div>
+      <p class="mut" style="margin:4px 0 12px;font-size:13px">생체 정보, 진단, 검사 시점과 결과, 언제 어떤 약을 얼마나 먹었는지가 이곳에 쌓입니다. 병원은 아래에서 내가 허락한 종류·기간만 가져가고, 병원이 새로 낸 검사 결과는 여기에 기록됩니다.</p>
+      <form id="md-form" class="md-form" autocomplete="off">
+        <select id="md-type" aria-label="기록 종류"></select>
+        <input id="md-at" type="datetime-local" aria-label="발생 시각" required>
+        <span id="md-fields"></span>
+        <button type="submit" class="btn pri">기록</button>
+        <span id="md-err" class="mut" role="status" style="color:#b3261e"></span>
+      </form>
+      <div id="md-chips" class="md-chips" role="group" aria-label="종류 거르기"></div>
+      <div id="md-list" aria-live="polite"><div class="mut">불러오는 중…</div></div>
+    </section>
+    <section class="card" aria-label="병원과 주고받기">
+      <div class="t-h"><h2>병원과 주고받기</h2><span class="sp"></span></div>
+      <p class="mut" style="margin:4px 0 10px;font-size:13px">병원 진료 때 보여 줄 범위를 내가 고릅니다. 고른 종류·기간의 기록만 파일로 만들어지고, 누구에게 무엇을 줬는지 아래 이력에 남습니다.</p>
+      <div class="md-xfer">
+        <h3>병원에 제공</h3>
+        <div class="md-row"><input id="mx-org" placeholder="병원 이름" aria-label="병원 이름"><span id="mx-types"></span>
+          <label>부터 <input id="mx-from" type="date"></label><label>까지 <input id="mx-to" type="date"></label>
+          <button type="button" class="btn" id="mx-go">제공 파일 만들기</button></div>
+        <h3>병원이 낸 결과 가져오기</h3>
+        <div class="md-row"><input id="mi-org" placeholder="병원 이름" aria-label="병원 이름"><input id="mi-file" type="file" accept="application/json,.json" aria-label="병원 결과 파일">
+          <button type="button" class="btn" id="mi-go">기록에 추가</button><span id="mx-msg" class="mut" role="status"></span></div>
+      </div>
+      <h3 style="margin:14px 0 6px;font-size:14px">주고받은 이력</h3>
+      <div id="md-log"><div class="mut">이력이 없습니다.</div></div>
     </section>
   </div>
   <div id="p-fa" role="tabpanel" aria-labelledby="t-fa" hidden><div class="mo" data-m="org"><section class="card fscard" aria-label="재무분석 보고서"><div class="fs-h"><div><h2>재무분석 보고서</h2></div></div><div class="dy-empty">아직 기록된 거래가 없습니다. 거래가 기록되면 자동으로 작성됩니다.</div></section></div><div class="mo" data-m="person"><section class="card fscard" aria-label="재무분석 보고서 (개인)"><div class="fs-h"><div><h2>재무분석 보고서 (개인)</h2></div></div><div class="dy-empty">아직 기록된 거래가 없습니다. 거래가 기록되면 자동으로 작성됩니다.</div></section></div>
@@ -1003,6 +1046,7 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
   function call(op,p){ return new Promise(function(res,rej){ open(); var id=++seq, t=setTimeout(function(){delete pend[id];rej(new Error('TIMEOUT'))},15000);
     pend[id]=function(r){clearTimeout(t); r.ok?res(r):rej(new Error(r.error||'FAILED'))};
     var send=function(){ fr.contentWindow.postMessage(Object.assign({type:'pdv-draft',reqId:id,op:op},p||{}),location.origin) }; ready?send():q.push(send); }); }
+  window.PDV_BRIDGE=call;
   var L=document.getElementById('kd-list');
   function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
   function dt(ms){ if(!ms) return '-'; var d=new Date(ms); return d.getFullYear()+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.'+('0'+d.getDate()).slice(-2); }
@@ -1022,6 +1066,94 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     var b=e.target.closest&&e.target.closest('[data-kd]'); if(!b) return; var id=b.getAttribute('data-id');
     if(b.getAttribute('data-kd')==='del'){ (window.mpConfirm||function(m){return Promise.resolve(confirm(m));})('이 보관 서류를 삭제할까요? 되돌릴 수 없습니다.').then(function(ok){ if(!ok) return; call('delete',{id:id}).then(load).catch(function(){ alert('삭제하지 못했습니다.'); }); }); return; }
     call('get',{id:id}).then(function(r){ var it=r.item; if(!it||!it.fileData) throw new Error('NO_FILE'); var u=URL.createObjectURL(new Blob([it.fileData],{type:it.fileMime||'application/octet-stream'})); var a=document.createElement('a'); a.href=u; a.download=it.fileName||'서류'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u)},4000); }).catch(function(){ alert('내려받지 못했습니다.'); });
+  });
+})();
+
+
+// 의료 기록: PDV 가 환자의 의료 정보 곳간이다(생체 정보·진단·검사·투약 처치). 저장은 중계(kind='med'), 계산은 pdv-med.js.
+(function(){
+  var M=window.PdvMed, $=function(id){return document.getElementById(id)};
+  if(!M||!$('md-list')) return;
+  var R=[], flt='', call=function(op,p){return window.PDV_BRIDGE(op,p)};
+  function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function nowLocal(){var d=new Date(Date.now()-new Date().getTimezoneOffset()*60000);return d.toISOString().slice(0,16)}
+  var FIELDS={
+    vital:'<input id="f-metric" list="md-metrics" placeholder="항목(체온 등)" required><input id="f-value" type="number" step="any" placeholder="값" required><input id="f-unit" placeholder="단위" size="6">',
+    test:'<input id="f-metric" placeholder="검사 항목" required><input id="f-value" type="number" step="any" placeholder="결과 값"><input id="f-text" placeholder="또는 결과 글" size="10"><input id="f-unit" placeholder="단위" size="6"><input id="f-ref" placeholder="기준 범위" size="9">',
+    dx:'<input id="f-title" placeholder="진단명" required size="16"><input id="f-code" placeholder="분류 코드" size="8">',
+    rx:'<select id="f-kind"><option value="drug">약물</option><option value="procedure">처치</option></select><input id="f-drug" placeholder="약물·처치 이름" required size="14"><input id="f-dose" placeholder="1회 용량" size="9"><input id="f-freq" placeholder="횟수(하루 3회)" size="11"><label>종료 <input id="f-end" type="datetime-local"></label>',
+    hx:'<input id="f-title" placeholder="과거 질병·가족력" required size="16"><input id="f-rel" placeholder="가족이면 관계" size="9">'
+  };
+  $('md-type').innerHTML=M.TYPES.map(function(t){return '<option value="'+t+'">'+M.TYPE_LABEL[t]+'</option>'}).join('');
+  $('md-form').insertAdjacentHTML('beforeend','<datalist id="md-metrics">'+Object.keys(M.METRICS).map(function(k){return '<option value="'+k+'">'}).join('')+'</datalist>');
+  function fields(){ $('md-fields').innerHTML=FIELDS[$('md-type').value]; }
+  $('md-type').addEventListener('change',fields); fields(); $('md-at').value=nowLocal();
+  $('mx-types').innerHTML=M.TYPES.map(function(t){return '<label><input type="checkbox" value="'+t+'"> '+M.TYPE_LABEL[t]+'</label>'}).join(' ');
+  $('md-chips').innerHTML=['<button class="chip" type="button" data-f="" aria-pressed="true">전체</button>'].concat(M.TYPES.map(function(t){return '<button class="chip" type="button" data-f="'+t+'" aria-pressed="false">'+M.TYPE_LABEL[t]+'</button>'})).join('');
+
+  function summary(r){
+    if(r.mtype==='vital'||r.mtype==='test') return esc(r.metric)+' <b>'+esc(r.value!=null?r.value:r.text)+'</b> '+esc(r.unit||'')+(r.ref?' <span class="mut">(기준 '+esc(r.ref)+')</span>':'');
+    if(r.mtype==='rx') return esc(r.drug)+' '+esc([r.dose,r.freq].filter(Boolean).join(' · '))+' <span class="mut">'+(r.end?M.rxDays(r)+'일간':'복용 중 · '+M.rxDays(r)+'일째')+'</span>';
+    return esc(r.title)+(r.code?' <span class="mut">'+esc(r.code)+'</span>':'')+(r.rel?' <span class="mut">('+esc(r.rel)+')</span>':'');
+  }
+  function detail(r){
+    var h='<dl class="w6"><div><dt>언제</dt><dd class="num">'+M.fmtAt(r.at)+(r.end?' ~ '+M.fmtAt(r.end):'')+'</dd></div><div><dt>누가 기록</dt><dd>'+M.SRC_LABEL[r.src||'self']+(r.org?' · '+esc(r.org):'')+'</dd></div>'+(r.note?'<div><dt>메모</dt><dd>'+esc(r.note)+'</dd></div>':'')+'</dl>';
+    if(r.mtype==='rx'){
+      var rows=M.rxEffect(r,R);
+      h+='<h3>복용 전후 생체 정보</h3>'+(rows.length?'<table class="md-eff"><tr><th>항목</th><th>복용 전</th><th>복용 후</th><th>변화</th></tr>'+rows.map(function(x){
+        var c=function(v){return v?esc(v.value)+' '+esc(x.unit)+' <span class="mut">'+M.fmtAt(v.at).slice(5)+'</span>':'<span class="mut">기록 없음</span>'};
+        return '<tr><td>'+esc(x.metric)+'</td><td>'+c(x.before)+'</td><td>'+c(x.after)+'</td><td>'+(x.delta==null?'—':(x.delta>0?'+':'')+x.delta)+'</td></tr>'}).join('')+'</table>':'<p class="mut">전후 7일 안의 측정값이 없습니다. 생체 정보를 기록하면 여기에 짝지어 나타납니다.</p>');
+    }
+    return h+'<p><button type="button" class="btn" data-md="del" data-id="'+esc(r.id)+'">삭제</button></p>';
+  }
+  function render(){
+    var l=M.search(R.filter(function(r){return !flt||r.mtype===flt}),$('md-q').value).sort(M.byTime), L=$('md-list');
+    if(!l.length){L.innerHTML='<div class="mut">'+(R.length?'일치하는 기록이 없습니다.':'아직 의료 기록이 없습니다. 위에서 직접 기록하거나, 병원이 낸 결과를 아래에서 가져올 수 있습니다.')+'</div>';return;}
+    L.innerHTML=l.map(function(r,i){return '<button type="button" class="md-item" aria-expanded="false" aria-controls="mdp-'+i+'"><time class="num">'+M.fmtAt(r.at)+'</time><span><span class="tg">'+M.TYPE_LABEL[r.mtype]+'</span> '+summary(r)+'</span><span class="mut">'+M.SRC_LABEL[r.src||'self']+'</span></button><div class="rp" id="mdp-'+i+'" role="region" aria-label="기록 상세"><div class="rp-in"><div class="rp-body">'+detail(r)+'</div></div></div>'}).join('');
+  }
+  function renderLog(){
+    call('med_log').then(function(r){var l=(r.log||[]).slice().reverse().slice(0,30); $('md-log').innerHTML=l.length?l.map(function(e){return '<div class="mut" style="padding:5px 0;border-top:1px solid var(--line);font-size:13px">'+M.fmtAt(e.t)+' · '+esc(e.org)+' · '+(e.dir==='out'?'제공':'병원 기록')+' · '+(e.types||[]).map(function(t){return M.TYPE_LABEL[t]}).join(', ')+' '+e.count+'건</div>'}).join(''):'<div class="mut">이력이 없습니다.</div>'}).catch(function(){});
+  }
+  function load(){
+    call('list',{kind:'med'}).then(function(r){
+      R=(r.items||[]).map(function(x){try{var o=JSON.parse(x.body||'{}');o.id=x.id;return o}catch(e){return null}}).filter(Boolean); render(); renderLog();
+    }).catch(function(){ $('md-list').innerHTML='<div class="mut">의료 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.</div>'; });
+  }
+  $('t-med').addEventListener('click',load);
+  $('md-q').addEventListener('input',render);
+  $('md-chips').addEventListener('click',function(e){var b=e.target.closest('[data-f]'); if(!b)return; flt=b.getAttribute('data-f'); [].forEach.call($('md-chips').children,function(c){c.setAttribute('aria-pressed',c===b)}); render();});
+  $('md-list').addEventListener('click',function(e){
+    var d=e.target.closest('[data-md=del]');
+    if(d){ (window.mpConfirm||function(m){return Promise.resolve(confirm(m))})('이 의료 기록을 삭제할까요? 되돌릴 수 없습니다.').then(function(ok){ if(ok) call('delete',{id:d.getAttribute('data-id')}).then(load); }); return; }
+    var b=e.target.closest('.md-item'); if(!b)return; var open=b.getAttribute('aria-expanded')==='true';
+    [].forEach.call($('md-list').querySelectorAll('.md-item'),function(o){o.setAttribute('aria-expanded','false');$(o.getAttribute('aria-controls')).classList.remove('open')});
+    if(!open){b.setAttribute('aria-expanded','true');$(b.getAttribute('aria-controls')).classList.add('open')}
+  });
+  function val(id){var el=$(id);return el?el.value:''}
+  $('md-form').addEventListener('submit',function(e){
+    e.preventDefault(); $('md-err').textContent='';
+    var rec={mtype:$('md-type').value,at:val('md-at'),src:'self',metric:val('f-metric'),value:val('f-value'),text:val('f-text'),unit:val('f-unit'),ref:val('f-ref'),title:val('f-title'),code:val('f-code'),
+      drug:val('f-drug'),dose:val('f-dose'),freq:val('f-freq'),end:val('f-end'),kind:val('f-kind'),rel:val('f-rel')};
+    var n=M.normalize(rec); if(n.error){ $('md-err').textContent={NO_TIME:'시각을 입력하세요.',FUTURE:'미래 시각은 기록할 수 없습니다.',NO_VALUE:'값을 입력하세요.',END_BEFORE_START:'종료 시각이 시작보다 앞섭니다.'}[n.error]||'입력을 확인하세요.'; return; }
+    call('put',{item:{kind:'med',mtype:n.rec.mtype,at:n.rec.at,status:'done',title:M.TYPE_LABEL[n.rec.mtype],body:JSON.stringify(n.rec)}}).then(function(){ $('md-form').reset(); $('md-at').value=nowLocal(); fields(); load(); }).catch(function(){ $('md-err').textContent='저장하지 못했습니다.'; });
+  });
+  function msg(t){$('mx-msg').textContent=t||''}
+  $('mx-go').addEventListener('click',function(){
+    var types=[].slice.call($('mx-types').querySelectorAll('input:checked')).map(function(c){return c.value}), org=$('mx-org').value.trim();
+    if(!org){ msg('병원 이름을 입력하세요.'); return; } if(!types.length){ msg('제공할 기록 종류를 고르세요.'); return; }
+    var from=$('mx-from').value?Date.parse($('mx-from').value):0, to=$('mx-to').value?Date.parse($('mx-to').value)+86399999:Date.now();
+    call('med_export',{org:org,types:types,from:from,to:to}).then(function(r){
+      var u=URL.createObjectURL(new Blob([JSON.stringify(r.bundle,null,1)],{type:'application/json'})), a=document.createElement('a');
+      a.href=u; a.download='의료기록-'+org.replace(/[^0-9A-Za-z가-힣 ._-]/g,'')+'-'+M.fmtAt(Date.now()).slice(0,10)+'.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(u)},4000);
+      msg(r.bundle.count+'건을 '+org+'에 제공할 파일로 만들었습니다.'); renderLog();
+    }).catch(function(err){ msg({NO_SCOPE:'제공할 기록 종류를 고르세요.'}[err.message]||'파일을 만들지 못했습니다.'); });
+  });
+  $('mi-go').addEventListener('click',function(){
+    var org=$('mi-org').value.trim(), f=$('mi-file').files&&$('mi-file').files[0];
+    if(!org){ msg('병원 이름을 입력하세요.'); return; } if(!f){ msg('병원이 준 결과 파일을 고르세요.'); return; }
+    f.text().then(function(t){ var j=JSON.parse(t); var items=Array.isArray(j)?j:j.items; return call('med_import',{org:org,items:items}); }).then(function(r){
+      msg(r.saved+'건을 기록했습니다.'+(r.rejected&&r.rejected.length?' 형식이 맞지 않아 '+r.rejected.length+'건은 제외했습니다.':'')); $('mi-file').value=''; load();
+    }).catch(function(){ msg('파일을 읽지 못했습니다. 병원이 준 JSON 파일인지 확인하세요.'); });
   });
 })();
 
