@@ -6055,7 +6055,18 @@ let _profileUrl = null;
 
 // v2 번호 → 프로필: /digit/status의 owner(pubkey)로 /profile?pubkey= 조회(pages/digit-code.html과 동일 경로).
 const _DIGIT_WORKER = 'https://hondi-proxy.tensor-city.workers.dev';
+// 기관·부서 코드(전화번호 코드) — assets/agency-codes.json 색인에 있으면 기관 프로필(pages/agency-profile.html)을 연다(2026-12-09).
+let _agencyIdx = null;
+async function findAgencyByCode(serial) {
+  if (!/^0[0-9]{9}$/.test(String(serial))) return null;
+  try {
+    if (!_agencyIdx) _agencyIdx = await (await fetch('/assets/agency-codes.json', { cache: 'no-cache', signal: AbortSignal.timeout(8000) })).json();
+  } catch (e) { return null; }
+  const a = _agencyIdx && _agencyIdx[serial]; if (!a) return null;
+  return { handle: '', handleText: a.k + (a.t ? ' · ' + a.t : ''), name: a.n, url: '/pages/agency-profile.html?code=' + serial };
+}
 async function lookupDigitProfile(serial) {
+  const ag = await findAgencyByCode(serial); if (ag) return ag;
   // 앞자리 0 전화번호 코드(0+9자리)는 서명 등록 번호가 아니라 /digit/status 가 400(SERIAL)으로 거절한다 — 곧바로 전화번호 조회로 간다.
   const sv = /^0[0-9]{9}$/.test(String(serial)) ? null : await lookupSerial(serial, _DIGIT_WORKER);
   if (!sv || sv.status !== 'claimed') {
@@ -6112,7 +6123,7 @@ function _startScan() {
         const p = await lookupDigitProfile(shortId);
         _profileUrl = p.url;
         document.getElementById('hs-result-name').textContent    = p.name || p.handle;
-        document.getElementById('hs-result-handle').textContent  = '@' + p.handle;
+        document.getElementById('hs-result-handle').textContent  = p.handleText || ('@' + p.handle);
         document.getElementById('hs-result-version').textContent =
           '나비 숫자 코드 · ID ' + shortId;
         document.getElementById('hs-result').style.display = 'flex';
@@ -6196,7 +6207,7 @@ window.hsTakePhoto = function () {
         const p = await lookupDigitProfile(shortId);
         _profileUrl = p.url;
         document.getElementById('hs-result-name').textContent    = p.name || p.handle;
-        document.getElementById('hs-result-handle').textContent  = '@' + p.handle;
+        document.getElementById('hs-result-handle').textContent  = p.handleText || ('@' + p.handle);
         document.getElementById('hs-result-version').textContent =
           '나비 숫자 코드 · ID ' + shortId;
         document.getElementById('hs-result').style.display = 'flex';
