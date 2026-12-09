@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-09 20:36 KST · 기준 커밋 8e0be204
+- 갱신: 2026-12-09 20:53 KST · 기준 커밋 e7133076
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 feat: 기관·부서 프로필을 대화창으로 — 스캔 시 기관 SP+프로필로 대화 패널을 열고, 시범 4곳 소관 업무 반영
 - 2026-12-09 feat: 기관·부서 숫자 코드를 스캔하면 기관 프로필이 열린다 (색인 847곳 + agency-profile 페이지)
 - 2026-12-09 feat: 나비 코드 스캔 — 가로로 긴 인식 창(코드 비율 916:122)만 읽고, 앞자리 0 코드의 조회 400 오류 수정
 - 2026-12-09 feat: 숫자 코드 스캐너·렌더러가 전화번호 코드(앞자리 0, 0+9자리)를 받는다
@@ -43,14 +44,13 @@
 - 2026-12-07 feat: 설정 패널을 Google 계정 개인 정보 화면 방식으로 (폰트·아이콘·색)
 - 2026-12-07 feat: Google Play 심사용 계정 OTP 고정 코드(시크릿 REVIEW_OTP_CODE, 전용 번호 1개)
 - 2026-12-07 feat: 개인정보처리방침 페이지(Play 등록용)
-- 2026-12-07 feat(android): 앱 설치 계정은 같은 폰의 웹 푸시 생략, 앱 안에서 웹 배터리 팝업·설치 안내 생략
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
 - /pages/administration-research.html — 행정 자동화의 경계
 - /pages/administrative-scrivener-simulation.html — 행정 시뮬레이션 — 행정사 보조 AI
 - /pages/advisor-steps.html — 단계별 구매 자문 — K-Advisor
-- /pages/agency-profile.html — 기관·부서 프로필
+- /pages/agency-profile.html — 기관·부서 대화
 - /pages/agents.html — 에이전트
 - /pages/ai-engine.html — AI 엔진
 - /pages/ai-types.html — ai-types.html
