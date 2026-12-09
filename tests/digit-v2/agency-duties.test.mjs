@@ -22,6 +22,7 @@ test('확인됨(ok) 이외 상태는 사유(note)가 있다', () => {
 });
 test('SP 문서에 DUTIES 절과 공식 서비스 아님 고지가 있고 스크립트와 동기화되어 있다', () => {
   for (const [c] of items) {
+    if (!/\.md$/.test(codes[c].sp || '')) continue; // md 아닌 SP는 프로필 입력으로만 사용
     const s = fs.readFileSync(codes[c].sp, 'utf8');
     assert.ok(s.includes('<!-- DUTIES:BEGIN -->'), c);
     assert.match(s, /공식 서비스가 아니다/, c);
