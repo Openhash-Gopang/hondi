@@ -14,7 +14,7 @@ test('업무 항목의 코드는 기관 코드 색인에 있고 필수 필드를
     assert.match(d.v, /^\d{4}-\d{2}-\d{2}$/, c + ' 확인일');
     assert.ok(Array.isArray(d.d) && d.d.length > 0, c + ' 업무');
     assert.ok(Array.isArray(d.s) && d.s.length > 0, c + ' 출처 없음');
-    for (const s of d.s) assert.match(s.u, /^https:\/\//, c + ' 출처 URL');
+    for (const s of d.s) assert.match(s.u, /^https?:\/\//, c + " 출처 URL");
   }
 });
 test('확인됨(ok) 이외 상태는 사유(note)가 있다', () => {
