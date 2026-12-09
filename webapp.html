@@ -5601,12 +5601,12 @@ function _messagesWithLocation(historyArr) {
         l.insertAdjacentElement('afterend', b);
       }
       b.hidden = !on;
-      /* 2026-12-10 — "갱신 제안" 단추(상단). 그 기관의 갱신 제안 페이지(pages/agency-proposal.html)를 연다. 작성자는 로그인 사용자로 자동 설정된다. */
+      /* 2026-12-10 — "갱신 제안" 단추(상단). 그 기관의 갱신 제안 페이지(naviweb.kr/agency-proposal.html — naviweb.kr 의 로그인을 그대로 쓰려고 그 출처에서 연다)를 연다. 작성자는 로그인 사용자로 자동 설정된다. */
       let p = document.getElementById('agency-propose');
       if (!p) {
         p = document.createElement('button'); p.id = 'agency-propose'; p.type = 'button'; p.textContent = '갱신 제안';
         p.style.cssText = 'margin-left:6px;padding:2px 12px;border:0;border-radius:16px;background:#6750a4;color:#fff;font:500 12px/20px system-ui,sans-serif;cursor:pointer';
-        p.addEventListener('click', () => { const c = window.__hondiAgencyCode; if (/^0\d{9}$/.test(c || '')) window.open('/pages/agency-proposal.html?code=' + c, '_blank', 'noopener'); });
+        p.addEventListener('click', () => { const c = window.__hondiAgencyCode; if (/^0\d{9}$/.test(c || '')) window.open('https://naviweb.kr/agency-proposal.html?code=' + c, '_blank', 'noopener'); });
         b.insertAdjacentElement('afterend', p);
       }
       p.hidden = !on;
