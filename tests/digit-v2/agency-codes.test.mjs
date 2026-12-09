@@ -18,8 +18,8 @@ test('스캔 → 기관 프로필 연결', () => {
   assert.match(w, /async function findAgencyByCode/);
   assert.match(w, /const ag = await findAgencyByCode\(serial\); if \(ag\) return ag;/);
   const p = rd('pages/agency-profile.html');
-  assert.match(p, /\/assets\/agency-codes\.json/);
-  assert.match(p, /gov-agency\.html\?gov_code=/);
+  assert.match(p, /webapp\.html\?pwa=1&agency=/);   // 프로필 = 대화창(2026-12-09)
   assert.match(p, /공식 서비스가 아니/);
+  assert.match(w, /\/assets\/agency-codes\.json/);
   assert.ok(fs.existsSync(new URL('../../pages/gov-agency.html', import.meta.url)));
 });
