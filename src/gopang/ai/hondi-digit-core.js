@@ -45,6 +45,12 @@ export const MAX_DIGITS = 10;   // 세계 인구 80억 < 10^10
 export const SERIAL_RE  = /^[1-9][0-9]{0,9}$/;
 
 export function isValidSerial(s) { return SERIAL_RE.test(String(s)); }
+// 전화번호 코드(2026-12-09): 기관·부서의 전화번호가 그대로 코드가 된다 — 지역번호 포함 10자리, 첫 자리 0(예 064xxxxxxx).
+// 일련번호는 첫 자리가 1~9라서 둘은 절대 겹치지 않는다(앞자리 0 = 전화번호 코드). 등록·청구(claim)는 여전히 isValidSerial 만 쓴다 —
+// 전화번호 코드는 사용자가 등록하는 번호가 아니라 기관 목록에서 오므로, '읽기·그리기'(스캐너·렌더러)만 받아 준다.
+export const PHONE_CODE_RE = /^0[1-9][0-9]{8}$/;
+export function isValidPhoneCode(s) { return PHONE_CODE_RE.test(String(s)); }
+export function isValidCode(s) { return isValidSerial(s) || isValidPhoneCode(s); }
 export function normalizeSerial(s) {
   const t = String(s).trim();
   if (!isValidSerial(t)) {
@@ -52,7 +58,10 @@ export function normalizeSerial(s) {
   }
   return t;
 }
-export function serialToDigits(s) { return normalizeSerial(s).split('').map(Number); }
+export function serialToDigits(s) {
+  const t = String(s).trim();
+  return (isValidPhoneCode(t) ? t : normalizeSerial(t)).split('').map(Number);   // 전화번호 코드는 앞자리 0 그대로 그린다
+}
 
 // 박스 테두리 안쪽(세그먼트 영역). 인코더는 이 영역 안에 세그먼트를 그리고, 스캐너는 이 영역만 읽는다.
 export const INNER = { x1: 0.058, x2: 0.942, y1: 0.071, y2: 0.929 };
@@ -702,7 +711,7 @@ export function _analyzeAt(gray, W, H, thr, requireLogo, anchor = null) {
   if (cells.some(c => !c.solid)) return { ok: false, reason: 'low-certainty' };
   const certainty = Math.min(...cells.map(c => c.certainty));
   const serial = cells.map(c => c.digit).join('');
-  if (!isValidSerial(serial)) return { ok: false, reason: 'invalid-serial' };      // 앞자리 0 등
+  if (!isValidCode(serial)) return { ok: false, reason: 'invalid-serial' };      // 앞자리 0 이어도 전화번호 코드(0+9자리)는 받는다
   return { ok: true, serial, n: cells.length, certainty, logoScore, cells, row: { digitRow, logoRow, boxes, logoInk } };
 }
 
@@ -910,7 +919,7 @@ function _readRowSide(gray, W, H, thr, lineThr, digitRow, xa, xb, geo) {
   if (cells.some(c => !c.solid)) return { ok: false, reason: 'low-certainty' };
   const certainty = Math.min(...cells.map(c => c.certainty));
   const serial = cells.map(c => c.digit).join('');
-  if (!isValidSerial(serial)) return { ok: false, reason: 'invalid-serial' };
+  if (!isValidCode(serial)) return { ok: false, reason: 'invalid-serial' };
   return { ok: true, layout: 'side', serial, n: cells.length, certainty, logoScore: logo.score, cells,
            row: { digitRow, logoRow: logo.rows, boxes, logoInk: { min: logo.g.min, max: logo.g.max } } };
 }
