@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-09 20:28 KST · 기준 커밋 cff9dea0
+- 갱신: 2026-12-09 20:36 KST · 기준 커밋 8e0be204
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 feat: 기관·부서 숫자 코드를 스캔하면 기관 프로필이 열린다 (색인 847곳 + agency-profile 페이지)
 - 2026-12-09 feat: 나비 코드 스캔 — 가로로 긴 인식 창(코드 비율 916:122)만 읽고, 앞자리 0 코드의 조회 400 오류 수정
 - 2026-12-09 feat: 숫자 코드 스캐너·렌더러가 전화번호 코드(앞자리 0, 0+9자리)를 받는다
 - 2026-12-09 feat(sp): 제주 수산물·농산물품질관리원 인스턴스 SP
@@ -43,13 +44,13 @@
 - 2026-12-07 feat: Google Play 심사용 계정 OTP 고정 코드(시크릿 REVIEW_OTP_CODE, 전용 번호 1개)
 - 2026-12-07 feat: 개인정보처리방침 페이지(Play 등록용)
 - 2026-12-07 feat(android): 앱 설치 계정은 같은 폰의 웹 푸시 생략, 앱 안에서 웹 배터리 팝업·설치 안내 생략
-- 2026-12-07 feat(phone): 설치 안내를 M3 하단 시트로 — 뒤에 나비웹 폰 메인 화면이 보이게
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
 - /pages/administration-research.html — 행정 자동화의 경계
 - /pages/administrative-scrivener-simulation.html — 행정 시뮬레이션 — 행정사 보조 AI
 - /pages/advisor-steps.html — 단계별 구매 자문 — K-Advisor
+- /pages/agency-profile.html — 기관·부서 프로필
 - /pages/agents.html — 에이전트
 - /pages/ai-engine.html — AI 엔진
 - /pages/ai-types.html — ai-types.html
@@ -115,7 +116,6 @@
 - /pages/scenarios.html — scenarios.html
 - /pages/scrivener-write.html — 서류 작성하기 — 보조 AI
 - /pages/search-tab.html — 사용자 검색
-- /pages/sp-editor.html — SP 편집기
 
 ## 전문가 페르소나 전용 페이지 id
 accountant-audit, accountant-due-diligence, accountant-forensic, accountant-ifrs, accountant-internal-control, accountant-ipo, accountant-nonprofit-public, accountant-restructuring, accountant-valuation, accountant, administrative-scrivener, advanced-practice-nurse, advisor, ai-assistant, appraiser, architect, chef, consent-sale, customs-broker, dental-hygienist, dental-technician, dentist, dietitian, electrical-safety-engineer, financial-planner, fire-safety-manager, gas-safety-engineer, gov-agency, hairdresser, health-educator, hondi-market, indtransform-01, indtransform-10, indtransform-56, industrial-safety-consultant, jeju-gov-automation, judicial-scrivener, k-government, k-services, klaw, labor-attorney, landscape-engineer, lawyer-administrative, lawyer-antitrust, lawyer-arbitration, lawyer-auction, lawyer-broadcasting, lawyer-civil, lawyer-collection, lawyer-commercial, lawyer-constitutional, lawyer-construction, lawyer-corporate, lawyer-criminal, lawyer-damages, lawyer-energy, lawyer-entertainment, lawyer-environmental, lawyer-execution, lawyer-expropriation, lawyer-family, lawyer-finance, lawyer-foodpharma, lawyer-government-contract, lawyer-guardianship, lawyer-immigration, lawyer-inheritance, lawyer-insolvency, lawyer-insurance, lawyer-international-arbitration, lawyer-international-relations, lawyer-international-transactions, lawyer-it, lawyer-juvenile, lawyer-legislation, lawyer-maritime, lawyer-military, lawyer-overseas-investment, lawyer-realestate, lawyer-redevelopment, lawyer-religious, lawyer-school-violence, lawyer-securities, lawyer-shipbuilding, lawyer-sports, lawyer-startup, lawyer-trade, lawyer-traffic, lawyer, loss-adjuster, marine-engineer, marine-pilot, medical-lab-technologist, midwife, naval-architect, navigation-officer, nurse, occupational-therapist, optician, paramedic, patent-attorney-bio-pharma, patent-attorney-chemistry-materials, patent-attorney-design, patent-attorney-ip-strategy, patent-attorney-it-software, patent-attorney-licensing, patent-attorney-mechanical-electrical, patent-attorney-pct-international, patent-attorney-trademark, patent-attorney-trial-litigation, patent-attorney, pharmacist, physical-therapist, physician-anesthesiology, physician-cardiothoracic, physician-dermatology, physician-emergency, physician-ent, physician-internal-medicine, physician-lab-medicine, physician-neurology, physician-nuclear-medicine, physician-obgyn, physician-occupational, physician-ophthalmology, physician-orthopedics, physician-pathology, physician-pediatrics, physician-plastic, physician-preventive, physician-psychiatry, physician-radiation-oncology, physician-radiology, physician-rehabilitation, physician-surgery, physician-urology, physician, professional-ai, professional-engineer, professor-persona, radiologic-technologist, real-estate-agent, sanitarian, security-engineer, speech-language-pathologist, sports-instructor, surveying-engineer, tax-accountant, tour-guide, traditional-medicine-doctor, translator-interpreter, usage-guide, veterinarian, weather-forecaster
