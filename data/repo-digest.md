@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-09 09:17 KST · 기준 커밋 5ad3aa00
+- 갱신: 2026-12-09 09:50 KST · 기준 커밋 1662d2d9
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-09 docs: SP 버전 0.1 규칙, 프로필 지식 입력, 집단 지성 참조 규칙 보완
 - 2026-12-09 Merge pull request #1456 from Openhash-Gopang/feat/gov-draft-high-notice
 - 2026-12-09 기관 SP 초안 맨 위에 "초안으로 법적 효력이 없음." 고지 추가, 고위험 기관 초안 생성 승인 경로 신설
 - 2026-12-09 Merge pull request #1455 from Openhash-Gopang/fix/gov-draft-tokens
@@ -43,7 +44,6 @@
 - 2026-12-07 fix(phone): 넓은 창에서 서랍·서비스 화면을 600 폭 기둥 안에 둔다
 - 2026-12-07 Merge pull request #1424 from Openhash-Gopang/fix-phone-m3-cachebust
 - 2026-12-07 fix(phone): 새 스타일 주소의 버전을 올려 옛 캐시를 피한다
-- 2026-12-07 Merge pull request #1423 from Openhash-Gopang/feat-phone-m3-services
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
