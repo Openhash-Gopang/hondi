@@ -136,6 +136,9 @@ JSON 커밋)으로 채우는 방식은 전국 단위(읍면동 하부행정기�
 자세한 설계·구현 순서는 `docs/GOV_TREE_LAZY_INSTANCING_DESIGN_v1_0.md` 참조 —
 이 문서는 그 설계의 §1(신호 소스 목록) 갱신분만 반영한다.
 
+### 1-10. `collective_reference` — 집단 지성 참조 (2026-12-09 신설)
+익명화된 프로필·SP 갱신 풀에서, 같은 종류 기관의 만족도 높은 SP 를 참조해 갱신 후보를 만드는 신호. `request_type=update`, 사람 승인 원칙은 다른 갱신과 같다. 규칙은 `docs/SP-VERSION-AND-COLLECTIVE-INTELLIGENCE_v1_0.md` §4 참조(코드 구현은 같은 문서 §6 에 미구현으로 표시).
+
 ---
 
 ## 2부. 정기 갱신 방법론 (Refresh Methodology)
