@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // 승인된 갱신 제안서(관리자 화면 "반영 파일 내려받기" JSON)를 assets/agency-duties.json·agency-codes.json 에 반영하고 버전을 올린다.
 // 사용: node tools/apply-agency-proposal.cjs proposal-<id>.json [--major] [--dry]
-//   duties : 줄마다 한 항목. 정정=업무 목록 교체, 추가=덧붙임, 삭제=같은 줄 제거      contact: 전화(t)   address: 주소(a)
+//   duties : 줄마다 한 항목. 정정=업무 목록 통째 교체(--replace 필요), 추가=덧붙임, 삭제=같은 줄 제거      contact: 전화(t)   address: 주소(a)
 //   link   : 이어 줄 곳(l) 목록                                                      name   : 이름(n)       other: 자동 반영 안 함(사람이 직접)
 // 반영 뒤 이름으로 추정(inferred) 상태는 partial 로 올라가고, 확인됨(ok)은 사람이 정하므로 건드리지 않는다. 반영한 사람은 관리자 화면에 반영 버전을 기록한다.
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2), file = args.find((a) => !a.startsWith('--'));
-const major = args.includes('--major'), dry = args.includes('--dry');
+const major = args.includes('--major'), dry = args.includes('--dry'), replace = args.includes('--replace');
 function fail(m) { console.error('중단: ' + m); process.exit(1); }
 if (!file) fail('제안서 JSON 경로가 필요합니다');
 const P = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -27,7 +27,9 @@ const edit = (arr, kind) => {
   fail('변경 유형을 알 수 없습니다: ' + kind);
 };
 switch (P.target) {
-  case 'duties': D.d = edit(D.d, P.change_type); if (!D.d.length) fail('업무 목록이 비게 됩니다. 삭제 내용을 확인하세요'); break;
+  case 'duties':
+    if (P.change_type === 'correction' && !replace) fail('업무 "정정"은 적힌 내용 전체로 업무 목록을 통째로 바꿉니다(현재 ' + (D.d || []).length + '개 → ' + lines.length + '개). 의도한 것이면 --replace 를 붙이세요. 한 줄만 고치는 제안이면 삭제와 추가로 나눠 반영하세요');
+    D.d = edit(D.d, P.change_type); if (!D.d.length) fail('업무 목록이 비게 됩니다. 삭제 내용을 확인하세요'); break;
   case 'link': D.l = edit(D.l, P.change_type); break;
   case 'contact': if (P.change_type === 'removal') delete C.t; else C.t = lines[0]; console.log('참고: 전화번호가 바뀌어도 기관 코드(' + P.code + ')는 그대로입니다.'); break;
   case 'address': if (P.change_type === 'removal') delete C.a; else C.a = lines[0]; break;

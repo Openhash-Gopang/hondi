@@ -35,7 +35,7 @@ import { nabiComplete as _nabiComplete, toolList as _nabiTools, routeFromToolCal
 import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { makeAgencyProposalHandler } from './src/worker/agency-proposal-handler.js';
-import { buildMessages as _apvMessages, parseVerdict as _apvParse, finalize as _apvFinalize } from './src/worker/agency-verify.js';
+import { buildMessages as _apvMessages, parseVerdict as _apvParse, finalize as _apvFinalize, isOfficialHost as _apvOfficial } from './src/worker/agency-verify.js';
 import { makeDocFindHandler } from './src/worker/doc-find.js';
 import { taskStem as _tpStem, matchProcedures as _tpMatch } from './src/worker/task-procedure.js';
 import { rescueDanglingLookup as _kmailRescueDanglingLookup, evaluateSendGuard as _kmailEvaluateSendGuard, buildSentMailPreview as _kmailBuildSentMailPreview } from './src/worker/kmail-confirm.js';
@@ -14900,9 +14900,12 @@ export default {
           const sp = spRes.ok ? await spRes.text() : '';
           if (!sp) return _apvFinalize({ verdict: null, proposal, pages: [], fileCount });
           const duties = dRes.ok ? await dRes.json().catch(() => ({})) : {};
+          const cur0 = duties[proposal.code];
+          if (!cur0) return { status: 'hold', note: '등록된 기관·부서 코드가 아니어서 보류합니다.', verdict_json: { needs_human: ['코드 확인'] } };
           const urls = Array.isArray(proposal.evidence_urls) ? proposal.evidence_urls.slice(0, 3) : [];
           const pages = [];
-          for (const u of urls) { const r = await _performUrlFetchForSummary(env, ctx, u).catch((e) => ({ ok: false, error: String(e.message || e) })); pages.push(r && r.ok ? { url: u, text: r.text_snippet || '' } : { url: u, error: (r && (r.error || r.message)) || 'FETCH_FAILED' }); }
+          // 정부 도메인만 서버가 읽는다(제출자가 준 임의 주소를 서버가 열지 않게 하고, 웹 열람 일일 한도를 아끼기 위해).
+          for (const u of urls) { if (!_apvOfficial(new URL(u).hostname)) { pages.push({ url: u, error: '정부 도메인이 아니어서 읽지 않았습니다' }); continue; } const r = await _performUrlFetchForSummary(env, ctx, u).catch((e) => ({ ok: false, error: String(e.message || e) })); pages.push(r && r.ok ? { url: u, text: r.text_snippet || '' } : { url: u, error: (r && (r.error || r.message)) || 'FETCH_FAILED' }); }
           const cur = duties[proposal.code]; const current = cur ? { 상태: cur.st, 버전: cur.ver, 업무: cur.d, 비고: cur.note } : null;
           const text = await deepseekChatText({ env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages: _apvMessages({ sp, proposal, current, pages, files, history }), max_tokens: 1200, temperature: 0, timeoutMs: 40000, fallbackText: '' });
           return _apvFinalize({ verdict: _apvParse(text), proposal, pages, fileCount });
