@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-10 06:52 KST · 기준 커밋 5d89f11e
+- 갱신: 2026-12-10 06:56 KST · 기준 커밋 691fdcfe
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 886건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-10 docs: 기관 SP 자체 수정 설계 — 경고문 v1.0 확정(조항 근거 표)
 - 2026-12-10 나비웹: 기관 SP 직접 갱신 설계안을 소속 확인 없이 경고문+허위 사실 검증 SP 방식으로 수정
 - 2026-12-10 나비웹: 기관·부서 업무 정보에 버전 v1.0 부여, 대화창에 버전 표시, 직접 갱신 설계안 추가
 - 2026-12-10 나비웹: 업무를 조사하지 못한 기관·부서 1,065곳을 이름으로 유추해 채움(상태 inferred, 기관이 직접 수정 예정)
@@ -43,7 +44,6 @@
 - 2026-12-09 Merge pull request #1452 from Openhash-Gopang/fix/gov-draft-retry-wait
 - 2026-12-09 fix: gov-draft retry — wait:true 로 단계·오류를 돌려주고, 갱신 실패도 기록
 - 2026-12-09 Merge pull request #1451 from Openhash-Gopang/fix/retired-claude-model
-- 2026-12-09 fix: 폐기된 Claude 모델명(claude-sonnet-4-20250514, HTTP 404) 교체 + 생성 실패 기관 SP 재생성 엔드포인트
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
