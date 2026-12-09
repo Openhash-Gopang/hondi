@@ -802,6 +802,7 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
       <div id="mo-list" aria-live="polite"><div class="mut">승인한 기관이 없습니다.</div></div>
       <div class="md-row"><select id="mo-role" aria-label="기관 종류"><option value="med">의료 기관</option><option value="provider">자료 제공 기관</option><option value="court">재판부</option></select><input id="mo-name" placeholder="기관 이름" aria-label="기관 이름"><input id="mo-file" type="file" accept="application/json,.json" aria-label="기관 공개키 파일">
         <button type="button" class="btn" id="mo-go">이 기관 승인</button></div>
+      <div class="md-row"><button type="button" class="btn" id="mo-klaw">K-Law 재판부 공개키 가져와 승인</button><span class="mut">파일 없이, K-Law 재판부 서버에서 공개키를 바로 가져옵니다. 지문을 확인한 뒤 승인합니다.</span></div>
     </section>
     <section class="card" aria-label="병원과 주고받기">
       <div class="t-h"><h2>병원과 주고받기</h2><span class="sp"></span></div>
@@ -1155,6 +1156,16 @@ html.m3 .chip[aria-pressed=true],html.m3 .tab[aria-selected=true],html.m3 .seg b
     readJson($('mo-file')).then(function(j){ return call('med_org_put',{info:{name:name,role:$('mo-role').value,publicKey:j.publicKey||j}}); })
       .then(function(){ msg(name+'을(를) 승인했습니다. 이제 이 기관의 서명이 있는 기록만 받습니다.'); $('mo-file').value=''; $('mo-name').value=''; renderOrgs(); renderLog(); })
       .catch(function(e){ msg(e.message==='BAD_KEY'?'공개키 파일 형식이 맞지 않습니다.':'병원 공개키 파일(JSON)을 고르세요.'); });
+  });
+  var KLAW_COURT_URL='https://naviweb-klaw-court.tensor-city.workers.dev/court-key';
+  $('mo-klaw').addEventListener('click',function(){
+    msg('');
+    fetch(KLAW_COURT_URL).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(function(j){
+      if(!j||!j.ok||!j.publicKey||!j.id) throw new Error('BAD');
+      return (window.mpConfirm||function(m){return Promise.resolve(confirm(m))})(j.name+'를 재판부로 승인할까요? (공개키 지문 '+j.id+') 승인하면 이 재판부의 서명된 요청에 한해 내가 허락한 사건 자료를 낼 수 있습니다. 승인은 언제든 철회할 수 있습니다.').then(function(ok){
+        if(!ok) return; return call('med_org_put',{info:{name:j.name,role:'court',publicKey:j.publicKey}}).then(function(){ msg(j.name+'를 재판부로 승인했습니다.'); renderOrgs(); renderLog(); });
+      });
+    }).catch(function(e){ msg(e.message==='HTTP 503'?'재판부 서명 키가 아직 등록되지 않았습니다.':'재판부 공개키를 가져오지 못했습니다.'); });
   });
   $('mo-list').addEventListener('click',function(e){ var b=e.target.closest('[data-org]'); if(!b)return;
     (window.mpConfirm||function(m){return Promise.resolve(confirm(m))})('이 기관의 승인을 철회할까요? 이후 이 기관은 내 기록을 볼 수 없고 기록도 남길 수 없습니다.').then(function(ok){ if(ok) call('med_org_revoke',{id:b.getAttribute('data-org')}).then(function(){renderOrgs();renderLog()}); }); });
