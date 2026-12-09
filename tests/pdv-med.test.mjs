@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
-const ctx = { self: {} }; vm.createContext(ctx);
+import { webcrypto } from 'node:crypto';
+const ctx = { self: {}, crypto: webcrypto, TextEncoder }; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(new URL('../pdv-med.js', import.meta.url), 'utf8'), ctx);
 const M = ctx.self.PdvMed;
 
@@ -62,9 +63,57 @@ test('exportBundle: 환자가 고른 종류와 기간만 담고, 투약에는 �
   assert.deepEqual(b2.items.map(i => i.mtype).sort(), ['vital', 'vital']);   // 20일 전 진단은 기간 밖
 });
 
-test('importFromHospital: 기관 이름이 없으면 받지 않고, 출처는 병원으로 고정', () => {
-  assert.equal(M.importFromHospital([], '', NOW).error, 'NO_ORG');
-  const r = M.importFromHospital([{ mtype: 'test', metric: 'HbA1c', value: 6.8, unit: '%', at: NOW - D, src: 'self' }, { mtype: 'test', at: NOW }], '제주대병원', NOW);
+
+async function hospital(name) {
+  const kp = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = await webcrypto.subtle.exportKey('jwk', kp.publicKey), priv = await webcrypto.subtle.exportKey('jwk', kp.privateKey);
+  const { org } = await M.makeOrg({ name, publicKey: pub });
+  return { org, priv, signRec: async (rec) => ({ org: org.id, rec, sig: await M.signWith(priv, { org: org.id, rec }) }),
+    signReq: async (q) => { const r = { org: org.id, ts: NOW, nonce: 'n-' + Math.random().toString(36).slice(2, 12), ...q }; r.sig = await M.signWith(priv, { org: r.org, types: r.types, from: r.from, to: r.to, ts: r.ts, nonce: r.nonce }); return r; } };
+}
+const lab = { mtype: 'test', metric: 'HbA1c', value: 6.8, unit: '%', at: NOW - D };
+
+test('makeOrg: 키가 없거나 잘못되면 승인할 수 없다', async () => {
+  assert.equal((await M.makeOrg({ name: '', publicKey: {} })).error, 'NO_ORG');
+  assert.equal((await M.makeOrg({ name: 'A', publicKey: { kty: 'RSA' } })).error, 'BAD_KEY');
+});
+
+test('importSigned: 승인된 기관의 올바른 서명만 받는다', async () => {
+  const h = await hospital('제주대병원'), other = await hospital('다른병원');
+  const ok = await h.signRec(lab);
+  const tampered = { ...ok, rec: { ...lab, value: 5.0 } };          // 서명 뒤 값 변경
+  const unapproved = await other.signRec(lab);                      // 승인 목록에 없는 기관
+  const noSig = { org: h.org.id, rec: lab, sig: '' };
+  const r = await M.importSigned([ok, tampered, unapproved, noSig], [h.org], NOW);
   assert.equal(r.accepted.length, 1); assert.equal(r.accepted[0].src, 'hospital'); assert.equal(r.accepted[0].org, '제주대병원');
-  assert.equal(r.rejected.length, 1);
+  assert.equal(r.rejected.map(x => x.error).sort().join(), 'BAD_SIGNATURE,BAD_SIGNATURE,ORG_NOT_APPROVED');
+  const revoked = await M.importSigned([ok], [{ ...h.org, revokedAt: NOW }], NOW);
+  assert.equal(revoked.rejected[0].error, 'ORG_NOT_APPROVED');       // 승인을 철회하면 받지 않는다
+});
+
+test('exportSigned: 인출마다 요청 서명·승인·시각·일회용 번호를 검증한다', async () => {
+  const h = await hospital('제주대병원'), x = await hospital('낯선병원');
+  const rec = (await M.importSigned([await h.signRec(lab)], [h.org], NOW)).accepted[0];
+  const mine = vit('체온', 36.6, 1);
+  const all = [rec, mine];
+  const req = await h.signReq({ types: ['test', 'vital'] });
+  const ok = await M.exportSigned(all, req, [h.org], [], NOW);
+  assert.equal(ok.bundle.count, 2); assert.equal(ok.bundle.orgName, '제주대병원');
+  assert.ok(ok.bundle.items.find(i => i.mtype === 'test').sig);       // 병원 기록은 서명과 함께 나간다
+  assert.equal((await M.exportSigned(all, req, [h.org], [req.nonce], NOW)).error, 'REPLAY');
+  assert.equal((await M.exportSigned(all, await h.signReq({ types: ['test'], ts: NOW - 10 * 60000 }), [h.org], [], NOW)).error, 'EXPIRED');
+  assert.equal((await M.exportSigned(all, { ...req, types: ['dx'] }, [h.org], [], NOW)).error, 'BAD_SIGNATURE');   // 범위를 바꾸면 서명이 깨진다
+  assert.equal((await M.exportSigned(all, await x.signReq({ types: ['test'] }), [h.org], [], NOW)).error, 'ORG_NOT_APPROVED');
+  assert.equal((await M.exportSigned(all, req, [{ ...h.org, revokedAt: NOW }], [], NOW)).error, 'ORG_NOT_APPROVED');
+});
+
+test('exportSigned: 저장된 병원 기록이 바뀌었으면 서명 검증에서 걸러 내보내지 않는다', async () => {
+  const h = await hospital('제주대병원');
+  const rec = (await M.importSigned([await h.signRec(lab)], [h.org], NOW)).accepted[0];
+  const forged = { ...rec, signed: { ...rec.signed, value: 4.0 } };   // 저장소 안에서 서명된 원문을 바꿈
+  const out = await M.exportSigned([forged], await h.signReq({ types: ['test'] }), [h.org], [], NOW);
+  assert.equal(out.bundle.count, 0); assert.equal(out.bundle.invalid, 1);
+  const swapped = { ...rec, value: 1.0 };                             // 표시용 값만 바꿔도 서명된 원문에서 다시 만든다
+  const out2 = await M.exportSigned([swapped], await h.signReq({ types: ['test'] }), [h.org], [], NOW);
+  assert.equal(out2.bundle.items[0].value, 6.8);
 });
