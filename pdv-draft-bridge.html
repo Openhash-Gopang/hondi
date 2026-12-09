@@ -219,6 +219,7 @@
       }
       var p = item.id ? getOne(item.id) : Promise.resolve(null);
       return p.then(function (prev) {
+        if (prev && prev.kind === 'med') throw new Error('IMMUTABLE');   // PDV 기록은 한 번 기록되면 누구도(본인도) 고치거나 지울 수 없다
         var out = clean(item, prev || null);
         if (out.kind === 'attach') {
           if (!out.fileData) throw new Error('NO_FILE');
@@ -409,7 +410,12 @@
         return tx('readwrite', function (os) { dead.forEach(function (x) { os.delete(x.id); }); }).then(function () { return { removed: dead.length }; });
       });
     },
-    delete: function (m) { return tx('readwrite', function (os) { return os.delete(m.id); }).then(function () { return {}; }); },
+    delete: function (m) {
+      return getOne(m.id).then(function (it) {
+        if (it && it.kind === 'med') throw new Error('NO_DELETE');   // PDV 의료·사건 자료 기록은 누구도(본인도) 삭제할 수 없다. 본인은 어디에 제공할지만 정한다.
+        return tx('readwrite', function (os) { return os.delete(m.id); }).then(function () { return {}; });
+      });
+    },
     done: function (m) {
       return getOne(m.id).then(function (it) {
         if (!it) throw new Error('NOT_FOUND');
