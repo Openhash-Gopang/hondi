@@ -139,6 +139,10 @@ JSON 커밋)으로 채우는 방식은 전국 단위(읍면동 하부행정기�
 ### 1-10. `collective_reference` — 집단 지성 참조 (2026-12-09 신설)
 익명화된 프로필·SP 갱신 풀에서, 같은 종류 기관의 만족도 높은 SP 를 참조해 갱신 후보를 만드는 신호. `request_type=update`, 사람 승인 원칙은 다른 갱신과 같다. 규칙은 `docs/SP-VERSION-AND-COLLECTIVE-INTELLIGENCE_v1_0.md` §4 참조(코드 구현은 같은 문서 §6 에 미구현으로 표시).
 
+
+### 1-11. `conversation_learning` — 대화 학습 (2026-12-11 신설)
+부서 SP가 시민과 직원의 대화에서 일반화한 업무 지식을 보고하는 신호. `request_type=update`, `signal_source=conversation_learning`. 직원 답변을 1차 근거로 하며, 원문 대화는 받지 않는다. SP Author 는 일반 지식·관할 고유 사실·개인 정보로 분류하고, 일반 지식에 한해 유사 부서로 확산 범위(T0~T3)를 정한다. 확산 초안은 `pending_review` 이고 사람이 묶음 단위로 승인한다. 규칙과 보고 형식은 `docs/SP-CONVERSATION-LEARNING-AND-DIFFUSION_v1_0.md`. 코드 구현은 같은 문서 §9 에 미구현으로 표시.
+
 ---
 
 ## 2부. 정기 갱신 방법론 (Refresh Methodology)
