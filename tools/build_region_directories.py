@@ -104,7 +104,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     court_items = []
     for cn, ct in (COURTS.get(slug) or []):
         court_items.append(entry(cn, f'{region} 소재 법원', t=ct, official=True, tn=COURT_SRC))
-    nat_items = [entry(cn, f'{region} 소재 국가기관', t=ct, official=True, tn=NAT_SRC) for cn, ct in (NATS.get(slug) or [])]
+    nat_items = [entry(x[0], f'{region} 소재 국가기관', t=x[1], official=True, tn=(x[2] if len(x) > 2 else NAT_SRC)) for x in (NATS.get(slug) or [])]
     cats = [{'id': 'do', 'name': K_DO, 'items': do_items}]
     if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
     if agy_items: cats.append({'id': 'agy', 'name': K_AGY, 'items': agy_items})
