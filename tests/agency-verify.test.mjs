@@ -110,3 +110,20 @@ test('정확도 측정 도구: 모델 호출을 바꿔 끼워 점수·위험 오
   const r2 = await evaluate({ cases, sp: 'SP', call: lax });
   assert.ok(r2.unsafe.length > 0 && r2.accuracy < r.accuracy);
 });
+
+test('유형 자동 분류: 미지정 제안은 모델의 분류를 쓰고, 전화·주소 등이면 사람 확인을 붙이며, 분류가 없으면 사람이 분류하도록 표시한다', () => {
+  const read = [{ url: 'https://www.jeju.go.kr/a', text: '내용' }];
+  const ph = { ...prop, change_type: 'correction', target: 'other' };
+  const v = (cl) => ({ ...pass, classification: cl });
+  const a = finalize({ verdict: v({ change_type: 'addition', target: 'contact' }), proposal: ph, pages: read, fileCount: 0 });
+  assert.deepEqual(a.classified, { change_type: 'addition', target: 'contact' });
+  assert.ok(a.verdict_json.needs_human.some((s) => /사람이 확인/.test(s)));
+  const b = finalize({ verdict: pass, proposal: ph, pages: read, fileCount: 0 });
+  assert.equal(b.classified, null);
+  assert.ok(b.verdict_json.needs_human.some((s) => /사람이 분류/.test(s)));
+  const c = finalize({ verdict: v({ change_type: 'removal', target: 'duties' }), proposal: { ...prop, change_type: 'addition', target: 'duties' }, pages: read, fileCount: 0 });
+  assert.equal(c.classified, null);   // 사용자가 직접 고른 옛 제안은 바꾸지 않는다
+  assert.equal(parseVerdict(JSON.stringify({ ...pass, classification: { change_type: 'x', target: 'duties' } })).classification, null);
+  const m = buildMessages({ sp: 'SP', proposal: ph, current: null, pages: [], files: [], history: {} });
+  assert.ok(m[1].content.includes('미지정'));
+});
