@@ -8,6 +8,14 @@ const duties = JSON.parse(fs.readFileSync(path.join(root, 'assets/agency-duties.
 const codes = JSON.parse(fs.readFileSync(path.join(root, 'assets/agency-codes.json'), 'utf8'));
 const ST = { ok: '확인됨', partial: '일부 확인', tbd: '확인 필요', inferred: '이름으로 추정' };
 const B = '<!-- DUTIES:BEGIN -->', E = '<!-- DUTIES:END -->';
+const LB = '<!-- LAW:BEGIN -->', LE = '<!-- LAW:END -->';
+function lawSection(d) {
+  const L = [LB, '## §LAW. 설치·운영 근거 법령 (2026-12-11 국가법령정보센터 확인)', ''];
+  if (Array.isArray(d.law) && d.law.length) d.law.forEach(x => L.push('- ' + x.t + (x.u ? ' <' + x.u + '>' : '')));
+  else L.push('- (공란 — 확인된 설치·운영 근거 법령이 없다. 확인 필요)');
+  L.push('', '이 목록에 없는 법령·조문은 지어내지 않는다.', LE);
+  return L.join('\n');
+}
 function section(code, d) {
   const L = [B, '## §DUTIES. 소관 업무 (v1.1 · ' + d.v + ' 조사 반영 · 상태: ' + ST[d.st] + ')', ''];
   if (d.note) L.push('> ' + d.note, '');
@@ -34,6 +42,9 @@ for (const [code, d] of Object.entries(duties)) {
   if (s.includes(B)) out = s.replace(new RegExp(B + '[\\s\\S]*?' + E), () => sec);
   else if (/\n## §3\. 유의사항/.test(s)) out = s.replace(/\n## §3\. 유의사항/, () => '\n' + sec + '\n\n## §3. 유의사항');
   else out = s.trimEnd() + '\n\n' + sec + '\n';
+  const lsec = lawSection(d);
+  if (out.includes(LB)) out = out.replace(new RegExp(LB + '[\\s\\S]*?' + LE), () => lsec);
+  else { const m = out.indexOf('\n## '); out = m >= 0 ? out.slice(0, m) + '\n' + lsec + '\n' + out.slice(m) : out.trimEnd() + '\n\n' + lsec + '\n'; }
   if (out !== s) { changed++; if (!process.argv.includes('--check')) fs.writeFileSync(f, out); }
 }
 console.log((process.argv.includes('--check') ? '변경 필요 ' : '갱신 ') + changed + '개, 오류 ' + bad + '개' + (skipped ? ', md 아닌 SP 건너뜀 ' + skipped + '개' : ''));

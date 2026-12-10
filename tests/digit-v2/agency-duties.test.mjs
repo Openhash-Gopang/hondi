@@ -42,3 +42,21 @@ test('프로필은 대화창이다: 스캔 결과가 기관 SP+프로필로 대�
   const h = fs.readFileSync('pages/agency-profile.html', 'utf8');
   assert.match(h, /webapp\.html\?pwa=1&agency=/);
 });
+
+test('설치·운영 근거 법령(law): 형식이 맞고, 법령 링크는 국가법령정보센터이며, 비어 있으면 필드를 두지 않는다', () => {
+  let withLaw = 0;
+  for (const [c, d] of items) {
+    if (d.law === undefined) continue;
+    withLaw++;
+    assert.ok(Array.isArray(d.law) && d.law.length > 0, c + ' law 는 비어 있지 않은 배열이거나 없어야 한다');
+    for (const x of d.law) {
+      assert.equal(typeof x.t, 'string', c + ' law.t');
+      assert.ok(x.u === '' || /^https:\/\/www\.law\.go\.kr\/법령\//.test(x.u), c + ' law.u 는 국가법령정보센터 링크이거나 공란');
+    }
+  }
+  assert.ok(withLaw > 7000, '유형별 일괄 부여 결과가 있어야 한다');
+});
+test('프로필 대화창과 SP 서두에 설치·운영 근거 법령이 실린다', () => {
+  assert.match(fs.readFileSync('webapp.html', 'utf8'), /설치·운영 근거 법령/);
+  assert.match(fs.readFileSync('tools/apply-agency-duties.cjs', 'utf8'), /LAW:BEGIN/);
+});
