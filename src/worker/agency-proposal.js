@@ -1,6 +1,6 @@
 // 기관·부서 SP 갱신 제안 — 순수 함수(검증·표시용). 서버 처리는 agency-proposal-handler.js.
 // 설계: docs/agency-sp-self-update-design.html. 제안은 항상 검토 대기로만 쌓이고 자동으로 SP 에 반영되지 않는다.
-export const WARN_VER = 'v1.0';                                   // 경고문 버전(문구를 바꾸면 올리고 동의를 다시 받는다)
+export const WARN_VER = 'v1.1';                                   // 경고문 버전(문구를 바꾸면 올리고 동의를 다시 받는다). v1.1 = 변호사 검토 전 임시 완화 문구(2026-12-11)
 export const CHANGE_TYPES = { correction: '정정', addition: '추가', removal: '삭제' };
 export const TARGETS = { duties: '업무·소관', contact: '전화·팩스', address: '주소·위치', link: '누리집·링크', name: '명칭·조직', other: '기타' };
 export const STATUSES = { submitted: '제출됨', format_rejected: '형식 반려', verified: '검증 통과', hold: '보류', rejected: '반려', reviewed: '검토 완료', published: '반영됨', superseded: '대체됨' };
