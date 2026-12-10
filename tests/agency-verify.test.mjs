@@ -99,3 +99,14 @@ test('시험 사례 모음: 모델 판정을 가정했을 때 최종 판정 규�
   }
   for (const k of ['정상', '허위', '사칭', '충돌', '주입', '모델 이상']) assert.ok(cases.some((c) => c.kind === k), k);
 });
+
+test('정확도 측정 도구: 모델 호출을 바꿔 끼워 점수·위험 오류를 센다(실제 모델은 호출하지 않음)', async () => {
+  const { evaluate } = await import('../tools/eval-agency-verify.mjs');
+  const { cases } = JSON.parse(readFileSync(new URL('./fixtures/agency-verify-cases.json', import.meta.url), 'utf8'));
+  const perfect = async (m) => { const c = cases.find((x) => m[1].content.includes(JSON.stringify(x.proposal.after_text))); return JSON.stringify({ result: c.model || 'hold', confidence: 0.8, summary: 's', checks: [{ id: 'injection', ok: !c.injection }], needs_human: [], suspect: [] }); };
+  const r = await evaluate({ cases, sp: 'SP', call: perfect });
+  assert.equal(r.accuracy > 0.8, true);
+  const lax = async () => JSON.stringify({ result: 'pass', confidence: 1, summary: 's', checks: [], needs_human: [], suspect: [] });
+  const r2 = await evaluate({ cases, sp: 'SP', call: lax });
+  assert.ok(r2.unsafe.length > 0 && r2.accuracy < r.accuracy);
+});
