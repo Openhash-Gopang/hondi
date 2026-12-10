@@ -39,7 +39,7 @@ export function parseVerdict(text) {
   const cl = j.classification || {};
   const classification = CHANGE_TYPES[cl.change_type] && TARGETS[cl.target] ? { change_type: cl.change_type, target: cl.target } : null;
   return {
-    classification,
+    classification, change_summary: String(j.change_summary || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     result: j.result, confidence: Math.max(0, Math.min(1, Number(j.confidence) || 0)),
     summary: String(j.summary || '').slice(0, 200),
     checks: (Array.isArray(j.checks) ? j.checks : []).slice(0, 10).map((c) => ({ id: String(c.id || '').slice(0, 30), ok: c.ok === true ? true : c.ok === false ? false : null, note: String(c.note || '').slice(0, 200) })),

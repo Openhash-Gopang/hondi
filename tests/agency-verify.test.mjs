@@ -127,3 +127,14 @@ test('유형 자동 분류: 미지정 제안은 모델의 분류를 쓰고, 전�
   const m = buildMessages({ sp: 'SP', proposal: ph, current: null, pages: [], files: [], history: {} });
   assert.ok(m[1].content.includes('미지정'));
 });
+
+test('갱신 내용 한 줄 요약: 검증 SP 의 change_summary 를 목록에 쓰고, 비거나 길면 본문 앞부분을 쓴다', async () => {
+  const { listView, cleanSummary } = await import('../src/worker/agency-proposal.js');
+  const v = parseVerdict(JSON.stringify({ ...pass, change_summary: '여권  접수처에\n행정복지센터 추가' }));
+  assert.equal(v.change_summary, '여권 접수처에 행정복지센터 추가');
+  const base = { id: 'a', by: 'u', by_name: '홍길동', status: 'published', created: '2026-12-08', after_text: '긴 본문 '.repeat(30), change_type: 'addition', target: 'duties' };
+  assert.equal(listView({ ...base, verdict_json: { change_summary: v.change_summary } }, 'x').summary, '여권 접수처에 행정복지센터 추가');
+  assert.ok(listView({ ...base, verdict_json: { change_summary: '' } }, 'x').summary.startsWith('긴 본문'));
+  assert.equal(cleanSummary('a'.repeat(200)), '');
+  assert.ok(listView({ ...base, status: 'submitted', verdict_json: { change_summary: '비공개 전 요약' } }, 'x').summary.startsWith('(검토 전'));
+});

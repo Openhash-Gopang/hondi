@@ -59,6 +59,9 @@ export function checkFiles(files = []) {
   return { ok: true };
 }
 
+// 검증 SP 가 쓴 한 줄 요약(change_summary)만 쓰고, 너무 길거나 비면 쓰지 않는다(그때는 본문 앞부분).
+export const cleanSummary = (t) => { const x = String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); return x.length >= 4 && x.length <= 120 ? x : ''; };
+
 // 목록에 내려주는 공개용 모양 — 실명은 가리고, 날짜 네 가지(제출·검토·갱신)를 그대로 싣는다.
 export function listView(r, viewerBy) {
   const ds = (v) => (v ? String(v).slice(0, 10) : '');
@@ -68,7 +71,7 @@ export function listView(r, viewerBy) {
     status: r.status, status_label: STATUSES[r.status] || r.status,
     change_label: CHANGE_TYPES[r.change_type] || '', target_label: TARGETS[r.target] || '',
     // 검토 전 내용은 작성자 본인과 관리자만 본다(개인정보·허위 내용이 목록에 그대로 나가지 않게). 검토 완료·반영된 것만 요약을 공개한다.
-    summary: (r.by === viewerBy || r.status === 'reviewed' || r.status === 'published') ? String(r.after_text || '').replace(/\s+/g, ' ').slice(0, 80) : '(검토 전 — 내용은 작성자와 검토자만 볼 수 있습니다)',
+    summary: (r.by === viewerBy || r.status === 'reviewed' || r.status === 'published') ? (cleanSummary(r.verdict_json && r.verdict_json.change_summary) || String(r.after_text || '').replace(/\s+/g, ' ').slice(0, 80)) : '(검토 전 — 내용은 작성자와 검토자만 볼 수 있습니다)',
     base_ver: r.base_ver || '', files: Array.isArray(r.attachments) ? r.attachments.length : 0,
     verdict_note: (r.by === viewerBy && (r.status === 'rejected' || r.status === 'hold')) ? String(r.verdict_note || '').slice(0, 200) : '',
   };
