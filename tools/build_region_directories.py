@@ -81,16 +81,27 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     K_DO, K_CITY = f'{hall} · 본청', f'{region} · 시·군·구'
     do_items = [entry(hall, K_DO)]
     city_items = []
+    sub_items, agy_items = [], []
+    dp = root / 'tools/region-data' / f'{slug}.json'
+    rd = json.loads(dp.read_text(encoding='utf-8')) if dp.exists() else None
+    if rd:   # 실·국·과, 직속기관·사업소(공식 누리집 확인본)
+        K_DIV, K_AGY = f'{hall} · 실국 아래 과', f'{region} 직속기관 · 사업소'
+        for dept, divs in rd['org']:
+            do_items.append(entry(dept, K_DO))
+            for dv in divs: sub_items.append(entry(f'{dept} {dv}', K_DIV))
+        for a in rd.get('agy', []): agy_items.append(entry(f'{region} {a}' if rd.get('agyPrefix') else a, K_AGY))
     for sn, addr, tel in subs:
         n = f'{region} {sn}{suffix(sn)}'
         tn = SEOUL_NOTE.get(sn) if slug == 'seoul' else None
         e = entry(n, K_CITY, t=tel, official=bool(src and tel), a=addr, tn=(src if (src and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
         city_items.append(e)
     cats = [{'id': 'do', 'name': K_DO, 'items': do_items}]
+    if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
+    if agy_items: cats.append({'id': 'agy', 'name': K_AGY, 'items': agy_items})
     if city_items: cats.append({'id': 'city', 'name': K_CITY, 'items': city_items})
-    allitems = [e for c in cats for e in c['items']]
+    allitems = [e for c in cats for e in c['items'] + (c['sub']['items'] if 'sub' in c else [])]
     meta = {'total': len(allitems), 'withPhone': sum(1 for e in allitems if e.get('t') and not e.get('tmp')), 'tempCodes': sum(1 for e in allitems if e.get('tmp')),
-            'generated': '2026-12-10', 'basis': note + ' 본청·구성 이름만 올렸고 상세 부서·업무는 해당 기관이 채웁니다.'}
+            'generated': '2026-12-10', 'basis': (rd['note'] + ' ' if rd else '') + note + ' 이름·구성만 올렸고 상세 업무는 해당 기관이 채웁니다.'}
     metas[slug] = meta
     if outdir: (outdir / f'{slug}-sp-directory.json').write_text(json.dumps({'cats': cats, 'meta': meta}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 CP.write_text(json.dumps(codes, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
