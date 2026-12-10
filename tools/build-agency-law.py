@@ -107,10 +107,48 @@ def laws_for(code):
     seen = []; [seen.append(i) for i in ids if i not in seen]
     return seen
 
-def build(ids):
+# 시·도 본청 행정기구 설치 조례 — 자치법규(law.go.kr)에서 2026-12-11 조회로 확인한 것만 적는다.
+# (이름, 시행일, 확인한 조문). 전북·제주는 조례명을 확인하지 못해 넣지 않는다(공란 유지).
+SIDO = {
+    '서울': ('서울특별시 행정기구 설치 조례', '2025-07-01', '제3조(과·담당관 등의 설치)·제4조(실·본부·국의 설치)'),
+    '부산': ('부산광역시 행정기구 설치 조례', '2026-09-23', '제3조(실·국·본부의 설치)'),
+    '대구': ('대구광역시 행정기구 및 정원 조례', '2026-09-21', ''),
+    '인천': ('인천광역시 행정기구 설치 조례', '2026-08-24', ''),
+    '대전': ('대전광역시 행정기구 및 정원 조례', '2026-08-31', ''),
+    '울산': ('울산광역시 행정기구 설치 조례', '2026-08-13', ''),
+    '세종': ('세종특별자치시 행정기구 및 정원 조례', '2027-01-01', ''),
+    '경기': ('경기도 행정기구 및 정원 조례', '2026-06-30', ''),
+    '강원': ('강원특별자치도 행정기구설치 조례', '2026-12-04', ''),
+    '충북': ('충청북도 행정기구 설치 조례', '2026-01-01', ''),
+    '충남': ('충청남도 행정기구 및 정원 운영에 관한 조례', '2026-09-21', '제5조(실ㆍ국ㆍ본부의 설치)'),
+    '경북': ('경상북도 행정기구 설치 조례', '2026-08-10', ''),
+    '경남': ('경상남도 행정기구 설치 조례', '2026-10-01', ''),
+    '전남광주': ('전남광주통합특별시 행정기구 설치 조례', '2026-09-21', '제6조(행정기구 설치기준)·제7조(본청 기구의 설치)'),
+}
+PREFIX = {'서울특별시청': '서울', '부산광역시청': '부산', '대구광역시청': '대구', '인천광역시청': '인천', '대전광역시청': '대전',
+          '울산광역시청': '울산', '세종특별자치시청': '세종', '전남광주통합특별시청': '전남광주', '강원특별자치도청': '강원',
+          '경기도청': '경기', '충청북도청': '충북', '충청남도청': '충남', '경상북도청': '경북', '경상남도청': '경남'}
+SLUG = {'seoul': '서울', 'busan': '부산', 'daegu': '대구', 'incheon': '인천', 'daejeon': '대전', 'ulsan': '울산', 'sejong': '세종',
+        'gyeonggi': '경기', 'gangwon': '강원', 'chungbuk': '충북', 'chungnam': '충남', 'gyeongbuk': '경북', 'gyeongnam': '경남'}
+def sido_of(code):
+    e = codes.get(code) or {}; k = e.get('k', '')
+    head = k.split(' · ')[0]
+    if ' · ' in k and head in PREFIX and not k.endswith('시·군·구') and not k.endswith('구·군'): return PREFIX[head]
+    g = e.get('g') or ''
+    m = re.match(r'do-dept:([a-z]+):', g)
+    if m and m.group(1) in SLUG: return SLUG[m.group(1)]
+    return None
+def ord_item(code):
+    r = sido_of(code)
+    if r not in SIDO: return dict(ORD)
+    nm, dt, art = SIDO[r]
+    t = nm + (' ' + art if art else '') + ' — 시행 ' + dt + ('(조회 시점 표시)' if dt > '2026-12-11' else '') + (' (다른 조문은 확인 필요)' if art else ' (조문 확인 필요)')
+    return {'t': t, 'u': 'https://www.law.go.kr/자치법규/' + nm.replace(' ', '')}
+
+def build(ids, code):
     out = []
     for i in ids:
-        out.append(dict(ORD) if i == 'ORD' else dict(LAW[i]))
+        out.append(ord_item(code) if i == 'ORD' else dict(LAW[i]))
     return out
 
 n_with = 0; n_without = 0; byid = {}
@@ -118,7 +156,7 @@ for code, e in d.items():
     if code.startswith('_'): continue
     ids = laws_for(code)
     if ids:
-        e['law'] = build(ids); n_with += 1
+        e['law'] = build(ids, code); n_with += 1
         for i in ids: byid[i] = byid.get(i, 0) + 1
     else:
         e.pop('law', None); n_without += 1

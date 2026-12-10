@@ -51,7 +51,7 @@ test('설치·운영 근거 법령(law): 형식이 맞고, 법령 링크는 국�
     assert.ok(Array.isArray(d.law) && d.law.length > 0, c + ' law 는 비어 있지 않은 배열이거나 없어야 한다');
     for (const x of d.law) {
       assert.equal(typeof x.t, 'string', c + ' law.t');
-      assert.ok(x.u === '' || /^https:\/\/www\.law\.go\.kr\/법령\//.test(x.u), c + ' law.u 는 국가법령정보센터 링크이거나 공란');
+      assert.ok(x.u === '' || /^https:\/\/www\.law\.go\.kr\/(법령|자치법규)\//.test(x.u), c + ' law.u 는 국가법령정보센터 링크이거나 공란');
     }
   }
   assert.ok(withLaw > 7000, '유형별 일괄 부여 결과가 있어야 한다');
