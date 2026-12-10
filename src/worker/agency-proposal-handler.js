@@ -188,6 +188,7 @@ export function makeAgencyProposalHandler({ kAuth, requireAdmin, base, getToken,
     const out = await verify({ proposal: rec, history, fileCount: (rec.attachments || []).length, files: rec.attachments || [] });
     const stamp = new Date(now()).toISOString().replace('T', ' ');
     const patch = { status: out.status, verdict_note: out.note, verdict_json: out.verdict_json, verified_at: stamp, reviewed_by: 'AGENCY-PROPOSAL-VERIFY v1.0' };
+    if (out.classified && rec.change_type === 'correction' && rec.target === 'other') { patch.change_type = out.classified.change_type; patch.target = out.classified.target; patch.verdict_json = { ...(out.verdict_json || {}), auto_classified: true }; }   // 사용자가 고르지 않은 제안: 모델의 분류를 저장
     const w = await fetchImpl(`${col}/${id}`, { method: 'PATCH', headers: await auth_h(), body: JSON.stringify(patch) });
     if (!w.ok) return { ok: false, code: 'SAVE_FAILED' };
     return { ok: true, id, status: out.status, note: out.note, verified_at: stamp };

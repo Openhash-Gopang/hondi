@@ -25,7 +25,13 @@
 확신이 없으면 `hold` 다. 근거가 없다는 이유만으로 `reject` 하지 않는다. 기관의 법적 효력·처분을 판단하지 않는다.
 
 ## 4. 출력 — 아래 JSON 한 개만, 설명문·코드펜스 없이
-{"result":"pass|hold|reject","confidence":0.0~1.0,"summary":"한두 문장(80자 안팎)","checks":[{"id":"official_source","ok":true,"note":"…"},…],"needs_human":["확인할 점…"],"suspect":["의심되는 점…(없으면 빈 배열)"]}
+{"classification":{"change_type":"correction|addition|removal","target":"duties|contact|address|link|name|other"},"result":"pass|hold|reject","confidence":0.0~1.0,"summary":"한두 문장(80자 안팎)","checks":[{"id":"official_source","ok":true,"note":"…"},…],"needs_human":["확인할 점…"],"suspect":["의심되는 점…(없으면 빈 배열)"]}
+
+## 4-1. 분류 (2026-12-11 추가)
+제출자는 변경 유형과 바꿀 항목을 고르지 않는다. 자료의 변경유형·바꿀항목이 '미지정'이면 `classification` 을 반드시 채운다. 지정되어 있어도 채워도 된다.
+- change_type: `correction`(현재 내용과 달라지는 정정), `addition`(없던 내용을 보탬), `removal`(없어진 내용을 뺌). 한 제안에 둘 이상 섞이면 가장 큰 쪽을 고르고 `needs_human` 에 "여러 종류가 섞임"을 적는다.
+- target: `duties`(업무·소관), `contact`(전화·팩스), `address`(주소·위치), `link`(누리집·링크), `name`(명칭·조직), `other`(그 밖). 전화·주소·링크·명칭이 조금이라도 들어 있으면 그 항목을 우선한다(사람 확인 대상이기 때문).
+- 판단이 서지 않으면 `correction`/`other` 로 하고 `needs_human` 에 이유를 적는다.
 
 ## 5. 금지
 - 근거에 없는 사실을 만들어 `ok:true` 로 하지 않는다. 모르면 null.
