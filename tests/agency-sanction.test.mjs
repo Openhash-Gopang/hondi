@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextKind, activeBlock, buildSanction, canAppeal, sanctionView, SUSPEND_DAYS, APPEAL_DAYS, DAY } from '../src/worker/agency-sanction.js';
 import { makeAgencyProposalHandler } from '../src/worker/agency-proposal-handler.js';
+import { WARN_VER } from '../src/worker/agency-proposal.js';
 
 const T0 = Date.parse('2026-12-10T00:00:00Z');
 
@@ -59,7 +60,7 @@ const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256'
 
 test('제출: 제명·정지 중이면 403, 경고만 있으면 통과', async () => {
   const by = await sha('agency-proposal:G1');
-  const body = { code: '0647102114', change_type: 'correction', target: 'contact', after_text: '064-000-0000', reason: '누리집 안내와 같음', warn_ver: 'v1.0', agree: '1', phone_verify_token: 'good' };
+  const body = { code: '0647102114', change_type: 'correction', target: 'contact', after_text: '064-000-0000', reason: '누리집 안내와 같음', warn_ver: WARN_VER, agree: '1', phone_verify_token: 'good' };
   let { h } = mk([buildSanction({ by, kind: 'expel', reason: '증빙 위조', nowMs: T0 })]);
   let r = await call(h, '/agency-proposals/submit', body);
   assert.equal(r.status, 403); assert.equal(r.j.code, 'SANCTIONED'); assert.equal(r.j.sanction.can_appeal, true);
