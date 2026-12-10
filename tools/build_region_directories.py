@@ -56,6 +56,8 @@ REGIONS = [
  ('gyeongnam', '경상남도', '경상남도청', L('창원시 진주시 통영시 사천시 김해시 밀양시 거제시 양산시 의령군 함안군 창녕군 고성군 남해군 하동군 산청군 함양군 거창군 합천군'), None, '시·군 구성만 올렸습니다.'),
 ]
 codes = json.loads(CP.read_text(encoding='utf-8'))
+_cj = json.loads((root / 'tools/region-data/courts.json').read_text(encoding='utf-8'))
+COURTS, COURT_SRC = _cj['courts'], _cj['src']
 def digits(t): return re.sub(r'\D', '', t)
 def suffix(n): return '청' if n[-1] in '시군구' else ''
 metas = {}
@@ -66,7 +68,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     def entry(n, k, t=None, official=False, a=None, tn=None):
         e = {'n': n}
         if a: e['a'] = a
-        if t and official and re.fullmatch(r'0[2-6]\d{8}', digits(t)):
+        if t and official and re.fullmatch(r'0[2-6]\d{8}', digits(t)) and codes.get(digits(t), {'n': n})['n'] == n:   # 같은 번호를 이미 다른 기관이 쓰면 임시 코드
             c = digits(t); e.update(t=t, ts='official', tn=tn, c=c)
             codes[c] = {'n': n, 'k': k, 'sp': None, 'g': None, 't': t}
         else:
@@ -74,7 +76,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
             if not nonlocal_nxt:
                 nonlocal_nxt = pre + '%04d' % entry.nxt; entry.nxt += 1; have[(n, k)] = nonlocal_nxt
             e.update(c=nonlocal_nxt, tmp=1, ts='temp', tn=tn or TEMP_NOTE)
-            if t and official: e['t'] = t; e['tn'] = tn + ' — 나비 번호는 임시(전화가 9자리라 10자리 코드로 쓸 수 없음)'
+            if t and official: e['t'] = t; e['tn'] = tn + ' — 나비 번호는 임시(전화가 9자리이거나 같은 번호를 쓰는 다른 기관이 있어 10자리 코드로 쓸 수 없음)'
             codes[nonlocal_nxt] = {'n': n, 'k': k, 'sp': None, 'g': None, 'tmp': 1}
         return e
     entry.nxt = nxt
@@ -98,10 +100,14 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
         else: src2 = src
         e = entry(n, K_CITY, t=tel, official=bool(src2 and tel), a=addr, tn=(src2 if (src2 and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
         city_items.append(e)
+    court_items = []
+    for cn, ct in (COURTS.get(slug) or []):
+        court_items.append(entry(cn, f'{region} 소재 법원', t=ct, official=True, tn=COURT_SRC))
     cats = [{'id': 'do', 'name': K_DO, 'items': do_items}]
     if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
     if agy_items: cats.append({'id': 'agy', 'name': K_AGY, 'items': agy_items})
     if city_items: cats.append({'id': 'city', 'name': K_CITY, 'items': city_items})
+    if court_items: cats.append({'id': 'nat', 'name': f'{region} 소재 국가기관', 'items': [], 'sub': {'name': f'{region} 소재 법원', 'items': court_items}})
     allitems = [e for c in cats for e in c['items'] + (c['sub']['items'] if 'sub' in c else [])]
     meta = {'total': len(allitems), 'withPhone': sum(1 for e in allitems if e.get('t') and not e.get('tmp')), 'tempCodes': sum(1 for e in allitems if e.get('tmp')),
             'generated': '2026-12-10', 'basis': (rd['note'] + ' ' if rd else '') + note + ' 이름·구성만 올렸고 상세 업무는 해당 기관이 채웁니다.'}
