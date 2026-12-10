@@ -101,6 +101,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
         else: src2 = src
         e = entry(n, K_CITY, t=tel, official=bool(src2 and tel), a=addr, tn=(src2 if (src2 and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
         city_items.append(e)
+    emd_items = [entry(f'{region} {x}', f'{region} · 읍·면·동', tn=rd.get('emdSrc')) for x in ((rd or {}).get('emd') or [])]   # 읍·면·동 이름(region-data의 emd 목록)
     court_items = []
     for cn, ct in (COURTS.get(slug) or []):
         court_items.append(entry(cn, f'{region} 소재 법원', t=ct, official=True, tn=COURT_SRC))
@@ -109,6 +110,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
     if agy_items: cats.append({'id': 'agy', 'name': K_AGY, 'items': agy_items})
     if city_items: cats.append({'id': 'city', 'name': K_CITY, 'items': city_items})
+    if emd_items: cats.append({'id': 'emd', 'name': f'{region} 읍·면·동', 'items': emd_items})
     if court_items or nat_items: cats.append({'id': 'nat', 'name': f'{region} 소재 국가기관', 'items': nat_items, **({'sub': {'name': f'{region} 소재 법원', 'items': court_items}} if court_items else {})})
     allitems = [e for c in cats for e in c['items'] + (c['sub']['items'] if 'sub' in c else [])]
     meta = {'total': len(allitems), 'withPhone': sum(1 for e in allitems if e.get('t') and not e.get('tmp')), 'tempCodes': sum(1 for e in allitems if e.get('tmp')),
