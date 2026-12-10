@@ -52,3 +52,12 @@ test('업무 정보 점검: 근거 없는 ok·partial, 빈 업무, 목록에 없
   const o = JSON.parse(r.stdout);
   for (const k of ['noCode', 'okNoSource', 'partialNoSource', 'emptyDuties']) assert.equal(o.problems[k].length, 0, k);
 });
+
+test('유형별 SP 는 단독으로 읽혀도 되도록 공통 원칙(역할·사실 표기·안전·갱신 안내)을 모두 담는다', () => {
+  const T = JSON.parse(readFileSync(new URL('../assets/agency-type-sp.json', import.meta.url), 'utf8'));
+  for (const [t] of T.rules) {
+    const s = readFileSync(new URL('../' + T.prefix + t + T.suffix, import.meta.url), 'utf8');
+    for (const h of ['## §ROLE', '## §SCOPE', '## §FACTS', '## §SAFETY', '## §HAND-OFF', '## §OPENING']) assert.ok(s.includes(h), t + ' ' + h);
+    assert.ok(/^prompts\/gov-tree\/[A-Za-z0-9_\-\/.]+\.md$/.test(T.prefix + t + T.suffix));
+  }
+});
