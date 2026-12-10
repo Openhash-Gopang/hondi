@@ -87,3 +87,15 @@ test('반영 도구: 업무 정정은 --replace 없이는 막는다', () => {
   const r = spawnSync('node', [t, f, '--dry'], { encoding: 'utf8' }); assert.notEqual(r.status, 0); assert.match(r.stderr, /--replace/);
   assert.equal(spawnSync('node', [t, f, '--dry', '--replace'], { encoding: 'utf8' }).status, 0);
 });
+
+test('시험 사례 모음: 모델 판정을 가정했을 때 최종 판정 규칙이 기대대로 나온다(정상·허위·사칭·충돌·주입·모델 이상)', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('./fixtures/agency-verify-cases.json', import.meta.url), 'utf8'));
+  assert.ok(cases.length >= 12);
+  for (const c of cases) {
+    const verdict = c.model ? { result: c.model, confidence: 0.8, summary: c.id, checks: [{ id: 'injection', ok: !c.injection, note: '' }], needs_human: [], suspect: [] } : null;
+    const f = finalize({ verdict, proposal: c.proposal, pages: c.pages, fileCount: c.files || 0 });
+    assert.equal(f.status, c.expect, c.id);
+    assert.notEqual(f.status, 'published', c.id);
+  }
+  for (const k of ['정상', '허위', '사칭', '충돌', '주입', '모델 이상']) assert.ok(cases.some((c) => c.kind === k), k);
+});

@@ -18,6 +18,15 @@ def info(sp):
 def items(j):
     if 'items' in j and 'cats' not in j: return j['items']
     return [e for c in j['cats'] for e in c['items'] + (c['sub']['items'] if 'sub' in c else [])]
+TYPES = json.loads((root / 'assets/agency-type-sp.json').read_text(encoding='utf-8'))
+CAT_TY = {'do': 'MAIN', 'agy': 'AGENCY', 'city': 'SIGUNGU', 'emd': 'EMD', 'nat': 'NATIONAL'}
+SUB_TY = {'do': 'DEPT', 'nat': 'COURT'}   # 칸 아래 sub 항목(실국 아래 과, 법원 아래 법정·부서)
+def type_info():
+    out = {}
+    for t in sorted(set(CAT_TY.values()) | set(SUB_TY.values())):
+        f = TYPES['prefix'] + t + TYPES['suffix']; v, d = info(f)
+        out[t] = {'v': v, 'd': d, 'f': f.rsplit('/', 1)[-1]}
+    return out
 tot = miss = 0
 for f in sorted(md.glob('*-sp-directory.json')):
     j = json.loads(f.read_text(encoding='utf-8'))
@@ -28,6 +37,13 @@ for f in sorted(md.glob('*-sp-directory.json')):
             if x: e[k] = x
             else: e.pop(k, None)
         if not d: miss += 1
+    if 'cats' in j and all(c['id'] in CAT_TY for c in j['cats'] if c['id'] != 'comm'):
+        for c in j['cats']:
+            for e in c['items']:
+                if not e.get('sp'): e['ty'] = CAT_TY[c['id']]
+            for e in (c['sub']['items'] if 'sub' in c else []):
+                if not e.get('sp'): e['ty'] = SUB_TY.get(c['id'], CAT_TY[c['id']])
+        j.setdefault('meta', {})['types'] = type_info()
     v, d = info(DRAFT); j.setdefault('meta', {})['draft'] = {'v': v, 'd': d}
     raw = f.read_text(encoding='utf-8')   # 원래 파일 모양(한 줄 / 들여쓰기)을 그대로 따른다
     f.write_text(json.dumps(j, ensure_ascii=False, indent=1) + '\n' if raw.startswith('{\n') else json.dumps(j, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
