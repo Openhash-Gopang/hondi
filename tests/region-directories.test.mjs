@@ -28,3 +28,27 @@ test('기본 SP 초안: 기관 안내용이며 공식 서비스가 아님을 밝
   const t = readFileSync(p, 'utf8');
   for (const w of ['공식 서비스가 아닙니다', '임시 번호', '확인 필요', '만들어 내지 않는다', '119']) assert.ok(t.includes(w), w);
 });
+
+test('유형별 SP: 모든 구분이 한 유형에 걸리고, 유형 SP 파일이 있으며 공통 원칙 문구를 지킨다', () => {
+  const T = JSON.parse(readFileSync(new URL('../assets/agency-type-sp.json', import.meta.url), 'utf8'));
+  const names = new Set();
+  for (const v of Object.values(codes)) {
+    const t = T.rules.find(([, re]) => new RegExp(re).test(v.k || ''));
+    assert.ok(t, '유형 없음: ' + v.k); names.add(t[0]);
+  }
+  assert.equal(names.size, 8);
+  for (const [t] of T.rules) {
+    const p = new URL('../' + T.prefix + t + T.suffix, import.meta.url);
+    assert.ok(existsSync(p), t);
+    const s = readFileSync(p, 'utf8');
+    for (const w of ['공식 서비스가 아닙니다', '임시 번호', '확인 필요', '만들어 내지 않는다', '119', '§SCOPE']) assert.ok(s.includes(w), t + ' ' + w);
+  }
+});
+
+test('업무 정보 점검: 근거 없는 ok·partial, 빈 업무, 목록에 없는 번호가 없다', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync('node', ['tools/audit-agency-duties.cjs', '--json'], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const o = JSON.parse(r.stdout);
+  for (const k of ['noCode', 'okNoSource', 'partialNoSource', 'emptyDuties']) assert.equal(o.problems[k].length, 0, k);
+});
