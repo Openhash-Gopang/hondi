@@ -93,7 +93,10 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     for sn, addr, tel in subs:
         n = f'{region} {sn}{suffix(sn)}'
         tn = SEOUL_NOTE.get(sn) if slug == 'seoul' else None
-        e = entry(n, K_CITY, t=tel, official=bool(src and tel), a=addr, tn=(src if (src and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
+        ph = (rd or {}).get('phones', {}).get(sn)   # 공식 누리집에서 확인한 대표전화(region-data의 phones: {이름: 전화})
+        if ph and not tel: tel, addr2, src2 = ph, addr, rd.get('phoneSrc')
+        else: src2 = src
+        e = entry(n, K_CITY, t=tel, official=bool(src2 and tel), a=addr, tn=(src2 if (src2 and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
         city_items.append(e)
     cats = [{'id': 'do', 'name': K_DO, 'items': do_items}]
     if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
