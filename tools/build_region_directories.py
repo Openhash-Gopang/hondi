@@ -58,6 +58,7 @@ REGIONS = [
 codes = json.loads(CP.read_text(encoding='utf-8'))
 _cj = json.loads((root / 'tools/region-data/courts.json').read_text(encoding='utf-8'))
 COURTS, COURT_SRC = _cj['courts'], _cj['src']
+_ej = json.loads((root / 'tools/region-data/emd.json').read_text(encoding='utf-8')); EMDS, EMD_SRC = _ej['emd'], _ej['src']
 NATS, NAT_SRC = _cj.get('nat', {}), _cj.get('natSrc', '')
 def digits(t): return re.sub(r'\D', '', t)
 def suffix(n): return '청' if n[-1] in '시군구' else ''
@@ -101,7 +102,7 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
         else: src2 = src
         e = entry(n, K_CITY, t=tel, official=bool(src2 and tel), a=addr, tn=(src2 if (src2 and tel) else (TEMP_NOTE + (' — ' + tn if tn else ''))))
         city_items.append(e)
-    emd_items = [entry(f'{region} {x}', f'{region} · 읍·면·동', tn=rd.get('emdSrc')) for x in ((rd or {}).get('emd') or [])]   # 읍·면·동 이름(region-data의 emd 목록)
+    emd_items = [entry(f'{region} {x}', f'{region} · 읍·면·동', tn=EMD_SRC) for x in EMDS.get(slug, [])]   # 읍·면·동 이름(tools/region-data/emd.json)
     court_items = []
     for cn, ct in (COURTS.get(slug) or []):
         court_items.append(entry(cn, f'{region} 소재 법원', t=ct, official=True, tn=COURT_SRC))
