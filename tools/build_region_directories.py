@@ -58,6 +58,7 @@ REGIONS = [
 codes = json.loads(CP.read_text(encoding='utf-8'))
 _cj = json.loads((root / 'tools/region-data/courts.json').read_text(encoding='utf-8'))
 COURTS, COURT_SRC = _cj['courts'], _cj['src']
+NATS, NAT_SRC = _cj.get('nat', {}), _cj.get('natSrc', '')
 def digits(t): return re.sub(r'\D', '', t)
 def suffix(n): return '청' if n[-1] in '시군구' else ''
 metas = {}
@@ -103,11 +104,12 @@ for idx, (slug, region, hall, subs, src, note) in enumerate(REGIONS, start=1):
     court_items = []
     for cn, ct in (COURTS.get(slug) or []):
         court_items.append(entry(cn, f'{region} 소재 법원', t=ct, official=True, tn=COURT_SRC))
+    nat_items = [entry(cn, f'{region} 소재 국가기관', t=ct, official=True, tn=NAT_SRC) for cn, ct in (NATS.get(slug) or [])]
     cats = [{'id': 'do', 'name': K_DO, 'items': do_items}]
     if sub_items: cats[0]['sub'] = {'name': K_DIV, 'items': sub_items}
     if agy_items: cats.append({'id': 'agy', 'name': K_AGY, 'items': agy_items})
     if city_items: cats.append({'id': 'city', 'name': K_CITY, 'items': city_items})
-    if court_items: cats.append({'id': 'nat', 'name': f'{region} 소재 국가기관', 'items': [], 'sub': {'name': f'{region} 소재 법원', 'items': court_items}})
+    if court_items or nat_items: cats.append({'id': 'nat', 'name': f'{region} 소재 국가기관', 'items': nat_items, **({'sub': {'name': f'{region} 소재 법원', 'items': court_items}} if court_items else {})})
     allitems = [e for c in cats for e in c['items'] + (c['sub']['items'] if 'sub' in c else [])]
     meta = {'total': len(allitems), 'withPhone': sum(1 for e in allitems if e.get('t') and not e.get('tmp')), 'tempCodes': sum(1 for e in allitems if e.get('tmp')),
             'generated': '2026-12-10', 'basis': (rd['note'] + ' ' if rd else '') + note + ' 이름·구성만 올렸고 상세 업무는 해당 기관이 채웁니다.'}
