@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════
 
 import { handleAiChat, handleEscalate } from './src/worker/ai-chat-handler.js';
+import { stripSpHistory as _stripSpHistory } from './src/gopang/ai/sp-strip.js';   // 2026-12-12 SP 토큰 절감: 변경 이력·버전 주석 제거
 import { validateReport as _validateLearningReport } from './src/worker/sp-diffusion-core.js';
 import { isFcmSubscription as _isFcmSub, normalizeFcmSubscription as _normFcmSub, sendFcm as _sendFcm } from './src/worker/fcm-push.js';
 import { prepareDoctorRequest, doctorRateLimits } from './src/worker/kdoctor-guard.js';
@@ -24334,8 +24335,14 @@ async function _fetchByManifestKeyFromGithub(manifestKey) {
   if (!fname) throw new Error(`manifest 키 없음: ${manifestKey}`);
   const res = await fetch(`${GITHUB_RAW_BASE}/prompts/${fname}`, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`${manifestKey} 로드 실패: HTTP ${res.status} (${fname})`);
-  return res.text();
+  const text = await res.text();
+  // 모델에 그대로 실리는 SP만 이력을 뺀다. 템플릿·프로토콜·요약(새 문서를 쓰는 도구가 원문 전체를 보는 것들)은 그대로 둔다.
+  return _SP_STRIP_KEYS.has(manifestKey) ? _stripSpHistory(text) : text;
 }
+const _SP_STRIP_KEYS = new Set([
+  'UNIVERSAL-INTEGRITY', 'UNIVERSAL-common', 'PROFESSIONAL-common', 'CONTROL-TOWER-PRINCIPLE', 'K-Public_common',
+  'k-business', 'business-kr', 'k-plan', 'SP-26_kaddress', 'SP-25_kmail', 'AC-PRO-CORE', 'AC-PRO-ASSIST',
+]);
 
 let _universalIntegrityCache = null;
 let _universalIntegrityCacheAt = 0;
@@ -25031,7 +25038,7 @@ async function _fetchDelegationPrompt(regKey, provinceCode) {
 
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`위임 대상 SP 로드 실패(${regKey}): HTTP ${res.status}`);
-  let text = await res.text();
+  let text = _stripSpHistory(await res.text());
 
   if (entry.govCommonDoCode) {
     const chain = await _loadGovCommonChain(entry.govCommonDoCode);

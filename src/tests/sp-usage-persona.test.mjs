@@ -31,3 +31,13 @@ test('전문가 대화 화면: deepseek-default 호출에만 sp_persona를 싣�
   // 다른 호출 경로(legacy·relay)에는 싣지 않는다 — 임의 벤더로 나가는 본문에 모르는 필드를 넣지 않기 위해
   assert.equal((page.match(/sp_persona/g) || []).length, 1);
 });
+
+test('worker: 이력 제거는 모델에 실리는 SP 키에만 적용되고 템플릿·프로토콜은 원문 그대로다', () => {
+  assert.ok(worker.includes("import { stripSpHistory as _stripSpHistory } from './src/gopang/ai/sp-strip.js'"));
+  const m = worker.match(/const _SP_STRIP_KEYS = new Set\(\[([\s\S]*?)\]\);/);
+  assert.ok(m);
+  const keys = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  for (const k of ['UNIVERSAL-INTEGRITY', 'UNIVERSAL-common', 'PROFESSIONAL-common', 'CONTROL-TOWER-PRINCIPLE']) assert.ok(keys.includes(k), k);
+  for (const k of ['GOV-TREE-PROTOCOL', 'GOV-COMMON-OVERLAY-TEMPLATE', 'SP-PROVINCE-TEMPLATE', 'NATIONAL-SP-CORE', 'GOV-UPDATE-DIGEST', 'HUMAN-AUTHORITY-GATE-SCHEMA']) assert.ok(!keys.includes(k), k + ' 은 제외');
+  assert.ok(worker.includes('_stripSpHistory(await res.text())'));
+});
