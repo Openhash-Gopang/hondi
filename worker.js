@@ -41171,8 +41171,8 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
       { const blocked = await _meterBind(env, auth.guid, corsHeaders); if (blocked) return blocked; }
       const universalN = await _fetchUniversalLayers();
       const nowN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
-      const r = await _nabiComplete({ env, system: (universalN ? universalN + '\n\n' : '') + _NABI_BASE + ' 현재 시각(KST): ' + nowN, messages: clean, tools: _nabiTools({ helper: body.helper === true, noTools: body.noQuick === true }), maxTokens: 900, temperature: 0.2, onUsage: (u, m) => { try { env.AI_METER?.usage(u, m); } catch { /* 계량 실패가 답변을 막지 않는다 */ } } });
-      const mapped = r.calls.length ? _nabiRoute(r.calls[0], { helper: body.helper === true, userText: last, asked }) : null;
+      const r = await _nabiComplete({ env, system: (universalN ? universalN + '\n\n' : '') + _NABI_BASE + ' 현재 시각(KST): ' + nowN, messages: clean, tools: _nabiTools({ helper: body.helper === true, callable: body.callable === true, noTools: body.noQuick === true }), maxTokens: 900, temperature: 0.2, onUsage: (u, m) => { try { env.AI_METER?.usage(u, m); } catch { /* 계량 실패가 답변을 막지 않는다 */ } } });
+      const mapped = r.calls.length ? _nabiRoute(r.calls[0], { helper: body.helper === true, callable: body.callable === true, userText: last, asked }) : null;
       const llm = r.provider + ':' + r.model;
       const send = (obj) => new Response(JSON.stringify({ ok: true, ...obj, via: 'nabi', llm, ...(r.fallbacks && r.fallbacks.length ? { llmFallback: r.fallbacks } : {}), ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
       if (!mapped && r.text) return send({ reply: _assistStrip(r.text), route: { type: 'assistant' } });
