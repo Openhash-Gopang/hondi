@@ -2080,7 +2080,18 @@ function _openAIToAnthropicBody(ob) {
   if (!msgs.length || msgs[0].role !== 'user') msgs.unshift({ role: 'user', content: '(대화 시작)' });
   const maxTok = Math.min(Number(ob.max_tokens || ob.max_completion_tokens) || 1024, HAIKU_MAX_OUTPUT_TOKENS);
   const body = { model: HAIKU_MODEL, max_tokens: maxTok, messages: msgs, stream: !!ob.stream };
-  if (sys.length) body.system = [{ type: 'text', text: sys.join('\n\n---\n\n'), cache_control: { type: 'ephemeral' } }];
+  if (sys.length) {
+    const full = sys.join('\n\n---\n\n');
+    const cut = Number(ob._spCommonChars) || 0;
+    // 공통부(모든 직역이 같은 앞부분)와 직역부를 각각 캐시 블록으로 나눠, 직역이 달라도 공통부 캐시를 공유한다.
+    // 경계가 이상하면(0 이하·전체 이상) 예전처럼 한 블록으로 보낸다. 내용은 어느 쪽이든 글자 하나 다르지 않다.
+    if (cut > 0 && cut < full.length) {
+      body.system = [
+        { type: 'text', text: full.slice(0, cut), cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: full.slice(cut), cache_control: { type: 'ephemeral' } },
+      ];
+    } else body.system = [{ type: 'text', text: full, cache_control: { type: 'ephemeral' } }];
+  }
   if (ob.stop) body.stop_sequences = [].concat(ob.stop).filter(x => typeof x === 'string').slice(0, 4);
   return body;
 }
@@ -22570,6 +22581,12 @@ async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null
   if (outboundBody) delete outboundBody.guid; // 벤더 API는 guid 필드를 모름
   if (outboundBody) delete outboundBody.force_flash; // 벤더 API는 force_flash 필드를 모름
   if (outboundBody) delete outboundBody.sp_persona; // 벤더 API는 sp_persona 필드를 모름(측정용 꼬리표, 아래 _logMeta)
+  // 2026-12-12 캐시 2블록 분할: 페이지가 알려 준 "직역과 무관한 공통부" 글자 수. 벤더 본문에는 싣지 않도록 열거되지 않는 속성으로만 둔다(Haiku 변환기만 읽음).
+  if (outboundBody) {
+    const _cc = Number(outboundBody.sp_common_chars);
+    delete outboundBody.sp_common_chars;
+    if (Number.isInteger(_cc) && _cc > 0) Object.defineProperty(outboundBody, '_spCommonChars', { value: _cc, enumerable: false });
+  }
   // 2026-0X-XX 신설 — deepseek-v4-flash/-pro를 model로 직접 호출하면 thinking이
   // 기본값 enabled(공식 문서 확인)라, 이 파라미터 없이는 "나비 Flash"=비사고라는
   // 원 설계 의도(위 HONDI_TIER_MODELS 윗쪽 주석 참조)와 달리 매 호출이 조용히
