@@ -114,12 +114,12 @@ describe('화면 배선(정적)', () => {
   });
   it('SP_DOC_FORM v1.5: 카탈로그가 가리키고, 보상 문구는 단정하지 않는다', () => {
     const cat = JSON.parse(read('prompts/sp-catalog.json'));
-    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_9.md');
-    const sp = read('prompts/SP_DOC_FORM_v1_9.md');
-    assert.match(sp.split('\n')[0], /v1\.9/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
+    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_10.md');
+    const sp = read('prompts/SP_DOC_FORM_v1_10.md');
+    assert.match(sp.split('\n')[0], /v1\.10/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
     assert.match(sp, /보장되지 않습니다/); assert.match(sp, /받게 됩니다.가 아니라/);
     assert.ok(!/GDC를 받으려면|보상을 받으려면 저장/.test(sp), '보상을 저장의 이유로 내세우지 않는다');
-    assert.match(sp, /## 9\. 서식 목록/); assert.match(sp, /\*\*상표등록출원서\*\* \(상표 3/); assert.match(sp, /\*\*디자인 도면\*\*/); assert.match(sp, /제45류:/);   // v1.5: 지식재산처 서식 목록
+    assert.match(sp, /## 9\. 서식 — 지식재산처 서식은 서식 DB에서 읽는다/); assert.match(sp, /\[FORM_LOOKUP: agency=지식재산처 \| name=/); assert.match(sp, /- 상표등록출원서 \(별지 제3호\)/); assert.ok(!/- 항목: 출원 구분/.test(sp), 'v1.10: 서식별 항목 목록은 DB 로 옮겼다'); assert.match(sp, /제45류:/);   // v1.5: 지식재산처 서식 목록
     assert.match(sp, /서류 목록에 없는 서류/); assert.match(sp, /AI가 구성한 서식 — 공식 양식이 아닙니다/);   // v1.4: 목록·DB 에 없으면 새로 구성하고 DB 추가를 제안한다
   });
   it('worker.js 가 평가·보상 핸들러를 배선하고 지급 경로는 /api/mint 이다', () => {
