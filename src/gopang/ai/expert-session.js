@@ -24,6 +24,7 @@ import { EXPERT_REGISTRY, UNIVERSAL_INTEGRITY_KEY, COMMON_GUARDRAILS_KEY, COMMON
   from './expert-registry.js';
 import { refineToLeaf } from './subject-gate.js';
 import { _loadSpByKey, _loadSpRawByKey } from './manifest-loader.js';
+import { applySpModules, chainKeysOf, isIpChain, measureFull } from './sp-modules.js';   // 2026-12-12 SP 토큰 절감
 // ★ 2026-08-30 수정 — 2026-07-19 신설된 핸드오프 맥락 요약(아래
 // summarizeHandoffContext6W 호출부, §"AC와의 이전 대화 맥락을 페르소나에
 // 함께 인계")이 이 import 자체가 빠져 있어 매번 ReferenceError로 죽고,
@@ -156,7 +157,7 @@ export async function _composeExpertPrompt(def) {
   } catch (e) { console.warn('[Expert] PROFESSIONAL-common 로드 실패:', e.message); }
 
   try {
-    parts.push(await _loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일'));
+    parts.push(applySpModules(COMMON_GUARDRAILS_KEY, await _loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일'), { orchestration: true, full: measureFull() }));   // K-Compose 하위 호출 경로 — C41 유지
   } catch (e) { console.warn('[Expert] 공통 가드레일 로드 실패:', e.message); }
 
   if (def.needsMedicalSafety) {
@@ -180,7 +181,7 @@ export async function _composeExpertPrompt(def) {
   // 또는 부모 체인의 어느 조상 key가 DOC_FORM_ROOT_KEYS에 있는 페르소나다.
   if (_needsDocForm(def)) {
     try {
-      parts.push(await _loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM'));
+      parts.push(applySpModules(DOC_FORM_KEY, await _loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM'), { ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() }));
     } catch (e) { console.warn('[Expert] DOC_FORM 로드 실패:', e.message); }
   }
 

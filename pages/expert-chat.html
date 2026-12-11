@@ -170,6 +170,7 @@ import { EXPERT_REGISTRY, UNIVERSAL_INTEGRITY_KEY, COMMON_GUARDRAILS_KEY,
 // UNIVERSAL-INTEGRITY·TASK-DELEGATION-GUIDE를 앞에 붙이므로 상위 계층은
 // _loadSpRawByKey(원문만, 자동 결합 없음)로 받아 정확히 한 번만 조립한다.
 import { _loadSpByKey, _loadSpRawByKey } from '/src/gopang/ai/manifest-loader.js';
+import { applySpModules, chainKeysOf, isIpChain, measureFull } from '/src/gopang/ai/sp-modules.js';   // 2026-12-12 SP 토큰 절감: 이 대화에 필요 없는 절 제외(sp_full=1이면 전체)
 import { _missingNextStepMarker, _needsDocForm } from '/src/gopang/ai/expert-session.js';
 import { DOC_FORM_KEY } from '/src/gopang/ai/expert-registry.js';
 import { parseLookup, parseProposal, stripFormTags, findForm, lookupResultText, precheckProposal, saveForm, attachmentToText, rateForm, fetchMine, SHARE_NOTICE, REWARD_NOTICE, REWARD_STATUS_LABEL, statsLine }
@@ -313,6 +314,7 @@ function appendTyping() {
 // 호출마다 자동으로 앞에 붙이므로, 상위 공유 계층은 _loadSpRawByKey로
 // 원문만 받아 정확히 한 번만 조립한다).
 async function composeExpertPrompt() {
+  const _modCtx = { orchestration: false, ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() };   // 직접 상담 경로: 하위 호출 조항(C41)과 비(非)변리사의 지식재산처 전용 절은 뺀다
   const jobs = []; // 2026-11-04: SP 계층을 동시에 받는다(순차 10.1초 → 병렬 약 2초). 조립 순서와 하드 실패 원칙은 그대로.
 
   jobs.push(_loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY')
@@ -324,7 +326,7 @@ async function composeExpertPrompt() {
   jobs.push(_loadSpRawByKey('PROFESSIONAL-common', 'PROFESSIONAL-common')
     .catch(e => { throw new Error('PROFESSIONAL-common 로드 실패: ' + e.message); }));
 
-  jobs.push(_loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일')
+  jobs.push(_loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일').then(t => applySpModules(COMMON_GUARDRAILS_KEY, t, _modCtx))
     .catch(e => { throw new Error('공통 가드레일 로드 실패: ' + e.message); }));
 
   if (def.needsMedicalSafety) {
@@ -349,7 +351,7 @@ async function composeExpertPrompt() {
   // expert-session.js의 _composeExpertPrompt()에는 이미 있었지만 이 페이지는 독립 구현이라 빠져 있었다.
   // 서식 SP가 없어도 상담은 가능하므로 실패해도 경고만 남기고 진행한다(다른 계층과 달리 throw 하지 않음).
   if (_needsDocForm(def)) {
-    jobs.push(_loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM').catch(e => { console.warn('[Expert] DOC_FORM 로드 실패:', e.message); return null; }));
+    jobs.push(_loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM').then(t => applySpModules(DOC_FORM_KEY, t, _modCtx)).catch(e => { console.warn('[Expert] DOC_FORM 로드 실패:', e.message); return null; }));
   }
 
   if (def.parentKey) {
@@ -407,7 +409,7 @@ async function _composeConsultPrompt(childDef) {
     .catch(e => { throw new Error('UNIVERSAL-common 로드 실패: ' + e.message); }));
   parts.push(await _loadSpRawByKey('PROFESSIONAL-common', 'PROFESSIONAL-common')
     .catch(e => { throw new Error('PROFESSIONAL-common 로드 실패: ' + e.message); }));
-  parts.push(await _loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일')
+  parts.push(await _loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일').then(t => applySpModules(COMMON_GUARDRAILS_KEY, t, { orchestration: true, full: measureFull() }))
     .catch(e => { throw new Error('공통 가드레일 로드 실패: ' + e.message); }));
   if (childDef.needsMedicalSafety) {
     parts.push(await _loadSpRawByKey(COMMON_MEDICAL_SAFETY_KEY, '의료 안전모듈')
