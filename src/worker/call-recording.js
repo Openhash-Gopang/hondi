@@ -49,6 +49,10 @@ export async function handleCallRecordingUpload(request, env, cors, deps = {}) {
   const transcript = await labelPieces(pieces, { env, llm: deps.llm });
   const known = transcript.some((x) => x.who === 'staff');
   const out = { ok: true, transcript, needsReview: true, user: null };
+  // 웹에서 찾은 번호로 걸었고 직원 목소리가 확인됐으면(= 연결·녹음 성공) 그 번호를 기관 번호 기록에 남긴다
+  if (known && body.phone && body.phoneSource === 'web' && deps.recordPhone) {
+    try { out.phoneRecorded = !!(await deps.recordPhone({ agency: t.agency, dept: t.dept, phone: String(body.phone).slice(0, 20), title: body.phoneTitle, link: body.phoneLink })); } catch { out.phoneRecorded = false; }
+  }
   if (!known) { out.notice = '직원 발화를 구분하지 못해 학습안을 만들지 않았습니다 — 전사를 직접 확인해 주세요'; return json(out, 200, cors); }
   try { out.user = await buildUserLearning({ asks, turns: transcript.filter((x) => x.who !== 'unknown'), extractUser: deps.extractUser || modelUser(env), call, lowConfidence: false }); }
   catch (e) { out.notice = '학습안 만들기에 실패했습니다: ' + clip(e && e.message, 120); }
