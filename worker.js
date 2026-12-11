@@ -22566,6 +22566,7 @@ async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null
   let outboundBody = parsedBody ? { ...parsedBody, model: backendModel } : null;
   if (outboundBody) delete outboundBody.guid; // 벤더 API는 guid 필드를 모름
   if (outboundBody) delete outboundBody.force_flash; // 벤더 API는 force_flash 필드를 모름
+  if (outboundBody) delete outboundBody.sp_persona; // 벤더 API는 sp_persona 필드를 모름(측정용 꼬리표, 아래 _logMeta)
   // 2026-0X-XX 신설 — deepseek-v4-flash/-pro를 model로 직접 호출하면 thinking이
   // 기본값 enabled(공식 문서 확인)라, 이 파라미터 없이는 "나비 Flash"=비사고라는
   // 원 설계 의도(위 HONDI_TIER_MODELS 윗쪽 주석 참조)와 달리 매 호출이 조용히
@@ -22594,6 +22595,18 @@ async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null
   }
 
   let outboundBodyText = outboundBody ? JSON.stringify(outboundBody) : bodyText;
+  // 2026-12-12 신설(SP 토큰 절감 0단계) — 전문가 대화가 보낸 직역 이름과 시스템 프롬프트 크기를 비용 로그에만 덧붙인다.
+  // 과금·정산·usage 기록(service_id 등)은 건드리지 않는다. 로그 필드는 HONDI_CHAT_COST 한 줄에만 실린다.
+  let _logMeta = meta;
+  try {
+    const _p = typeof parsedBody?.sp_persona === 'string' ? parsedBody.sp_persona.replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, 64) : '';
+    if (_p) {
+      const _te = new TextEncoder();
+      let _sys = 0;
+      for (const m of (Array.isArray(parsedBody?.messages) ? parsedBody.messages : [])) if (m?.role === 'system' && typeof m.content === 'string') _sys += _te.encode(m.content).length;
+      _logMeta = { ...(meta || {}), sp_persona: _p, sys_bytes: _sys };
+    }
+  } catch {}
 
   // (2026-07-14: "가입자당 100원 무료 한도" 게이트. guid가 있다는 것 자체가
   //  가입자라는 뜻이므로(익명 모드 없음 — FREE_QUOTA_KRW_LIMIT 선언부 주석
@@ -22655,7 +22668,7 @@ async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null
       const _settlementKey = 'aicharge-' + (crypto.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2)));
       const usageTask = _parseUsageFromStream(forUsage, { env, meta: { tier: spendTier, model: _billModel, guid, ...meta } }).then(usage => _recordAiUsage(env, ctx, {
         guid, serviceId: 'hondi-chat', tier: spendTier, priceTier: spendTier, model: _billModel, usage,
-        logTag: 'HONDI_CHAT_COST', extraLogFields: meta,
+        logTag: 'HONDI_CHAT_COST', extraLogFields: _logMeta,
         // (2026-07-14: 무료 한도 100원을 넘는 사용량은 이제 GDC 잔액에서
         //  실제로 차감된다 — _settleAiUsage가 무료/유료 경계를 나눠 처리)
         onAfterRecord: bill => _settleAiUsage(env, guid, bill, {
@@ -22688,7 +22701,7 @@ async function callDeepSeek(bodyText,env,corsHeaders,fallbackFrom=null,meta=null
     });
     _recordAiUsage(env, ctx, {
       guid, serviceId: 'hondi-chat', tier: spendTier, priceTier: spendTier, model: _billModel, usage: data.usage,
-      logTag: 'HONDI_CHAT_COST', extraLogFields: meta, settlementKey: _settlementKey,
+      logTag: 'HONDI_CHAT_COST', extraLogFields: _logMeta, settlementKey: _settlementKey,
       onAfterRecord: bill => _settleAiUsage(env, guid, bill, {
         serviceId: 'hondi-chat', model: _billModel,
         hitTokens: data.usage?.prompt_cache_hit_tokens, missTokens: data.usage?.prompt_cache_miss_tokens,
