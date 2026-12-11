@@ -147,13 +147,13 @@ export async function handleCallResult(request, env, cors) {
 }
 
 // ── 모델 추출(DeepSeek). 모델이 없거나 실패하면 빈 결과 — 지어내지 않는다 ───────────────────
-async function llmJson(env, system, user) {
+export async function llmJson(env, system, user) {
   if (!env.DEEPSEEK_API_KEY) return null;
   const { deepseekChatText, resolveDeepseekModel } = await import('../gopang/core/deepseek-client.js');
   const t = await deepseekChatText({ env, apiKey: env.DEEPSEEK_API_KEY, model: resolveDeepseekModel('deepseek-v4-flash'), messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: 1500, temperature: 0, timeoutMs: 30000, fallbackText: '' });
   const m = /[\[{][\s\S]*[\]}]/.exec(t || ''); try { return m ? JSON.parse(m[0]) : null; } catch { return null; }
 }
-const modelUser = (env) => async ({ asks, staff_turns }) => (await llmJson(env,
+export const modelUser = (env) => async ({ asks, staff_turns }) => (await llmJson(env,
   '직원 발화만 근거로 이용자가 물은 것에 대한 답을 정리한다. JSON {"items":[{"ask":"","answer":"","quote":"직원 발화에서 그대로 따온 20~80자"}],"nextSteps":[""],"contactPath":""} 만 출력. 직원이 말하지 않은 것은 쓰지 않는다. 인용은 직원 발화와 글자 그대로 같아야 한다.',
   JSON.stringify({ asks, staff_turns }))) || { items: [] };
 const modelDept = (env) => async ({ staff_turns, question }) => {

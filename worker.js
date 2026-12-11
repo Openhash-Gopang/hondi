@@ -94,6 +94,7 @@ import { resolveGovFee, extractCityCodeFromTrace } from './src/gopang/gov/gov-fe
 // 2026-07-14: 레거시 별칭 안전망 — HONDI_TIER_MODELS에 없는 model이
 // 클라이언트에서 그대로 들어와도(레거시 호출 등) 여기서 한 번 더 정규화한다.
 import { handleCallTestStart, handleCallTwiml, handleCallTurn, handleCallRecording, handleCallStatus, handleCallResult } from './src/worker/call-handler.js';
+import { handleCallRecordingUpload } from './src/worker/call-recording.js';
 import { resolveDeepseekModel, deepseekChatText, deepseekChat } from './src/gopang/core/deepseek-client.js';
 import { draftInsteadOfSend } from './src/worker/kmail-reply-draft.js';
 import { SYSTEM_ONLY_PATHS, isSystemCaller, checkAiChatRequest } from './src/worker/system-gate.js';
@@ -15496,6 +15497,7 @@ export default {
       return handleMediaVideoGet(request, env, corsHeaders);
 
     // 2026-12-11 신설 — 나비 시험 통화(이용자 본인 번호로 발신). 시작·결과는 ADMIN_ACTION_SECRET, 웹훅은 Twilio 서명. 설정이 없으면 503(CALL_NOT_CONFIGURED).
+    if (pathname === '/call/recording-upload' && request.method === 'POST') return _metered(env, ctx, 'navi-call-recording', (menv) => handleCallRecordingUpload(request, menv, corsHeaders, { resolveAuth: (body) => _kAuth.resolveGuid(menv, body, { sigMsg: `call-recording:${body.guid}:${body.ts}` }), mask: _maskPII }));   // 2026-12-11: 사용자 폰 통화 녹음 → 문자 → 사용자 쪽 학습안
     if (pathname === '/call/test/start' && request.method === 'POST') return handleCallTestStart(request, env, corsHeaders);
     if (pathname === '/call/test/result' && request.method === 'POST') return handleCallResult(request, env, corsHeaders);
     if (pathname === '/call/twiml' && request.method === 'POST') return handleCallTwiml(request, env);
