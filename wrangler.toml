@@ -231,3 +231,8 @@ name = "EMAIL"
 # 호출된 적이 없다(코드 존재 == 실행 보장이 아님을 실사로 확인).
 [triggers]
 crons = ["*/10 * * * *"]
+
+# 2026-12-11 — 나비 시험 통화 세션 저장소(src/worker/call-handler.js). 네임스페이스는 대시보드에서 만든 CALL_KV.
+[[kv_namespaces]]
+binding = "CALL_KV"
+id = "0592cd77fa744a58b4923c9bda5f8392"
