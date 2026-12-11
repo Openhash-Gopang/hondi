@@ -108,7 +108,7 @@ for region, gus in DATA['regions'].items():
                 duties[c] = {'n': n, 'st': 'inferred', 'ver': 'v1.0', 'v': DATA['asOf'], 'note': note, 'd': d_for(leaf), 'c': [], 'l': [], 's': [], 'law': law}
             made += 1
 text_c = json.dumps(codes, ensure_ascii=False, separators=(',', ':'))
-text_d = json.dumps(duties, ensure_ascii=False, indent=2) + '\n'
+text_d = json.dumps(duties, ensure_ascii=False, separators=(',', ':')) + '\n'
 if '--check' in sys.argv:
     same = open(CP, encoding='utf-8').read() == text_c and open(DP, encoding='utf-8').read() == text_d
     print('동기화됨' if same else '어긋남 — python3 tools/build-sgg-dept.py 를 다시 실행'); sys.exit(0 if same else 1)

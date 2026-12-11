@@ -187,6 +187,6 @@ for code, e in d.items():
         for i in ids: byid[i] = byid.get(i, 0) + 1
     else:
         e.pop('law', None); n_without += 1
-open(P, 'w').write(json.dumps(d, ensure_ascii=False, indent=2) + '\n')
+open(P, 'w').write(json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\n')
 print('law 있음', n_with, '공란', n_without)
 print(sorted(byid.items(), key=lambda x: -x[1]))
