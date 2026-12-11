@@ -123,7 +123,7 @@ test('가드레일: 추론·문체 조항은 빠지고 태그·안전·연결 �
   const g = read('SP_common_guardrails');
   const t = trimGuardrails(g, {});
   for (const id of ['C17', 'C19', 'C21', 'C35', 'C47', 'C16-S']) assert.ok(!t.includes('## ' + id + '.'), id);
-  for (const id of ['C5', 'C6', 'C9', 'C23', 'C30', 'C34', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(t.includes('## ' + id + '.'), id);
+  for (const id of ['C4', 'C8', 'C12', 'C20', 'C5', 'C6', 'C9', 'C23', 'C30', 'C34', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(t.includes('## ' + id + '.'), id);
   assert.ok(t.includes('[NEXT_STEP:') && !t.includes('### 50-4.'));
   const k = trimGuardrails(g, { keepReasoning: true });
   assert.ok(k.includes('## C17.') && k.includes('## C47.') && !k.includes('### 50-4.') === false);
