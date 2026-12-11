@@ -142,7 +142,7 @@ SP Author는 아래를 함께 보고 단계를 정한다. 어느 하나라도 �
 
 ## 9. 구현 현황 — 정직한 경계
 
-이번 변경에는 **문서와 SP-AUTHOR·자동화 문서의 문구만** 포함된다. 다음은 코드로 구현되지 않았다.
+처음 설계 변경은 문서와 SP-AUTHOR·자동화 문서 문구뿐이었고, 2026-12-11 에 아래 취소선 항목을 1차 구현했다. 취소선이 없는 항목과 각 항목의 한계는 구현되지 않았다.
 
 1. ~~보고 경로~~ — **구현됨(2026-12-11)**: `POST /sp-author/queue` 가 `signal_source=conversation_learning` 을 받아 형식·익명화·직원 확인·지시문·개인정보 검사(`src/worker/sp-diffusion-core.js` `validateReport`)를 통과한 항목만 큐에 둔다(거절은 422). 항상 사전 검토(high). 큐 스키마(PocketBase)는 바꾸지 않고 요약 JSON 을 기존 `source_conversation` 칸에 담았다. 워커 경로 자체(PB 저장)는 실환경에서 시험하지 못했다.
 2. 대화에서 학습 후보를 뽑는 **부서 SP 쪽 절차와 익명화 처리기** — 미구현. 현재는 보고 형식과 서두 문구(`prompts/DEPT-SP-LEARNING-HEADER_v1_0.md`)만 있고, 모델이 의도대로 보고를 만드는지는 검증하지 않았다.
