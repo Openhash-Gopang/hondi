@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 17:59 KST · 기준 커밋 7784d9bf7
+- 갱신: 2026-12-11 18:02 KST · 기준 커밋 64d09c122
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 Merge pull request #1612 from Openhash-Gopang/doc-form-import-select-all
+- 2026-12-11 서식 일괄 등록 페이지: 대기 전부 선택 단추
 - 2026-12-11 Merge pull request #1611 from Openhash-Gopang/doc-form-admin-no-daily-limit
 - 2026-12-11 서식 DB: 운영자(DOC_FORM_ADMINS)는 하루 20건 저장 한도에서 제외
 - 2026-12-11 Merge pull request #1609 from Openhash-Gopang/agency-duties-minify
@@ -42,8 +44,6 @@
 - 2026-12-11 feat(나비웹): 피부양자 신고·건축과 통화 시나리오와 확산 보강
 - 2026-12-11 feat(sp-author): 표본 수 결정·프로필 반영·묶음 승인 화면
 - 2026-12-11 feat(sp-author): 대화 학습 보고·확산 계획·원장·승인·되돌리기 1차 구현
-- 2026-12-11 docs: AI 정부 시·군·구 부서 반영 범위 갱신(211곳)
-- 2026-12-11 fix(ai-gov): 세종 단일 항목 제거(테스트 실패 해소)·보류 기록
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
