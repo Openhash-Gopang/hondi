@@ -29,14 +29,16 @@ const JOBS = [
   ['SP_accountant', 'SP_accountant_v1_11.md', 'SP_accountant_v1_10.md', 'v1.11'],
 ];
 
-describe('SP_EXPERT_BASE v1.3 §3-B', () => {
-  const base = read('prompts/SP_EXPERT_BASE_v1_3.md');
-  it('카탈로그가 v1.3을 가리키고 직전 버전 파일이 보존된다', () => {
-    assert.equal(catalog.SP_EXPERT_BASE, 'SP_EXPERT_BASE_v1_3.md');
+describe('SP_EXPERT_BASE v1.4 (§3-B 는 v1.3 에서 신설)', () => {
+  const base = read('prompts/SP_EXPERT_BASE_v1_4.md');
+  it('카탈로그가 v1.4를 가리키고 직전 버전 파일이 보존된다', () => {
+    assert.equal(catalog.SP_EXPERT_BASE, 'SP_EXPERT_BASE_v1_4.md');
+    assert.ok(existsSync(join(ROOT, 'prompts/SP_EXPERT_BASE_v1_3.md')));
     assert.ok(existsSync(join(ROOT, 'prompts/SP_EXPERT_BASE_v1_2.md')));
   });
-  it('제목 버전이 v1.3이고 변경 이력에 기록된다', () => {
-    assert.match(base.split('\n')[0], /\(SP_EXPERT_BASE\) v1\.3$/);
+  it('제목 버전이 v1.4이고 변경 이력에 v1.3·v1.4가 기록된다', () => {
+    assert.match(base.split('\n')[0], /\(SP_EXPERT_BASE\) v1\.4$/);
+    assert.match(base, /- v1\.4 \(2026-12-11/);
     assert.match(base, /- v1\.3 \(2026-10-17/);
   });
   it('§3-B 가 ⑱~㉓ 훅과 공통 절차 2개(폴백·재판단 격리)를 정의한다', () => {
@@ -96,6 +98,20 @@ for (const [key, file, prev, ver, histVer = ver, superseded = []] of JOBS) {
     });
   });
 }
+
+describe('SP_EXPERT_BASE v1.4 §0-1 절차 안내와 나비웹 도우미 호출', () => {
+  const base = read('prompts/SP_EXPERT_BASE_v1_4.md');
+  const sec = base.slice(base.indexOf('## 0-1.'), base.indexOf('## 0. 이 문서의 성격'));
+  it('절차 안내·도우미 호출 시점·비호출 경우·호출 방식·본인 단계·결과 이어받기를 정의한다', () => {
+    assert.ok(sec.length > 1200);
+    for (const w of ['처음부터 끝까지 절차대로', '다음에 할 한 가지', '조회·발급', '양식 입력', '외부 사이트에서 찾아야', '업로드', '부르지 않는 경우', 'AGENT_TASK', '호출 없이 "맡겼습니다"', '로그인', '결제', 'AC-PRO-CORE'.slice(0, 0)]) assert.ok(sec.includes(w), w);
+    assert.ok(base.includes('AC-PRO-CORE §3 ②·§8'));
+    assert.ok(/C5/.test(sec) && /§0-0/.test(sec), '상위 규칙을 완화하지 않는다');
+  });
+  it('§0-1 이 §0 앞에 있고 §0-0 뒤에 있다', () => {
+    assert.ok(base.indexOf('## 0-0.') < base.indexOf('## 0-1.') && base.indexOf('## 0-1.') < base.indexOf('## 0. 이 문서의 성격'));
+  });
+});
 
 describe('참조 일관성', () => {
   it('목록·소개 페이지와 데이터 인덱스가 새 파일명을 가리킨다(옛 직군 SP 파일명이 남지 않음)', () => {
