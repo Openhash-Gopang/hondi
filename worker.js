@@ -33,7 +33,7 @@ import { checkSenderName as _kmailCheckSenderName, effectiveSenderName as _kmail
 import { LETTER_MODE_NOTE as _KMAIL_LETTER_MODE_NOTE, letterMax as _kmailLetterMax, evaluateLetter as _kmailEvaluateLetter, buildLetterStatus as _kmailBuildLetterStatus } from './src/worker/kmail-letter.js';
 import { maskPII as _maskPII } from './src/worker/pii-mask.js';
 import { nabiComplete as _nabiComplete, toolList as _nabiTools, routeFromToolCall as _nabiRoute, NABI_BASE_PROMPT as _NABI_BASE } from './src/worker/nabi-llm.js';
-import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
+import { routeFromReply as _assistRoute, stripTags as _assistStrip, quickRoute as _assistQuick, finalizeRoute as _assistFinalize, assistNote as _assistNote, agentTaskFromReply as _assistAgentTask, callTaskFromReply as _assistCallTask, assistLines as _assistLines, withAssistContext as _assistWithCtx, docSnapshot as _assistDocSnap, docNote as _assistDocNote, docEditFromReply as _assistDocEdit, shouldCallKIntent as _assistKIntent, handoffFromReply as _assistHandoff, stripOrch as _assistStripOrch, intentRoute as _assistIntentRoute, stepsFromHandoff as _assistStepsFrom, stepsFromClient as _assistStepsClient, dispatchStep as _assistDispatchStep } from './src/worker/kmail-assist.js';
 import { makeTaskProcedureHandler } from './src/worker/task-procedure-handler.js';
 import { makeAgencyProposalHandler } from './src/worker/agency-proposal-handler.js';
 import { buildMessages as _apvMessages, parseVerdict as _apvParse, finalize as _apvFinalize, isOfficialHost as _apvOfficial } from './src/worker/agency-verify.js';
@@ -41192,7 +41192,7 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
       messages: [
         ...(universal ? [{ role: 'system', content: universal }] : []),
         { role: 'system', content: sp },
-        { role: 'system', content: _assistNote(asked, body.helper === true) + ' 현재 시각(KST): ' + nowKST },
+        { role: 'system', content: _assistNote(asked, body.helper === true, body.callable === true) + ' 현재 시각(KST): ' + nowKST },
         ...(docSnap ? [{ role: 'system', content: _assistDocNote(docSnap) }] : []),
         ...(assistSignals.length ? [...clean.slice(0, -1), { role: 'user', content: _assistWithCtx(last, assistSignals, await _assistLoadGuide()) }] : clean),
       ],
@@ -41212,7 +41212,8 @@ async function handleKmailAssist(request, env, corsHeaders, ctx) {
   }
   const editRoute = docSnap ? _assistDocEdit(reply, docSnap, last) : null;
   const agentRoute = body.helper === true ? _assistAgentTask(reply) : null;   // 2026-11-26: 화면이 도우미 연결을 알린 때만
-  const route = editRoute || agentRoute || _assistFinalize(_assistRoute(reply), last, { asked });
+  const callRoute = body.callable === true ? _assistCallTask(reply) : null;   // 2026-12-11: 화면이 전화 기능을 알린 때만
+  const route = editRoute || callRoute || agentRoute || _assistFinalize(_assistRoute(reply), last, { asked });
   return new Response(JSON.stringify({ ok: true, reply: route.type === 'ask' ? '' : _assistStrip(reply), route, via: 'ac', ..._mk }), { status: 200, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
 }
 

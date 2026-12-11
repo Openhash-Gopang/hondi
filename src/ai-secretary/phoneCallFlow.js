@@ -14,7 +14,7 @@ const SHARE_OK = ['callbackName', 'topicOnly'];   // 통화 중 말할 수 있�
 
 export function createCallFlow(deps = {}) {
   const now = deps.now || (() => new Date().toISOString());
-  const st = { state: 'idle', auth: null, phone: null, disclosed: false, turns: [], transferredTo: null, started: null, ended: null, learned: null, log: [] };
+  const st = { state: 'idle', auth: null, phone: null, disclosed: false, turns: [], transferredTo: null, started: null, ended: null, learned: null, recMeta: null, log: [] };
   const rec = (side, type, extra = {}) => { const r = { type, at: now(), ...extra }; st.log.push({ side, ...r }); if (deps.recordPdv) deps.recordPdv(side, r); };
   const need = (...ok) => { if (!ok.includes(st.state)) throw new CallError(`지금 단계(${st.state})에서는 할 수 없습니다`, 'BAD_STATE'); };
   const human = (ev) => { if (!ev || ev.by !== 'human') throw new CallError('이 단계는 사람만 할 수 있습니다', 'HUMAN_ONLY'); };
@@ -67,9 +67,18 @@ export function createCallFlow(deps = {}) {
       rec('agency', 'transcript', { dept: st.transferredTo, turns: st.turns.length });               // 부서 SP PDV: 기관의 의무 녹음 — 항상 기록
       return { recorded: true };
     },
+    // 5-2) 통화 뒤 녹음에서 뽑은 문자로 발화 기록을 바꾼다(실시간 인식보다 정확). 인식 신뢰도가 낮으면 학습에서 뺀다.
+    useRecordedTranscript(turns, meta = {}) {
+      need('ended');
+      st.turns = (turns || []).map((t) => ({ who: t.who === 'staff' ? 'staff' : 'navi', text: String(t.text || '') }));
+      st.recMeta = meta; rec('agency', 'transcribed', { turns: st.turns.length, avgConfidence: meta.avgConfidence ?? null, lowConfidence: !!meta.lowConfidence });
+      rec('user', 'transcribed', { turns: st.turns.length, lowConfidence: !!meta.lowConfidence });
+      return { turns: st.turns.length };
+    },
     // 6) 부서 SP 의 학습: 직원 발화만 추출기에 준다(사용자·나비 말은 사실 근거가 아니다). 추출 항목은 익명화·검증을 통과해야 한다. 학습 즉시 자기 갱신 + SP Author 보고.
     async learn(agencyCode, extract) {
       need('ended');
+      if (st.recMeta?.lowConfidence) { st.state = 'learned'; st.learned = { skipped: '음성 인식 신뢰도 낮음' }; return { report: null, skipped: st.learned.skipped }; }
       const staffTurns = st.turns.filter((t) => t.who === 'staff').map((t) => t.text);
       const items = await extract({ staff_turns: staffTurns, question: st.auth.questions.join(' / ') });
       const report = { request_type: 'update', signal_source: 'conversation_learning', agency_code: agencyCode, target_sp_id: agencyCode, anonymized: true, sample: { conversations: 1, staff_confirmed: staffTurns.length ? 1 : 0 }, learned: (items || []).map((i) => ({ ...i, evidence: 'staff_answer' })) };

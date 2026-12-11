@@ -94,6 +94,21 @@ export function agentTaskFromReply(text) {
   return Object.assign({ type: 'agent', slot, goal, label: '도우미 실행' }, redacted.length ? { redacted } : {});
 }
 
+// [CALL_TASK: agency=기관; dept=부서; ask=물을 것(1~5개); purpose=한 문장] → 화면이 이용자 승인 카드를 띄운다. 전화는 걸지 않는다 — 승인 뒤에 화면이 /call/start 를 부른다.
+// 번호·주민번호 같은 민감 값은 지우고 진행한다(redacted). agency 가 없으면 null.
+export function callTaskFromReply(text) {
+  const t = tagSpans(text).find((x) => x.kind === 'CALL_TASK');
+  if (!t) return null;
+  const parts = t.arg.split(/;/).map((x) => x.trim()).filter(Boolean);
+  const one = (k, n) => { const f = parts.find((x) => new RegExp('^' + k + '\\s*=', 'i').test(x)); return f ? maskPII(docClean(f.replace(/^[^=]*=/, ''), n)) : null; };
+  const kinds = new Set();
+  const take = (r) => { if (!r) return ''; r.kinds.forEach((k) => kinds.add(k)); return r.text.replace(/\(가림\)/g, ' ').replace(/\s+/g, ' ').trim(); };
+  const agency = take(one('agency', 60)), dept = take(one('dept', 60)), purpose = take(one('purpose', 120));
+  const ask = parts.filter((x) => /^ask\s*=/i.test(x)).slice(0, 5).map((x) => take(maskPII(docClean(x.replace(/^[^=]*=/, ''), 120)))).filter(Boolean);
+  if (!agency || !ask.length) return null;
+  return Object.assign({ type: 'call', agency, dept, purpose, ask, label: '기관·부서 전화' }, kinds.size ? { redacted: [...kinds] } : {});
+}
+
 export function stripTags(text) {
   let s = String(text || '');
   const sp = tagSpans(s);
@@ -195,7 +210,9 @@ const HELPER_NOTE = ' [환경] 나비웹 도우미: 호출 가능. 도우미 호
   + '지적을 받으면 변명이나 같은 말의 반복 없이 짧게 인정하고 다음에 할 일을 알려 주세요. 당신이 직접 적은 요약을 "정규화한 표준 절차"라거나 저장했다고 말하지 마세요(표준 절차는 접수가 확인된 뒤 나비웹이 남깁니다). 신고·등록·허가의 구분과 대상 여부는 확인한 근거 없이 단정하지 마세요. '
   + '신고·신청·등록·허가 같은 접수 업무의 처리 순서는 ① 표준 절차 DB 검색 ② 웹 검색을 포함한 정확한 절차 파악 ③ 사용자에게 절차 고지 ④ 절차대로 이행 ⑤ 성공한 절차를 표준 절차 DB에 등록(관리자 검토 뒤 다른 이용자에게 쓰임)이며, 나비웹과 도우미가 수행합니다. 당신은 태그를 내어 이 순서를 시작하고, 확인하지 않은 절차를 지어 먼저 안내하지 마세요.';
 
-export function assistNote(asked = 0, helper = false) {
+// 화면이 전화 기능을 알린 때만 붙는 안내(2026-12-11). AC-PRO-CORE §9 와 같은 규칙.
+const CALL_NOTE = ' [환경] 나비 전화: 호출 가능. 이용자가 특정 기관·부서(사람이 아님)에 전화해서 묻거나 요청하라고 하면 [CALL_TASK: agency=기관; dept=부서; ask=물을 것; purpose=한 문장] 태그 하나와 "전화 준비를 하겠습니다. 승인해 주세요" 한 문장만 내세요. 전화했다고 말하지 마세요. 알려 주지 않은 값은 지어내지 말고, 번호·주민등록번호는 넣지 마세요.';
+export function assistNote(asked = 0, helper = false, callable = false) {
   const base = '[나비 메인 화면] 사용자는 naviweb.kr 의 첫 화면 입력창에 쓰고 있습니다. '
     + '메일 보내기·확인·주소록·캠페인은 [GWP: kmail]. '
     + '특정 서류(신청서·소장·계약서·진단서 등)의 작성을 요청하면 분야에 맞는 서류 작성 서비스로 연결하세요 — 법률·등기·소송·계약 [GWP: navilaw], 특허·상표 [GWP: navipatent], 학교·교육 [GWP: navischool], 병원·의료 [GWP: navidoctor], 분야를 정하기 어렵거나 세무·회계 서류 [GWP: navidoc]. '
@@ -204,7 +221,7 @@ export function assistNote(asked = 0, helper = false) {
   const ask = (Number(asked) || 0) >= MAX_ASKS
     ? '이미 충분히 되물었습니다. 더 묻지 말고 가장 가능성 높은 경로로 연결하거나 직접 답하세요.'
     : '메일·서류·그냥 대화 중 무엇인지 정말 알 수 없을 때에만 짧은 확인 질문 한 문장을 쓰고 끝에 [ASK] 를 붙이세요(태그는 이것 하나만). 대화 맥락으로 판단되면 묻지 마세요.';
-  return base + ask + (helper ? HELPER_NOTE : '');
+  return base + ask + (helper ? HELPER_NOTE : '') + (callable ? CALL_NOTE : '');
 }
 
 // ── 나만의 AI 비서 점검 신호(2026-11-01) ─────────────────────────────────
