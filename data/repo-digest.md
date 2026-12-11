@@ -1,9 +1,12 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 15:23 KST · 기준 커밋 4abaeb698
+- 갱신: 2026-12-11 15:36 KST · 기준 커밋 284457304
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 나비 전화: 기관 번호 찾기(/call/find-phone) — 통화 확인 기록 → 웹 검색, 통화가 확인되면 번호 기록
+- 2026-12-11 Merge pull request #1604 from Openhash-Gopang/doc-form-import-page
+- 2026-12-11 서식 DB 일괄 등록 페이지와 지식재산처 서식 시드(208종)
 - 2026-12-11 나비 기본 처리(tools): 전화 도구 call_agency 추가 — 화면이 callable 을 알린 때만
 - 2026-12-11 Merge pull request #1602 from Openhash-Gopang/moip2026-sps
 - 2026-12-11 서류 작성 SP v1.9·지식재산처 SP: 2026 모범사례 안내 반영
@@ -41,9 +44,6 @@
 - 2026-12-11 AI 정부: 충청북도 11개 시·군 부서 이름 추가
 - 2026-12-11 AI 정부: 강원특별자치도 18개 시·군 부서 이름 추가
 - 2026-12-11 AI 정부: 경기도 시 14곳 시·군·구 부서 이름 추가 (+보류 사유)
-- 2026-12-11 Merge pull request #1574 from Openhash-Gopang/feat/expert-base-helper
-- 2026-12-11 SP_EXPERT_BASE v1.4: 절차 안내와 나비웹 도우미 호출(§0-1)을 모든 EXPERT 페르소나의 상위 규칙으로
-- 2026-12-11 expert-chat 미리 불러오기 목록 재생성(시험 문서의 갱신 명령)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
@@ -60,6 +60,7 @@
 - /pages/core-prompts.html — 핵심 프롬프트
 - /pages/dashboard.html — 대시보드
 - /pages/digit-code.html — 나비 숫자 코드
+- /pages/doc-form-import.html — 서식 DB 일괄 등록 — 지식재산처 서식
 - /pages/equity-bid-competition.html — 서비스·가격 경쟁력 분석 (시스템 테스트)
 - /pages/equity-bid-pricing.html — 요금·매출 (시스템 테스트)
 - /pages/equity-bid-scenarios.html — 점유율 시나리오 (시스템 테스트)
@@ -115,7 +116,6 @@
 - /pages/rule-of-law.html — 법치국가
 - /pages/scenario-test.html — 시나리오 테스트
 - /pages/scenarios.html — scenarios.html
-- /pages/scrivener-write.html — 서류 작성하기 — 보조 AI
 
 ## 전문가 페르소나 전용 페이지 id
 accountant-audit, accountant-due-diligence, accountant-forensic, accountant-ifrs, accountant-internal-control, accountant-ipo, accountant-nonprofit-public, accountant-restructuring, accountant-valuation, accountant, administrative-scrivener, advanced-practice-nurse, advisor, ai-assistant, appraiser, architect, chef, consent-sale, customs-broker, dental-hygienist, dental-technician, dentist, dietitian, electrical-safety-engineer, financial-planner, fire-safety-manager, gas-safety-engineer, gov-agency, hairdresser, health-educator, hondi-market, indtransform-01, indtransform-10, indtransform-56, industrial-safety-consultant, jeju-gov-automation, judicial-scrivener, k-government, k-services, klaw, labor-attorney, landscape-engineer, lawyer-administrative, lawyer-antitrust, lawyer-arbitration, lawyer-auction, lawyer-broadcasting, lawyer-civil, lawyer-collection, lawyer-commercial, lawyer-constitutional, lawyer-construction, lawyer-corporate, lawyer-criminal, lawyer-damages, lawyer-energy, lawyer-entertainment, lawyer-environmental, lawyer-execution, lawyer-expropriation, lawyer-family, lawyer-finance, lawyer-foodpharma, lawyer-government-contract, lawyer-guardianship, lawyer-immigration, lawyer-inheritance, lawyer-insolvency, lawyer-insurance, lawyer-international-arbitration, lawyer-international-relations, lawyer-international-transactions, lawyer-it, lawyer-juvenile, lawyer-legislation, lawyer-maritime, lawyer-military, lawyer-overseas-investment, lawyer-realestate, lawyer-redevelopment, lawyer-religious, lawyer-school-violence, lawyer-securities, lawyer-shipbuilding, lawyer-sports, lawyer-startup, lawyer-trade, lawyer-traffic, lawyer, loss-adjuster, marine-engineer, marine-pilot, medical-lab-technologist, midwife, naval-architect, navigation-officer, nurse, occupational-therapist, optician, paramedic, patent-attorney-bio-pharma, patent-attorney-chemistry-materials, patent-attorney-design, patent-attorney-ip-strategy, patent-attorney-it-software, patent-attorney-licensing, patent-attorney-mechanical-electrical, patent-attorney-pct-international, patent-attorney-trademark, patent-attorney-trial-litigation, patent-attorney, pharmacist, physical-therapist, physician-anesthesiology, physician-cardiothoracic, physician-dermatology, physician-emergency, physician-ent, physician-internal-medicine, physician-lab-medicine, physician-neurology, physician-nuclear-medicine, physician-obgyn, physician-occupational, physician-ophthalmology, physician-orthopedics, physician-pathology, physician-pediatrics, physician-plastic, physician-preventive, physician-psychiatry, physician-radiation-oncology, physician-radiology, physician-rehabilitation, physician-surgery, physician-urology, physician, professional-ai, professional-engineer, professor-persona, radiologic-technologist, real-estate-agent, sanitarian, security-engineer, speech-language-pathologist, sports-instructor, surveying-engineer, tax-accountant, tour-guide, traditional-medicine-doctor, translator-interpreter, usage-guide, veterinarian, weather-forecaster
