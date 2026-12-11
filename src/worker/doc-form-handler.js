@@ -64,6 +64,7 @@ export function makeDocFormHandler({ store, getPinnedPubKey, now = () => Date.no
   if (!store?.latest || !store?.append) throw new Error('makeDocFormHandler: store 필요');
   if (typeof getPinnedPubKey !== 'function') throw new Error('makeDocFormHandler: getPinnedPubKey 필요');
 
+  const adminList = env => String(env?.DOC_FORM_ADMINS || '').split(',').map(x => x.trim()).filter(Boolean);
   const str = (v, max) => typeof v === 'string' && v.trim() && v.length <= max ? v : null;
 
   async function handle(request, url, env, cors = {}) {
@@ -113,7 +114,8 @@ export function makeDocFormHandler({ store, getPinnedPubKey, now = () => Date.no
         const cur = await store.latest(keyHash);
         if (cur && cur.body_hash === bodyHash) return json({ ok: true, duplicate: true, form: pub(cur, false) }, 200, cors);
 
-        if (typeof store.countSince === 'function' && (await store.countSince(pinned, now() - DAY_MS)) >= DAILY_LIMIT) return err(429, 'RATE', `하루 ${DAILY_LIMIT}건까지 저장할 수 있습니다.`, cors);
+        const isAdmin = adminList(env).some(a => a === guid || a === pinned);   // 운영자(DOC_FORM_ADMINS)는 일일 한도에서 제외한다(2026-12-11, 서식 일괄 등록용). 보상 계산에서는 기존대로 운영자 업로드가 제외된다.
+        if (!isAdmin && typeof store.countSince === 'function' && (await store.countSince(pinned, now() - DAY_MS)) >= DAILY_LIMIT) return err(429, 'RATE', `하루 ${DAILY_LIMIT}건까지 저장할 수 있습니다.`, cors);
 
         const rec = {
           key_hash: keyHash, version: (cur ? cur.version : 0) + 1, agency: agency.trim(), name: name.trim(), form_no: formNo.trim(),
