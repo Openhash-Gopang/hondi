@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 18:28 KST · 기준 커밋 1ac7cdc10
+- 갱신: 2026-12-11 18:38 KST · 기준 커밋 1153dca68
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 Merge pull request #1614 from Openhash-Gopang/sp-form-db-lookup
+- 2026-12-11 서류 작성 SP v1.10·지식재산처 SP: 서식별 항목 목록을 서식 DB 조회로 대체 (SP 98KB→48KB, 94KB→31KB)
 - 2026-12-11 Merge pull request #1613 from Openhash-Gopang/fix/doc-form-seed-garbage
 - 2026-12-11 서식 DB 시드 본문의 HWP 변환 깨진 글자 제거, 일괄 등록 페이지는 내용이 달라진 서식을 '내용 갱신'으로 다시 저장
 - 2026-12-11 Merge pull request #1612 from Openhash-Gopang/doc-form-import-select-all
@@ -42,8 +44,6 @@
 - 2026-12-11 Merge pull request #1591 from Openhash-Gopang/kipo-sp-forms-knowledge-20261211
 - 2026-12-11 지식재산처 SP: 민원서식 지식(§2-FORMS)과 의도→서류 판단표 추가
 - 2026-12-11 feat(나비웹): 나만의 AI 비서의 기관·부서 전화 — 지시·승인·녹음·문자 추출·양쪽 SP 갱신
-- 2026-12-11 feat(나비웹): 통화 의무 녹음 반영·임계 도달 시 전국 자동 일괄 갱신
-- 2026-12-11 feat(나비웹): 피부양자 신고·건축과 통화 시나리오와 확산 보강
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
