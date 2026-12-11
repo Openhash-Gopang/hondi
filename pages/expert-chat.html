@@ -320,7 +320,7 @@ async function composeExpertPrompt() {
   jobs.push(_loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY')
     .catch(e => { throw new Error('UNIVERSAL-INTEGRITY 로드 실패: ' + e.message); }));
 
-  jobs.push(_loadSpRawByKey('UNIVERSAL-common', 'UNIVERSAL-common')
+  jobs.push(_loadSpRawByKey('UNIVERSAL-common', 'UNIVERSAL-common').then(t => applySpModules('UNIVERSAL-common', t, _modCtx))
     .catch(e => { throw new Error('UNIVERSAL-common 로드 실패: ' + e.message); }));
 
   jobs.push(_loadSpRawByKey('PROFESSIONAL-common', 'PROFESSIONAL-common')
@@ -344,7 +344,7 @@ async function composeExpertPrompt() {
   // 패턴(_composeExpertPrompt()의 "실패해도 console.warn만 남기고 계속
   // 진행" 패턴과 의도적으로 다름 — 위 2026-08-06 주석이 그 이유를 이미
   // 설명하고 있다)은 그대로 유지한다.
-  jobs.push(_loadSpRawByKey(EXPERT_BASE_KEY, 'EXPERT_BASE')
+  jobs.push(_loadSpRawByKey(EXPERT_BASE_KEY, 'EXPERT_BASE').then(t => applySpModules('SP_EXPERT_BASE', t, _modCtx))
     .catch(e => { throw new Error('EXPERT_BASE 로드 실패: ' + e.message); }));
 
   // 2026-10-14 신설 — 서류를 작성하는 직역에만 서식 SP(SP_DOC_FORM)를 EXPERT_BASE 다음에 한 번 결합한다.
