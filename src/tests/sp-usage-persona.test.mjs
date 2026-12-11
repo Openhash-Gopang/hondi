@@ -1,0 +1,33 @@
+// SP 토큰 절감 0단계 — 직역별 사용량 실측용 꼬리표가 과금 경로를 바꾸지 않고 비용 로그에만 실리는지 확인한다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const worker = fs.readFileSync(path.join(ROOT, 'worker.js'), 'utf8');
+const page = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
+
+test('worker: sp_persona는 벤더 요청에서 지워지고 비용 로그(HONDI_CHAT_COST)에만 실린다', () => {
+  assert.ok(worker.includes('delete outboundBody.sp_persona;'));
+  const uses = worker.match(/logTag: 'HONDI_CHAT_COST', extraLogFields: _logMeta/g) || [];
+  assert.equal(uses.length, 2, '스트림·비스트림 두 곳 모두 _logMeta 사용');
+  assert.ok(!/logTag: 'HONDI_CHAT_COST', extraLogFields: meta[,\s]/.test(worker), '남은 meta 직접 사용 없음');
+});
+
+test('worker: 정산·사용량 기록의 serviceId는 그대로 hondi-chat이다(과금 경로 불변)', () => {
+  const i = worker.indexOf('async function callDeepSeek');
+  const j = worker.indexOf('\nasync function ', i + 10);
+  const body = worker.slice(i, j > 0 ? j : undefined);
+  assert.ok((body.match(/serviceId: 'hondi-chat'/g) || []).length >= 4);
+  assert.ok(!/serviceId: _logMeta|serviceId: _p\b|sp_persona.*serviceId/.test(body));
+});
+
+test('전문가 대화 화면: deepseek-default 호출에만 sp_persona를 싣고, 스트림 usage를 콘솔에 남긴다', () => {
+  const m = page.match(/body: JSON\.stringify\(\{ \.\.\.reqBody, guid:[^\n]*sp_persona:[^\n]*\}\),/g) || [];
+  assert.equal(m.length, 1);
+  assert.ok(page.includes("console.info('[SP_USAGE]'"));
+  // 다른 호출 경로(legacy·relay)에는 싣지 않는다 — 임의 벤더로 나가는 본문에 모르는 필드를 넣지 않기 위해
+  assert.equal((page.match(/sp_persona/g) || []).length, 1);
+});

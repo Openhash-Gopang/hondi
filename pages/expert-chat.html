@@ -536,7 +536,7 @@ async function callExpertAI(messages, onChunk) {
         ? await fetch(`${c.baseUrl}/deepseek`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...reqBody, guid: user?.ipv6 || null, pro_session: proSession || undefined, force_flash: _embedOn() ? true : undefined }),   // 2026-11-07 서류 작성 화면은 사고 모드(pro)로 올리지 않는다
+            body: JSON.stringify({ ...reqBody, guid: user?.ipv6 || null, pro_session: proSession || undefined, force_flash: _embedOn() ? true : undefined, sp_persona: (typeof PERSONA === 'string' ? PERSONA : undefined) }),   // 2026-11-07 서류 작성 화면은 사고 모드(pro)로 올리지 않는다
           })
         : await fetch(`${RELAY_ENDPOINT}/llm/relay`, {
             method: 'POST',
@@ -552,6 +552,7 @@ async function callExpertAI(messages, onChunk) {
       await _pumpSSE(resp, (json) => {
         const delta = json.choices?.[0]?.delta?.content || '';
         if (delta) { fullText += delta; onChunk && onChunk(delta, fullText); }
+        if (json.usage) { try { window.__spUsage = { persona: (typeof PERSONA === 'string' ? PERSONA : ''), ...json.usage }; console.info('[SP_USAGE]', JSON.stringify(window.__spUsage)); } catch (eU) {} }   // 2026-12-12 SP 토큰 실측(0단계)
       });
       return fullText;
     } catch (e) {
