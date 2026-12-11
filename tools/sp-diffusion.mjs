@@ -2,7 +2,8 @@
 // SP Author 확산 절차 도구 — 설계 docs/SP-CONVERSATION-LEARNING-AND-DIFFUSION_v1_0.md §3~§7.
 //   node tools/sp-diffusion.mjs plan <report.json> [--write]      학습 보고 → 분류·단계·대상 → 원장 초안(pending_review). --write 없으면 미리보기만
 //   (plan 옵션) --force-tier T1|T2|T3 --by <이름> --reason <사유> [--audience same_unit|any]  표본이 모자라도 사람이 범위를 정한다(관할 고유·정정 이력 항목은 제외). 원장에 지정자·사유가 남는다
-//   (plan 옵션) --self-apply   출처 부서(보고한 AI)의 자기 갱신은 즉시 반영한다 — 보고한 부서가 직접 확인·근거를 가진 항목이므로. 다른 부서는 여전히 승인 뒤에만.
+//   (plan 옵션) 기본: 출처 부서의 자기 갱신은 즉시 반영(--no-self-apply 로 끔). 설명: 출처 부서(보고한 AI)의 자기 갱신은 즉시 반영한다 — 보고한 부서가 직접 확인·근거를 가진 항목이므로. 다른 부서는 여전히 승인 뒤에만.
+//   (plan --write) 임계 자동 확산: 같은 내용을 서로 다른 부서 N곳(기본 3)이 갱신·보고하면 SP Author 가 같은 종류 전국 부서에 자동으로 일괄 반영한다(원장 approvedBy=SP-Author(자동), 위험 높음·관할 고유·기관 고유·정정 이력 항목 제외). --no-fanout 으로 끈다
 //   node tools/sp-diffusion.mjs report <DF-id> <코드> <updated|failed> [--note 글]   대상 AI 가 갱신 뒤 결과를 SP Author 에 보고(§확산 결과 보고)
 //   node tools/sp-diffusion.mjs list                              원장 요약
 //   node tools/sp-diffusion.mjs summary <DF-id>                   묶음 승인용 요약(§6): 항목·범위 단계·대상 수·근거
@@ -15,7 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planDiffusion, bumpVersion, DEFAULT_CONFIG } from '../src/worker/sp-diffusion-core.js';
+import { planDiffusion, bumpVersion, DEFAULT_CONFIG, poolKey, fanoutEligible, selectTargets, buildDraft } from '../src/worker/sp-diffusion-core.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const P = {
@@ -71,7 +72,29 @@ if (cmd === 'plan') {
     const tmpl = b.drafts[1] || b.drafts[0];
     ledger.entries.push({ id, status: 'pending_review', createdAt: now(), item: { kind: b.item.kind, summary: b.item.summary, legal: b.item.legal }, tier: b.tier, why: b.why, forced: b.forced, unit: b.unit, approval: b.approval, source: b.source, group: b.group, groupSize: b.groupSize, lawAgree: b.lawAgree, note: b.note, sampleReported: report.sample, label: tmpl.label, blanks: tmpl.blanks, evidence: b.item.evidence, source_urls: b.item.source_urls || [], targets: targets.map((code) => ({ code, result: 'pending' })) });
     console.log('  원장 ' + id + ' (pending_review)');
-    if (process.argv.includes('--self-apply')) { const e = ledger.entries[ledger.entries.length - 1]; applyTo(e, e.source, true); e.sourceApplied = true; e.sourceAppliedAt = now(); console.log('  출처 부서 자기 갱신 반영: ' + e.source + ' (' + (learned.byCode[e.source].ver) + ')'); }
+    if (!process.argv.includes('--no-self-apply')) { const e = ledger.entries[ledger.entries.length - 1]; applyTo(e, e.source, true); e.sourceApplied = true; e.sourceAppliedAt = now(); console.log('  출처 부서 자기 갱신 반영: ' + e.source + ' (' + (learned.byCode[e.source].ver) + ')'); }
+  }
+  if (write && config.autoFanout !== false && !process.argv.includes('--no-fanout')) {
+    for (const b of plan.batches) {
+      if (b.tier === 'discard' || !fanoutEligible(b.item, corrections[itemKey(b.item)] || 0)) continue;
+      const own = (index.groups || []).filter((g) => g.members.includes(b.source)).sort((x, y) => x.n - y.n)[0];
+      if (!own) continue;
+      const key = poolKey(b.item, own.stem);
+      (ledger.signals ||= []);
+      if (!ledger.signals.some((s) => s.key === key && s.source === b.source)) ledger.signals.push({ key, source: b.source, at: now(), kind: b.item.kind });
+      const srcs = [...new Set(ledger.signals.filter((s) => s.key === key).map((s) => s.source))];
+      const done = ledger.entries.find((e) => e.poolKey === key && e.status === 'approved' && e.auto);
+      console.log(`  임계 집계 ${key.slice(0, 50)}: ${srcs.length}/${config.fanoutAfterUpdates}곳${done ? ' (이미 일괄 갱신됨 ' + done.id + ')' : ''}`);
+      if (srcs.length < config.fanoutAfterUpdates || done) continue;
+      const sel = selectTargets('T2', b.source, index, codes, config, {});
+      const targets = sel.targets.filter((c) => !srcs.includes(c));
+      if (!targets.length) { console.log('  일괄 갱신 대상 없음: ' + (sel.note || '')); continue; }
+      const id = nextId(); const tmpl = buildDraft(b.item, targets[0], { sourceCount: srcs.length });
+      const e = { id, status: 'approved', auto: true, poolKey: key, createdAt: now(), item: { kind: b.item.kind, summary: b.item.summary, legal: b.item.legal }, tier: 'T2', why: [`같은 내용을 ${srcs.length}곳이 갱신·보고(기준 ${config.fanoutAfterUpdates}곳) → SP Author 자동 일괄 갱신`], approval: 'detail', source: b.source, group: sel.group, groupSize: sel.groupSize, lawAgree: sel.lawAgree, unit: sel.unit, sampleReported: report.sample, label: tmpl.label, blanks: tmpl.blanks, evidence: b.item.evidence, source_urls: b.item.source_urls || [], reportedBy: srcs, targets: targets.map((code) => ({ code, result: 'pending' })), approvedBy: 'SP-Author(자동: 임계 도달)', approvedAt: now() };
+      ledger.entries.push(e);
+      for (const c of targets) { applyTo(e, c, false); const tg = e.targets.find((x) => x.code === c); tg.result = 'commanded'; tg.commandedAt = now(); }
+      console.log(`  ★ 일괄 갱신 ${id}: ${targets.length}곳 반영(대상 AI 결과 보고 대기). 되돌리기: rollback ${id} --by <이름>`);
+    }
   }
   if (write) save();
 } else if (cmd === 'list') {
