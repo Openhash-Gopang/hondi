@@ -163,6 +163,24 @@ export function trimIntegrity(text) {
   return removeRanges(lines, r);
 }
 
+
+/**
+ * 세무·회계 보조 SP(SP_tax-accounting-assistant)를 임베드 서류 작성 모드에서 쓸 때 서류 작성과 무관한 트랙·영역을 뺀다(2026-12-12, 주피터 지시 "빼세요").
+ * STEP L(사업자·사무소 연동), STEP T(절세 최적화 트랙)와 그 서류 영역(A-18·A-29), 범위 확인 필요 영역(A-8·A-20·A-23·A-31~A-38).
+ * 이 기능들은 세무·회계 화면에서 쓴다. 빠진 자리에는 안내 한 단락을 남겨, 본문의 "→ STEP L" 참조가 끊기지 않게 한다.
+ */
+export const TAX_ACCOUNTING_DOCWRITE_NOTE = '## STEP L·T (서류 작성 화면에서는 제공하지 않음)\n사업자·사무소 연동(상시 기장·기한 관리)과 절세 최적화 트랙은 이 서류 작성 화면에서 하지 않는다. 그런 요청이 오면 세무·회계 화면에서 이용하도록 한 줄로 안내하고, 이 화면에서는 서류 초안 작성만 진행한다.\n';
+export function trimTaxAccountingDocWrite(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const l2 = findSections(lines, 2, l => /^## STEP (L|T) /.test(l));
+  const l3 = findSections(lines, 3, l => /^### A-(8|18|20|23|29|3[1-8])\. /.test(l));
+  if (!l2.length) return text;
+  const first = l2[0];
+  const body = lines.map((l, k) => (k === first[0] ? TAX_ACCOUNTING_DOCWRITE_NOTE : l));
+  return removeRanges(body, [[first[0] + 1, first[1]], ...l2.slice(1), ...l3]);
+}
+
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
   return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^patent-attorney(?:-|$)/.test(k));
@@ -204,5 +222,6 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'UNIVERSAL-common') return trimUniversalCommon(text);
   if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
+  if (manifestKey === 'SP_tax-accounting-assistant' && ctx.docWrite) return trimTaxAccountingDocWrite(text);
   return text;
 }
