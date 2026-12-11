@@ -1,0 +1,119 @@
+/**
+ * ai/sp-modules.js — 공통 SP에서 "이 대화에 필요 없는 절"만 빼서 토큰을 줄인다 (2026-12-12)
+ *
+ * 원문 파일은 그대로 두고(단일 출처), 읽어 들인 본문에서 절 단위로만 뺀다. 빼는 것은 세 가지다.
+ *   1. SP_common_guardrails의 저작·유지보수용 조항(C22 개정 절차, C28 외부 모델 SP 도입 절차, C29 L1/L2/L3 저작 표준)
+ *      — SP를 쓰고 고치는 사람용이라 대화 중 모델이 따를 규칙이 아니다.
+ *   2. SP_common_guardrails C41(오케스트레이션 하위 판단 요청) — 하위 호출·자문 호출이 아닌 직접 상담에는 해당 없음.
+ *   3. SP_DOC_FORM §9-2·9-2-2·9-3(지식재산처 서식명 색인·상품류·유사상품 요지) — 변리사 계열이 아니면 쓰지 않는다.
+ *      서식 DB를 이름으로 조회하는 일반 규칙(§6, §9-1)은 모두에게 남는다.
+ *
+ * 되돌리기: 주소에 sp_full=1 을 붙이거나 localStorage 'sp_full'='1'이면 아무것도 빼지 않는다(measureFull).
+ * 순수 함수다. 코드 울타리(```) 안의 제목은 절 경계로 보지 않는다.
+ */
+
+const FENCE = /^\s*(```|~~~)/;
+
+/** 제목 줄이 `^level` 이고 matcher(line)이 참인 절을 [시작,끝) 줄 범위로 찾는다. 코드 울타리 안은 건너뛴다. */
+function findSections(lines, level, matcher) {
+  const head = new RegExp('^#{' + level + '}\\s');
+  const out = [];
+  let inFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (FENCE.test(lines[i])) { inFence = !inFence; continue; }
+    if (inFence || !head.test(lines[i]) || !matcher(lines[i])) continue;
+    let j = i + 1;
+    let f = false;
+    while (j < lines.length) {
+      if (FENCE.test(lines[j])) f = !f;
+      if (!f) {
+        const n = /^(#{1,6})\s/.exec(lines[j]);
+        if (n && n[1].length <= level) break;
+      }
+      j++;
+    }
+    out.push([i, j]);
+    i = j - 1;
+  }
+  return out;
+}
+
+function removeRanges(lines, ranges) {
+  if (!ranges.length) return lines.join('\n');
+  const drop = new Set();
+  for (const [a, b] of ranges) for (let k = a; k < b; k++) drop.add(k);
+  return lines.filter((_, k) => !drop.has(k)).join('\n');
+}
+
+export const GUARDRAIL_AUTHORING_IDS = ['C22', 'C28', 'C29'];
+export const GUARDRAIL_ORCHESTRATION_ID = 'C41';
+
+/** 공통 가드레일에서 빼는 절을 계산해 본문을 돌려준다. ctx.orchestration이 참이면 C41을 남긴다. */
+export function trimGuardrails(text, ctx = {}) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const ids = new Set(GUARDRAIL_AUTHORING_IDS);
+  if (!ctx.orchestration) ids.add(GUARDRAIL_ORCHESTRATION_ID);
+  const ranges = findSections(lines, 2, l => {
+    const m = /^## (C\d+(?:-S)?)\./.exec(l);
+    return !!m && ids.has(m[1]);
+  });
+  return removeRanges(lines, ranges);
+}
+
+/** 서류 SP에서 지식재산처 전용 절(§9-2, 9-2-2, 9-3)을 변리사 계열이 아니면 뺀다. */
+export function trimDocForm(text, ctx = {}) {
+  if (typeof text !== 'string' || !text) return text;
+  if (ctx.ip) return text;
+  const lines = text.split('\n');
+  const ranges = findSections(lines, 3, l => /^### 9-(2|2-2|3)\./.test(l));
+  if (!ranges.length) return text;
+  // §9-1이 "§9-2 색인에서 서식명을 찾는다"고 가리키므로, 빠진 자리에 안내 한 줄을 남겨 끊긴 참조가 없게 한다.
+  const out = removeRanges(lines, ranges).split('\n');
+  const at = ranges[0][0] - ranges.slice(0, 0).reduce((a, [x, y]) => a + (y - x), 0);
+  out.splice(at, 0, DOC_FORM_NON_IP_NOTE, '');
+  return out.join('\n');
+}
+
+export const DOC_FORM_NON_IP_NOTE = '### 9-2. 지식재산처 서식명 색인·상품류 구분·유사상품 요지\n이 직역에는 싣지 않았다(변리사 계열 전문가에게만 제공). 지식재산처 서식의 정확한 이름을 알면 §6-1 태그로 바로 조회하고, 모르면 이용자에게 서식 이름을 되묻거나 변리사 전문가 연결을 안내한다.';
+
+/** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
+export function isIpChain(chainKeys) {
+  return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^patent-attorney(?:-|$)/.test(k));
+}
+
+/** def 자신과 조상의 key 목록(순환·과잉 방지: 최대 6단) */
+export function chainKeysOf(def, registry) {
+  const keys = [];
+  const seen = new Set();
+  let cur = def;
+  for (let i = 0; cur && i < 6; i++) {
+    if (seen.has(cur.key)) break;
+    seen.add(cur.key);
+    keys.push(cur.key);
+    cur = cur.parentKey ? registry?.[cur.parentKey] : null;
+  }
+  return keys;
+}
+
+/** 주소의 sp_full=1 또는 localStorage 'sp_full'='1'이면 전체 원문을 쓴다. */
+export function measureFull(g = globalThis) {
+  try {
+    if (/[?&]sp_full=1(?:&|$)/.test(g?.location?.search || '')) return true;
+  } catch { /* 주소를 못 읽으면 무시 */ }
+  try {
+    if (g?.localStorage?.getItem('sp_full') === '1') return true;
+  } catch { /* 저장소를 못 읽으면 무시 */ }
+  return false;
+}
+
+/**
+ * 매니페스트 키별로 알맞은 절 제거를 적용한다. 다른 키는 그대로 돌려준다.
+ * ctx: { orchestration?: boolean, ip?: boolean, full?: boolean }
+ */
+export function applySpModules(manifestKey, text, ctx = {}) {
+  if (ctx.full) return text;
+  if (manifestKey === 'SP_common_guardrails') return trimGuardrails(text, ctx);
+  if (manifestKey === 'SP_DOC_FORM') return trimDocForm(text, ctx);
+  return text;
+}
