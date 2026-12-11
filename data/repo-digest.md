@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 06:56 KST · 기준 커밋 c465f3212
+- 갱신: 2026-12-12 07:46 KST · 기준 커밋 7bf8ad521
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1626 from Openhash-Gopang/feat/sp-lawyer-assistant-stepw-2026-12-12
+- 2026-12-12 SP 압축: 변호사 보조 SP STEP W(W-1·W-2·W-4)의 덮어쓴 옛 절차 서술 정리 + 변호사 세부분야 46개 재생성
 - 2026-12-12 Merge pull request #1625 from Openhash-Gopang/feat/sp-assistant-skip-ancestors-2026-12-12
 - 2026-12-12 SP 토큰 절감 5차: 서류 작성(embed)의 세부분야 -assistant SP는 상담용 조상 체인을 싣지 않는다
 - 2026-12-12 Merge pull request #1624 from Openhash-Gopang/feat/sp-maintainer-notes-2026-12-12
@@ -42,8 +44,6 @@
 - 2026-12-11 서식 일괄 등록 페이지: hondi.net 에서는 저장을 막고 naviweb.kr 로 안내
 - 2026-12-11 설치 안내창: 도우미 패널(iframe) 안에서는 띄우지 않는다 — 폰에서 닫을 수 없던 문제
 - 2026-12-11 나비 전화: 기관 번호 찾기(/call/find-phone) — 통화 확인 기록 → 웹 검색, 통화가 확인되면 번호 기록
-- 2026-12-11 Merge pull request #1604 from Openhash-Gopang/doc-form-import-page
-- 2026-12-11 서식 DB 일괄 등록 페이지와 지식재산처 서식 시드(208종)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
