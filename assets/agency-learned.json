@@ -1,0 +1,8 @@
+{
+ "_meta": {
+  "desc": "대상 SP 별 대화 학습·확산 항목과 버전. 확산으로 들어온 항목은 대상 부서가 직접 확인하기 전까지 미확인(confirmed:false).",
+  "build": "tools/sp-diffusion.mjs approve/rollback 만 쓴다(손으로 고치지 않는다).",
+  "ver": "버전은 v0.1 에서 시작, 승인 시 부 번호 +1."
+ },
+ "byCode": {}
+}
