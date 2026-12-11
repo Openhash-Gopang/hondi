@@ -70,6 +70,7 @@ def laws_for(code):
     elif re.search(r'(시청|군청|구청)$', n) and ('시·군·구' in k or '구·군' in k or '서귀포시' in k): ids += ['LG125', 'ORG13', 'ORD']
     elif re.search(r'(특별시청|광역시청|특별자치시청|도청|특별자치도청)$', n): ids += ['LG125', 'ORG9', 'ORD']
     elif re.search(r'(청 · 실국 아래 과|청 · 본청|청 · 실국|실국 아래 과|청 아래 국·과|^본청$|^실국$)', k) or k.endswith('· 본청') or k.endswith('실국') or k.endswith('본청'): ids += ['LG125', 'ORG9', 'ORD']
+    elif k.endswith('시·군·구 아래 과'): ids += ['LG125', 'ORG13', 'ORD']   # 구청 부서: 해당 구 행정기구 설치 조례
     elif k.endswith(' 부서') and not re.search(r'(소방|경찰)', n): ids += ['LG125', 'ORG9', 'ORD']
     # 유형별(이름 기준)
     if '자치경찰위원회' in n: ids += ['POL18', 'ORG11_2', 'POLREG']
@@ -144,8 +145,8 @@ def sido_of(code):
     m = re.match(r'do-dept:([a-z]+):', g)
     if m and m.group(1) in SLUG: return SLUG[m.group(1)]
     return None
-def sgg_item(code):
-    e = codes.get(code) or {}; n = e.get('n', '')
+def sgg_item(code, name=None):
+    e = codes.get(code) or {}; n = name or e.get('n', '')
     m = re.match(r'^(\S+)\s+(.+?)청$', n)
     if not m or m.group(1) not in SGG_SIDO: return None
     key = SGG_SIDO[m.group(1)] + m.group(2)
@@ -158,6 +159,10 @@ def sgg_item(code):
     return {'t': full + ' — 공포 ' + dt + ' (조문 확인 필요)', 'u': 'https://www.law.go.kr/자치법규/' + full.replace(' ', '')}
 def ord_item(code):
     k0 = (codes.get(code) or {}).get('k', '')
+    if k0.endswith('시·군·구 아래 과'):   # '<시도> <구> <부서>' → 그 구청의 조례
+        p = (codes.get(code) or {}).get('n', '').split(' ')
+        it = sgg_item(code, p[0] + ' ' + p[1] + '청') if len(p) >= 3 else None
+        return it if it else dict(ORD)
     if k0.endswith('시·군·구') or k0.endswith('구·군'):
         it = sgg_item(code)
         return it if it else dict(ORD)
