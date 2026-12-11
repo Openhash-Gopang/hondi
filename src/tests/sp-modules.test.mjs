@@ -168,3 +168,14 @@ test('trimGuardrails: 직역 의무 조항(C5·C6·C23·C46, 33-2·34-2·34-3)�
   for (const h of ['## C3. ', '## C8. ', '## C9. ', '## C39. ', '### C39-5. ', '### 45-5. ', '### 50-3. ']) assert.ok(t.includes(h), h);
   assert.ok(Buffer.byteLength(k) - Buffer.byteLength(t) > 15000);
 });
+
+test('trimTaxAccountingDocWrite: STEP L·T와 A-18·A-29 등은 빠지고 서류 작성 핵심은 남는다', async () => {
+  const { trimTaxAccountingDocWrite } = await import('../gopang/ai/sp-modules.js');
+  const raw = read('SP_tax-accounting-assistant');
+  const t = trimTaxAccountingDocWrite(raw);
+  for (const h of ['## STEP L ', '## STEP T ', '### A-18. ', '### A-29. ', '### A-31. ', '### A-38. ', '### A-8. ', '### A-23. ']) assert.ok(!t.includes(h), h);
+  for (const h of ['## STEP C ', '## STEP D ', '## STEP 0 ', '### A-1. ', '### A-21. ', '## 부록 B', '## §LEGAL-LIMIT', '## STEP L·T (서류 작성 화면에서는 제공하지 않음)']) assert.ok(t.includes(h), h);
+  assert.ok(B(raw) - B(t) > 40000);
+  assert.equal(applySpModules('SP_tax-accounting-assistant', raw, {}), raw);
+  assert.equal(applySpModules('SP_tax-accounting-assistant', raw, { full: true, docWrite: true }), raw);
+});
