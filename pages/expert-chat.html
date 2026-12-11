@@ -317,7 +317,7 @@ async function composeExpertPrompt() {
   const _modCtx = { orchestration: false, ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() };   // 직접 상담 경로: 하위 호출 조항(C41)과 비(非)변리사의 지식재산처 전용 절은 뺀다
   const jobs = []; // 2026-11-04: SP 계층을 동시에 받는다(순차 10.1초 → 병렬 약 2초). 조립 순서와 하드 실패 원칙은 그대로.
 
-  jobs.push(_loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY')
+  jobs.push(_loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY').then(t => applySpModules('UNIVERSAL-INTEGRITY', t, _modCtx))
     .catch(e => { throw new Error('UNIVERSAL-INTEGRITY 로드 실패: ' + e.message); }));
 
   jobs.push(_loadSpRawByKey('UNIVERSAL-common', 'UNIVERSAL-common').then(t => applySpModules('UNIVERSAL-common', t, _modCtx))
