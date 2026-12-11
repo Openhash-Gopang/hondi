@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { callTaskFromReply, stripTags } from '../../src/worker/kmail-assist.js';
+import { callTaskFromReply, stripTags, assistNote } from '../../src/worker/kmail-assist.js';
 import { resolveTarget, approvalCard, toAuthorization } from '../../src/ai-secretary/callTask.js';
 import { runCall } from '../../src/ai-secretary/callAgent.js';
 import { mockProvider, mockStt, createTelephony } from '../../src/ai-secretary/telephony.js';
@@ -50,6 +50,12 @@ test('SP v2.4 와 서버 route: [CALL_TASK] 를 해석하고 민감 값은 지�
   assert.equal(callTaskFromReply('[CALL_TASK: dept=건축과; ask=x]'), null);   // 기관이 없으면 무효
   const w = fs.readFileSync('worker.js', 'utf8');
   assert.ok(/body\.callable === true \? _assistCallTask\(reply\)/.test(w));
+});
+
+test('전화를 명시한 지시는 도우미보다 전화가 우선 — 안내문에 명시, 전화 기능이 없을 때는 붙지 않는다', () => {
+  const on = assistNote(0, true, true), off = assistNote(0, true, false);
+  assert.ok(on.includes('[CALL_TASK:') && /\[AGENT_TASK\]\)?\s*보다 이 규칙이 우선/.test(on));
+  assert.ok(!off.includes('CALL_TASK'));
 });
 
 test('대상 해석·승인 카드: 하나로 정해질 때만, 번호는 표에서만', () => {
