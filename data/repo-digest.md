@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 16:20 KST · 기준 커밋 55a509d06
+- 갱신: 2026-12-11 16:25 KST · 기준 커밋 c16225e9c
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 Merge pull request #1608 from Openhash-Gopang/cf-redeploy-doc-form-import
+- 2026-12-11 서식 일괄 등록 페이지: Cloudflare Pages 재연결 뒤 재배포
 - 2026-12-11 Merge pull request #1607 from Openhash-Gopang/doc-form-import-origin-guard
 - 2026-12-11 서식 일괄 등록 페이지: hondi.net 에서는 저장을 막고 naviweb.kr 로 안내
 - 2026-12-11 설치 안내창: 도우미 패널(iframe) 안에서는 띄우지 않는다 — 폰에서 닫을 수 없던 문제
@@ -42,8 +44,6 @@
 - 2026-12-11 feat(ai-gov): 경남 시·군 17곳 부서 반영 (창녕 보류)
 - 2026-12-11 feat(aigov): 경북 시·군 21곳 부서 반영 (문경 보류)
 - 2026-12-11 feat(aigov): 전남 시·군 20곳 부서 반영 (여수·담양 보류)
-- 2026-12-11 feat(aigov): 전북특별자치도 시·군 13곳 부서 반영 (진안 보류)
-- 2026-12-11 AI 정부: 충청남도 15개 시·군 부서 이름 추가
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
