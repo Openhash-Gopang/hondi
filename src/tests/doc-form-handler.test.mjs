@@ -27,10 +27,10 @@ async function setup() {
   const w = await wallet(); const store = memStore();
   const h = makeDocFormHandler({ store, getPinnedPubKey: async (e, g) => (g === 'g1' ? w.pub : null), now: () => NOW });
   const call = async (path, body, method, env = {}) => { const [r, u] = req(path, body, method); const res = await h.handle(r, u, env); return { status: res.status, j: await res.json() }; };
-  const save = async (over = {}, ts = NOW) => {
+  const save = async (over = {}, ts = NOW, env = {}) => {
     const d = { agency: '대법원', name: '이혼 소장', form_no: '', form_class: 'A', body: '# 소장\n원고: ____\n피고: ____', source: 'user_attached', consent: true, guid: 'g1', ts, ...over };
     d.sig = await w.sign(saveMessage(d.agency, d.name, d.form_no ?? '', d.ts, await sha256Hex(normBody(d.body))));
-    return call('/doc-form/save', d);
+    return call('/doc-form/save', d, undefined, env);
   };
   return { w, store, call, save };
 }
@@ -69,6 +69,13 @@ describe('서식 DB — 저장', () => {
     const { save } = await setup();
     for (let i = 0; i < 20; i++) assert.equal((await save({ name: 'n' + i })).status, 200);
     assert.equal((await save({ name: 'over' })).status, 429);
+  });
+  it('운영자(DOC_FORM_ADMINS)는 일일 한도에서 제외, 다른 계정은 그대로 429', async () => {
+    const { save } = await setup();
+    for (let i = 0; i < 25; i++) assert.equal((await save({ name: 'a' + i }, NOW, { DOC_FORM_ADMINS: 'g1' })).status, 200);
+    const s2 = await setup();
+    for (let i = 0; i < 20; i++) await s2.save({ name: 'b' + i }, NOW, { DOC_FORM_ADMINS: 'other' });
+    assert.equal((await s2.save({ name: 'over' }, NOW, { DOC_FORM_ADMINS: 'other' })).status, 429);
   });
 });
 
