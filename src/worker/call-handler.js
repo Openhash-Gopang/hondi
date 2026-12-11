@@ -65,7 +65,7 @@ export async function handleCallTwiml(request, env) {
   const params = await formParams(request); const id = sid(request.url);
   if (!(await verified(request, env, params)) || !id) return new Response('forbidden', { status: 403 });
   const s = await kget(env, 's:' + id); if (!s) return twiml(say('세션을 찾지 못했습니다.') + '<Hangup/>');
-  s.state = 'in_call'; s.said = [AI_DISCLOSURE.replace('{user}', s.auth.userName) + ' 시험 통화입니다.']; await kput(env, 's:' + id, s);
+  s.state = 'in_call'; s.said = [AI_DISCLOSURE.replace('{user}', s.auth.userName) + (s.auth.live ? '' : ' 시험 통화입니다.')]; await kput(env, 's:' + id, s);
   s.said = s.said || []; const first = await defaultPolicy(env)({ auth: s.auth, state: 'at_reception', askedCount: 0, answered: [], receptionTurns: 0, deptName: s.auth.deptName, direct: true, turns: [{ who: 'navi', text: s.said[0] }] });
   if (first.answered) s.answered = first.answered;
   s.said.push(first.say); await kput(env, 's:' + id, s);
