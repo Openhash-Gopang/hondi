@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 06:35 KST · 기준 커밋 2b08a6fbc
+- 갱신: 2026-12-12 06:43 KST · 기준 커밋 339c96251
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1623 from Openhash-Gopang/feat/sp-guardrail-nonfunctional-2026-12-12
+- 2026-12-12 SP 토큰 절감 3차: 기능과 무관한 추론·문체 가드레일 조항 제외 (sp_full=1이면 원문)
 - 2026-12-12 Merge pull request #1622 from Openhash-Gopang/feat/sp-cache-two-blocks-2026-12-12
 - 2026-12-12 캐시 2블록 분할: 공통부(INTEGRITY·common·PROFESSIONAL·가드레일)와 직역부를 각각 캐시 블록으로
 - 2026-12-12 Merge pull request #1621 from Openhash-Gopang/feat/sp-trim-common-authoring-2026-12-12
@@ -42,8 +44,6 @@
 - 2026-12-11 Merge pull request #1602 from Openhash-Gopang/moip2026-sps
 - 2026-12-11 서류 작성 SP v1.9·지식재산처 SP: 2026 모범사례 안내 반영
 - 2026-12-11 Merge pull request #1601 from Openhash-Gopang/sagyejip-sps
-- 2026-12-11 서류 작성 SP v1.8·지식재산처 SP: 2022 표준사례집 상표 편 기재요령
-- 2026-12-11 fix(나비웹): 전화를 명시한 지시는 도우미보다 전화(CALL_TASK)가 우선
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
