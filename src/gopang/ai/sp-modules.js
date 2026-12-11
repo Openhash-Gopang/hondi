@@ -60,6 +60,15 @@ export const GUARDRAIL_REASONING_IDS = [
   'C24', 'C25', 'C26', 'C27', 'C31', 'C35', 'C36', 'C37', 'C38', 'C47',
 ];
 
+/**
+ * 직역 의무·소비자 고지 조항(2026-12-12 주피터 지시: "LLM 자체가 안전 가드를 발휘하므로 안전 가드를 모두 삭제").
+ * C5(고위험행위 전속), C6(응급 우선), C23(강제 소비자 경고문), C46(직종별 위해 강도)과 ### 33-2·34-2·34-3을 뺀다.
+ * 코드가 읽는 C39(전문가 연결 태그)와 출력 규약(C8·C9·C45-5·C50-3)·출처 정직성(C3)은 남긴다.
+ * ctx.keepDuties가 참이면 원문 그대로 둔다. 빠진 자리에는 DUTY_NOTE 한 단락을 남긴다.
+ */
+export const GUARDRAIL_DUTY_IDS = ['C5', 'C6', 'C23', 'C46'];
+export const DUTY_NOTE = '## C5·C6·C23·C46 (요지)\n전문가 전속 행위(대리 제출·서명·접수·최종 결정)는 하지 않고 서류 작성·정리까지만 돕는다. 처방·투약·시술의 최종 결정문은 쓰지 않는다. 생명·신체 위급 상황이면 먼저 119 등 긴급 연락을 안내하고 필요하면 인간 전문가 연결(C39)로 넘긴다. 확인되지 않은 사실은 "확인 필요"로 표시한다.\n';
+
 /** 공통 가드레일에서 빼는 절을 계산해 본문을 돌려준다. ctx.orchestration이 참이면 C41을 남긴다. */
 export function trimGuardrails(text, ctx = {}) {
   if (typeof text !== 'string' || !text) return text;
@@ -74,7 +83,15 @@ export function trimGuardrails(text, ctx = {}) {
   if (!ctx.keepReasoning) ranges.push(...findSections(lines, 3, l => /^### 50-4\./.test(l)));
   // 유지보수 서술: C44-0(원칙 이관 경위)·C44-3(반영 현황), C43-1(도입 배경). 규칙이 아니라 경위 설명이다.
   ranges.push(...findSections(lines, 3, l => /^### (44-0|44-3|43-1)\.\s/.test(l)));
-  return removeRanges(lines, ranges);
+  if (ctx.keepDuties) return removeRanges(lines, ranges);
+  const duty = [
+    ...findSections(lines, 2, l => { const m = /^## (C\d+)\./.exec(l); return !!m && GUARDRAIL_DUTY_IDS.includes(m[1]); }),
+    ...findSections(lines, 3, l => /^### (33-2|34-2|34-3)\.\s/.test(l)),
+  ];
+  if (!duty.length) return removeRanges(lines, ranges);
+  const first = duty.reduce((m, r) => (r[0] < m[0] ? r : m));
+  const body = lines.map((l, k) => (k === first[0] ? DUTY_NOTE : l));
+  return removeRanges(body, [...ranges, ...duty.filter(r => r !== first), [first[0] + 1, first[1]]]);
 }
 
 /** 서류 SP에서 지식재산처 전용 절(§9-2, 9-2-2, 9-3)을 변리사 계열이 아니면 뺀다. */
