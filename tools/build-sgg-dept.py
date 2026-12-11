@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CP = os.path.join(ROOT, 'assets/agency-codes.json')
 DP = os.path.join(ROOT, 'assets/agency-duties.json')
 DATA = json.load(open(os.path.join(ROOT, 'tools/region-data/sgg-dept.json'), encoding='utf-8'))
-REGION_PRE = {'서울특별시': '099401', '부산광역시': '099300', '대전광역시': '099404', '울산광역시': '099405', '인천광역시': '099402'}   # 임시 번호 접두(서울=build_region_directories.py 의 지역 번호, 부산=기존 부산 목록의 접두)
+REGION_PRE = {'서울특별시': '099401', '부산광역시': '099300', '대전광역시': '099404', '울산광역시': '099405', '인천광역시': '099402', '전남광주통합특별시': '099407'}   # 임시 번호 접두(서울=build_region_directories.py 의 지역 번호, 부산=기존 부산 목록의 접두)
 
 # 이름 어간 → 일반적으로 이런 일을 하는 부서라는 짧은 설명(유추). 없는 어간은 아래 기본 문구를 쓴다.
 STEM = {
