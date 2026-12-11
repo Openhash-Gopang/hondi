@@ -1,9 +1,10 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 15:16 KST · 기준 커밋 1d964bf09
+- 갱신: 2026-12-11 15:23 KST · 기준 커밋 4abaeb698
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 나비 기본 처리(tools): 전화 도구 call_agency 추가 — 화면이 callable 을 알린 때만
 - 2026-12-11 Merge pull request #1602 from Openhash-Gopang/moip2026-sps
 - 2026-12-11 서류 작성 SP v1.9·지식재산처 SP: 2026 모범사례 안내 반영
 - 2026-12-11 Merge pull request #1601 from Openhash-Gopang/sagyejip-sps
@@ -43,7 +44,6 @@
 - 2026-12-11 Merge pull request #1574 from Openhash-Gopang/feat/expert-base-helper
 - 2026-12-11 SP_EXPERT_BASE v1.4: 절차 안내와 나비웹 도우미 호출(§0-1)을 모든 EXPERT 페르소나의 상위 규칙으로
 - 2026-12-11 expert-chat 미리 불러오기 목록 재생성(시험 문서의 갱신 명령)
-- 2026-12-11 시·군·구 부서: 경기 9개 시 추가(수원·성남·고양·용인·부천·안산·남양주·화성·평택)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
