@@ -149,7 +149,7 @@ export async function _composeExpertPrompt(def) {
   } catch (e) { console.warn('[Expert] CONTROL-TOWER-PRINCIPLE 로드 실패:', e.message); }
 
   try {
-    parts.push(await _loadSpRawByKey('UNIVERSAL-common', 'UNIVERSAL-common'));
+    parts.push(applySpModules('UNIVERSAL-common', await _loadSpRawByKey('UNIVERSAL-common', 'UNIVERSAL-common'), { full: measureFull() }));
   } catch (e) { console.warn('[Expert] UNIVERSAL-common 로드 실패:', e.message); }
 
   try {
@@ -173,7 +173,7 @@ export async function _composeExpertPrompt(def) {
   // 한 번만 결합한다 — H2(캐시 프리픽스 고정) 순서를 지키기 위해 이
   // 위치를 벗어나면 안 된다.
   try {
-    parts.push(await _loadSpRawByKey(EXPERT_BASE_KEY, 'EXPERT_BASE'));
+    parts.push(applySpModules('SP_EXPERT_BASE', await _loadSpRawByKey(EXPERT_BASE_KEY, 'EXPERT_BASE'), { full: measureFull() }));
   } catch (e) { console.warn('[Expert] EXPERT_BASE 로드 실패:', e.message); }
 
   // 서식 SP(SP-COMMON-07, 2026-10-14 신설) — 서류 초안을 작성하는 페르소나에만

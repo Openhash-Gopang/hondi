@@ -92,3 +92,29 @@ test('연결: 직접 상담 경로는 C41을 빼고, 하위 호출·자문 경�
   assert.ok(sess.includes("{ orchestration: true, full: measureFull() }"));
   assert.ok(sess.includes("applySpModules(DOC_FORM_KEY"));
 });
+
+import { trimUniversalCommon, trimExpertBase } from '../gopang/ai/sp-modules.js';
+
+test('UNIVERSAL-common: U0-3·U9·U10·U12·U15-2만 빠지고 처리되는 태그 절은 남는다', () => {
+  const t = trimUniversalCommon(read('UNIVERSAL-common'));
+  for (const gone of ['## U0-3.', '## U9.', '## U10.', '## U12.', '### U15-2.']) assert.ok(!t.includes(gone), gone);
+  for (const kept of ['## U0.', '## U0-1.', '## U7.', '### U7-3.', '## U8.', '## U11.', '## U13.', '## U14.', '## U15.', '### U15-3.', '### U15-5.', 'PDV_REQUEST', 'PDV_HISTORY_REQUEST']) assert.ok(t.includes(kept), kept);
+  const full = read('UNIVERSAL-common');
+  assert.ok(B(full) - B(t) > 15000 && B(full) - B(t) < 20000, String(B(full) - B(t)));
+  assert.equal(trimUniversalCommon(t), t);
+});
+
+test('EXPERT_BASE: §0·§3·§5·§6·§7이 빠지고 §0-0·§0-1·§1·§2·§3-B·§5-1은 남는다', () => {
+  const full = read('SP_EXPERT_BASE');
+  const t = trimExpertBase(full);
+  for (const gone of ['## 0. ', '## 3. ', '## 5. ', '## 6. ', '## 7. ']) assert.ok(!t.includes('\n' + gone), gone);
+  for (const kept of ['## 0-0.', '## 0-1.', '## 1. ', '## 2. ', '## 3-B.', '## 1-2-A.', '## 1-2-B.', '## 5-1.', 'CONSULT_SPECIALIST']) assert.ok(t.includes(kept), kept);
+  assert.ok(B(full) - B(t) > 10000 && B(full) - B(t) < 14000, String(B(full) - B(t)));
+});
+
+test('applySpModules: 새 키 연결, full이면 원문 그대로', () => {
+  const u = read('UNIVERSAL-common');
+  assert.notEqual(applySpModules('UNIVERSAL-common', u, {}), u);
+  assert.equal(applySpModules('UNIVERSAL-common', u, { full: true }), u);
+  assert.notEqual(applySpModules('SP_EXPERT_BASE', read('SP_EXPERT_BASE'), {}), read('SP_EXPERT_BASE'));
+});

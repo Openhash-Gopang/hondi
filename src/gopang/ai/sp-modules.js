@@ -77,6 +77,26 @@ export function trimDocForm(text, ctx = {}) {
 
 export const DOC_FORM_NON_IP_NOTE = '### 9-2. 지식재산처 서식명 색인·상품류 구분·유사상품 요지\n이 직역에는 싣지 않았다(변리사 계열 전문가에게만 제공). 지식재산처 서식의 정확한 이름을 알면 §6-1 태그로 바로 조회하고, 모르면 이용자에게 서식 이름을 되묻거나 변리사 전문가 연결을 안내한다.';
 
+/**
+ * UNIVERSAL-common에서 전문가 대화 경로가 처리하지 않는 절을 뺀다(2026-12-12).
+ *   U0-3(기관 인스턴스 데이터 보정), U9(SP_CALL), U10(DEPT_TASK_REQUEST), U12(PDV_SAVE_REQUEST), U15-2(서류를 요청하는 쪽 규칙).
+ * 전문가 화면·하위 호출 경로에는 SP_CALL·DEPT_TASK_REQUEST·PDV_SAVE_REQUEST를 처리하는 코드가 없다.
+ */
+export function trimUniversalCommon(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const r2 = findSections(lines, 2, l => /^## U(0-3|9|10|12)\./.test(l));
+  const r3 = findSections(lines, 3, l => /^### U15-2\./.test(l));
+  return removeRanges(lines, [...r2, ...r3]);
+}
+
+/** EXPERT_BASE에서 저작자용 설명·설계 메모(§0, §3, §5, §6, §7)를 뺀다(2026-12-12). §3-B·§5-1·§2는 남긴다. */
+export function trimExpertBase(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  return removeRanges(lines, findSections(lines, 2, l => /^## (0|3|5|6|7)\. /.test(l)));
+}
+
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
   return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^patent-attorney(?:-|$)/.test(k));
@@ -115,5 +135,7 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (ctx.full) return text;
   if (manifestKey === 'SP_common_guardrails') return trimGuardrails(text, ctx);
   if (manifestKey === 'SP_DOC_FORM') return trimDocForm(text, ctx);
+  if (manifestKey === 'UNIVERSAL-common') return trimUniversalCommon(text);
+  if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text);
   return text;
 }
