@@ -30,7 +30,7 @@ test('시·군·구 부서: 자료의 모든 부서가 번호·업무 정보를 
 });
 
 test('시·군·구 부서: 확정하지 못한 구는 pending 에 이유와 함께 있다', () => {
-  assert.ok(data.pending['서울특별시 동작구']);
+  for (const [k, why] of Object.entries(data.pending)) assert.ok(k && typeof why === 'string' && why.length > 5);
 });
 
 test('시·군·구 부서: 건축과가 있는 구는 한 묶음으로 묶인다', () => {
