@@ -356,7 +356,12 @@ async function composeExpertPrompt() {
     jobs.push(_loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM').then(t => applySpModules(DOC_FORM_KEY, t, _modCtx)).catch(e => { console.warn('[Expert] DOC_FORM 로드 실패:', e.message); return null; }));
   }
 
-  if (def.parentKey) {
+  // 2026-12-12 SP 토큰 절감: 서류 작성(embed)에서 쓰는 세부분야 -assistant SP는 scripts/gen-assistant-child-sp.py가
+  // 부모 SP_<상위>-assistant 전체를 그대로 펼쳐 만든 자기완결 문서다(88개 전수 확인). 거기에 상담용 부모 SP를 또 싣는 것은
+  // 같은 역할의 두 번째 사본이라 변호사 계열은 요청마다 약 44KB, 전체 평균 약 33KB가 겹친다 — 펼친 자식이면 조상 체인을 싣지 않는다.
+  // 되돌리기: sp_full=1.
+  const _flatAssistantLeaf = !_modCtx.full && _embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA) && !!def.parentKey;
+  if (def.parentKey && !_flatAssistantLeaf) {
     // 2026-09-04 수정(사고실험으로 발견한 결함 시정) — 예전엔 "부모의
     // 부모까지는 안 실음(3단까지만 규정)"으로 하드코딩돼 있어서, 교수
     // 세부전공처럼 3단(교수→중계열→소계열) 이상인 174개 페르소나가
