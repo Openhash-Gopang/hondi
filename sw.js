@@ -3,7 +3,7 @@
 // PWA 오프라인 지원 + 캐시 전략
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME    = 'gopang-20261211-093822-1153dca68';
+const CACHE_NAME    = 'gopang-20261211-204132-5df9157dc';
 // 2026-09-14 — 이 값은 이제 수동으로 관리하지 않는다. main에 머지될
 // 때마다 .github/workflows/bump-app-version.yml이 version.json과
 // 동일한 값으로 자동 동기화한다(설정 패널 "최신 버전으로 갱신"이 실제
