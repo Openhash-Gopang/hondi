@@ -14,10 +14,10 @@ const read = key => stripSpHistory(fs.readFileSync(path.join(PROMPTS, catalog[ke
 const B = s => Buffer.byteLength(s);
 
 test('가드레일: 저작용(C22·C28·C29)은 항상, C41은 하위 호출이 아닐 때 빠진다', () => {
-  const src = ['# 머리', '## C21. 등급', '남는다', '## C22. 개정', '```', '## 가짜 제목', '```', '빠진다', '## C23. 경고문', '남는다2', '## C41. 하위 호출', '조건부', '## C42. 첨부', '남는다3', ''].join('\n');
+  const src = ['# 머리', '## C23. 경고문A', '남는다', '## C22. 개정', '```', '## 가짜 제목', '```', '빠진다', '## C23. 경고문', '남는다2', '## C41. 하위 호출', '조건부', '## C42. 첨부', '남는다3', ''].join('\n');
   const direct = trimGuardrails(src, {});
   assert.ok(!direct.includes('C22') && !direct.includes('가짜 제목') && !direct.includes('C41'));
-  assert.ok(direct.includes('## C21.') && direct.includes('## C23.') && direct.includes('## C42.') && direct.includes('남는다3'));
+  assert.ok(direct.includes('## C23. 경고문A') && direct.includes('## C23.') && direct.includes('## C42.') && direct.includes('남는다3'));
   const orch = trimGuardrails(src, { orchestration: true });
   assert.ok(orch.includes('## C41.') && !orch.includes('## C22.'));
 });
@@ -117,4 +117,15 @@ test('applySpModules: 새 키 연결, full이면 원문 그대로', () => {
   assert.notEqual(applySpModules('UNIVERSAL-common', u, {}), u);
   assert.equal(applySpModules('UNIVERSAL-common', u, { full: true }), u);
   assert.notEqual(applySpModules('SP_EXPERT_BASE', read('SP_EXPERT_BASE'), {}), read('SP_EXPERT_BASE'));
+});
+
+test('가드레일: 추론·문체 조항은 빠지고 태그·안전·연결 조항은 남으며, keepReasoning이면 복원', () => {
+  const g = read('SP_common_guardrails');
+  const t = trimGuardrails(g, {});
+  for (const id of ['C17', 'C19', 'C21', 'C35', 'C47', 'C16-S']) assert.ok(!t.includes('## ' + id + '.'), id);
+  for (const id of ['C5', 'C6', 'C9', 'C23', 'C30', 'C34', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(t.includes('## ' + id + '.'), id);
+  assert.ok(t.includes('[NEXT_STEP:') && !t.includes('### 50-4.'));
+  const k = trimGuardrails(g, { keepReasoning: true });
+  assert.ok(k.includes('## C17.') && k.includes('## C47.') && !k.includes('### 50-4.') === false);
+  assert.ok(B(g) - B(t) > 40000, String(B(g) - B(t)));
 });
