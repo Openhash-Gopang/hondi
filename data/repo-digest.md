@@ -1,9 +1,12 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 07:57 KST · 기준 커밋 fe0864ab0
+- 갱신: 2026-12-12 08:02 KST · 기준 커밋 ee1d39241
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1630 from Openhash-Gopang/feat/sp-duty-guardrails-2026-12-12
+- 2026-12-12 SP: 직역 의무·소비자 고지 가드레일(C5·C6·C23·C46, 33-2·34-2·34-3) 제외하고 요지 한 단락만 남김
+- 2026-12-12 대화창: 법원 SP의 [COURT_AGENT] 태그를 읽어 호스트로 올린다(나비웹 도우미 호출)
 - 2026-12-12 Merge pull request #1628 from Openhash-Gopang/feat/sp-eb-docwrite-2026-12-12
 - 2026-12-12 SP: 임베드 서류 작성 모드에서 EXPERT_BASE 상담용 절(§1,§1-2-A/B,§5-1)과 변경 이력 제외
 - 2026-12-12 Merge pull request #1627 from Openhash-Gopang/fix/sp-restore-output-check-2026-12-12
@@ -41,9 +44,6 @@
 - 2026-12-11 Merge pull request #1611 from Openhash-Gopang/doc-form-admin-no-daily-limit
 - 2026-12-11 서식 DB: 운영자(DOC_FORM_ADMINS)는 하루 20건 저장 한도에서 제외
 - 2026-12-11 Merge pull request #1609 from Openhash-Gopang/agency-duties-minify
-- 2026-12-11 agency-duties.json 압축 저장(26.1→22.8 MiB) — Cloudflare Pages 25 MiB 한도 초과로 배포가 막힘, 생성 도구도 압축 형식으로
-- 2026-12-11 Merge pull request #1608 from Openhash-Gopang/cf-redeploy-doc-form-import
-- 2026-12-11 서식 일괄 등록 페이지: Cloudflare Pages 재연결 뒤 재배포
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
