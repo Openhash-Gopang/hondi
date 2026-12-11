@@ -114,9 +114,9 @@ describe('화면 배선(정적)', () => {
   });
   it('SP_DOC_FORM v1.5: 카탈로그가 가리키고, 보상 문구는 단정하지 않는다', () => {
     const cat = JSON.parse(read('prompts/sp-catalog.json'));
-    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_6.md');
-    const sp = read('prompts/SP_DOC_FORM_v1_6.md');
-    assert.match(sp.split('\n')[0], /v1\.6/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
+    assert.equal(cat.SP_DOC_FORM, 'SP_DOC_FORM_v1_7.md');
+    const sp = read('prompts/SP_DOC_FORM_v1_7.md');
+    assert.match(sp.split('\n')[0], /v1\.7/); assert.match(sp, /### 8-5\./); assert.match(sp, /### 8-6\./);
     assert.match(sp, /보장되지 않습니다/); assert.match(sp, /받게 됩니다.가 아니라/);
     assert.ok(!/GDC를 받으려면|보상을 받으려면 저장/.test(sp), '보상을 저장의 이유로 내세우지 않는다');
     assert.match(sp, /## 9\. 서식 목록/); assert.match(sp, /\*\*상표등록출원서\*\* \(상표 3/); assert.match(sp, /\*\*디자인 도면\*\*/); assert.match(sp, /제45류:/);   // v1.5: 지식재산처 서식 목록
