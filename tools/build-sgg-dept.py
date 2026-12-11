@@ -4,7 +4,7 @@
 규칙(나비웹 방침)
 - 부서 이름과 소속 국은 해당 자치단체 누리집에서 읽은 것만 적는다(출처 주소·수집일은 자료 파일에 있다).
 - 업무 내용은 확인하지 못했으므로 상태는 inferred(이름으로 유추한 일반 설명)이고, 해당 부서가 직접 수정한다.
-- 번호는 임시 번호 0994RRNNNN(RR=지역 번호, 서울=01)이다. 같은 (이름, 구분)이면 같은 번호를 쓴다(멱등).
+- 번호는 임시 번호 <지역 접두 6자리>NNNN 이다(서울 099401, 부산 099300). 같은 (이름, 구분)이면 같은 번호를 쓴다(멱등).
 - 법규는 tools/build-agency-law.py 가 이 구분('<지역> · 시·군·구 아래 과')에 대해 지방자치법·기구 규정·해당 구 행정기구 설치 조례를 넣는다.
 사용: python3 tools/build-sgg-dept.py [--check]
 """
@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CP = os.path.join(ROOT, 'assets/agency-codes.json')
 DP = os.path.join(ROOT, 'assets/agency-duties.json')
 DATA = json.load(open(os.path.join(ROOT, 'tools/region-data/sgg-dept.json'), encoding='utf-8'))
-REGION_IDX = {'서울특별시': 1}   # build_region_directories.py 의 REGIONS 순서와 같게 맞춘다
+REGION_PRE = {'서울특별시': '099401', '부산광역시': '099300'}   # 임시 번호 접두(서울=build_region_directories.py 의 지역 번호, 부산=기존 부산 목록의 접두)
 
 # 이름 어간 → 일반적으로 이런 일을 하는 부서라는 짧은 설명(유추). 없는 어간은 아래 기본 문구를 쓴다.
 STEM = {
@@ -85,7 +85,7 @@ codes = json.load(open(CP, encoding='utf-8'))
 duties = json.load(open(DP, encoding='utf-8'))
 made = 0; nxt_by = {}
 for region, gus in DATA['regions'].items():
-    idx = REGION_IDX[region]; pre = '0994%02d' % idx
+    pre = REGION_PRE[region]
     have = {(v['n'], v['k']): k for k, v in codes.items() if k.startswith(pre)}
     nxt = max([int(k[6:]) for k in codes if k.startswith(pre)] or [0]) + 1
     K = f'{region} · 시·군·구 아래 과'
