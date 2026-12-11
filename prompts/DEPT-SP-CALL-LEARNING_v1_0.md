@@ -7,7 +7,7 @@
 - `question`: 사용자가 알고 싶어 한 것(업무 범위 신호일 뿐 사실 근거 아님).
 
 ## 출력(JSON 배열 `learned[]`, 항목마다)
-`kind`(procedure|required_doc|faq|misconception|routing|exception), `summary`(일반화한 한두 문장, 개인·사건 식별 정보 없음), `evidence: "staff_answer"`, `legal_basis_ids`(직원이 말한 법령·조문만), `scope_hint`, `risk_hint`.
+`kind`(procedure|required_doc|faq|misconception|routing|exception), `summary`(일반화한 한두 문장, 개인·사건 식별 정보 없음), `evidence: "staff_answer"`, `legal_basis_ids`(직원이 말한 법령·조문만), `topic`(업무 이름 — 같은 업무는 어느 부서에서나 같은 말로: 예 "건축허가 신청 절차"; 서로 다른 부서의 같은 내용을 합치는 열쇠), `scope_hint`, `risk_hint`.
 
 ## 규칙
 1. 직원이 **말한 것만** 쓴다. 말하지 않은 것을 채우거나 일반 상식으로 보태지 않는다. 확신 없는 말투("아마", "보통은")는 `risk_hint: "high"` 로 낮추거나 버린다.

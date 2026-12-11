@@ -18,6 +18,9 @@ export const DEFAULT_CONFIG = {
   t2Sample: { conversations: 8, staffConfirmed: 4 },    // T2(전국 같은 종류·업무 유형)
   t3Sample: { conversations: 20, staffConfirmed: 8 },   // T3(종류 전체 공통 SP 후보)
   t2MinLawAgree: 0.8,                                   // 묶음의 근거 법령 일치율 하한
+  // 지역 부서 갱신 수가 이 값에 이르면 SP Author 가 같은 종류 전국 부서를 일괄 갱신한다(2026-12-11 주피터님 지시). 값은 SP Author 가 정한 임시 값.
+  fanoutAfterUpdates: 3,
+  autoFanout: true,
   maxTargetsT1: 50,
   maxTargetsT2: 5000,
   provisional: true,   // 조정 가능한 값이라는 뜻(운영 실측 전)
@@ -61,7 +64,7 @@ export function validateReport(r) {
     if (INJECTION.test(text)) bad.push('지시문 흔적(주입 의심)');
     if (PII.some((re) => re.test(text))) bad.push('개인 식별 정보 의심');
     if (bad.length) reasons.push(`${tag}: ${bad.join(', ')}`);
-    else items.push({ source_urls: it.source_urls || [], kind: it.kind, summary: text.trim(), evidence: it.evidence, legal: it.legal_basis_ids || [], scope_hint: it.scope_hint || 'jurisdiction_specific', risk_hint: it.risk_hint || 'high' });
+    else items.push({ source_urls: it.source_urls || [], kind: it.kind, summary: text.trim(), evidence: it.evidence, legal: it.legal_basis_ids || [], topic: typeof it.topic === 'string' ? it.topic.slice(0, 60) : '', scope_hint: it.scope_hint || 'jurisdiction_specific', risk_hint: it.risk_hint || 'high' });
   }
   // 직원 확인이 0 이면 아무것도 학습하지 않는다(SP 혼자 한 말을 다시 배우는 순환 방지, §2·§7)
   return { ok: reasons.length === 0, reasons, items: fatal ? [] : items };
@@ -181,4 +184,15 @@ export function planDiffusion(report, { index, codes, config, staffCorrections =
 export function bumpVersion(ver) {
   const m = /^v(\d+)\.(\d+)$/.exec(ver || 'v0.1');
   return m ? `v${m[1]}.${Number(m[2]) + 1}` : 'v0.2';
+}
+
+// 서로 다른 부서가 같은 내용을 갱신했는지 가르는 열쇠: 업무 유형(어간) + 종류 + (topic 또는 근거 법령 또는 요약 앞 40자).
+// 추출기가 같은 업무에 같은 topic 을 달아야 합쳐진다 — 달지 않으면 법령 근거로, 그것도 없으면 요약 앞부분으로 비교하므로 표현이 다르면 따로 센다(한계).
+export function poolKey(it, stem) {
+  const basis = it.topic || ((it.legal || []).length ? [...it.legal].sort().join(',') : it.summary.slice(0, 40));
+  return `${stem}|${it.kind}|${basis}`;
+}
+// 확산 대상이 될 수 있는 항목인가: 일반 사실이고, 기관 고유가 아니며, 위험이 높지 않고, 직원 정정 이력이 없다.
+export function fanoutEligible(it, corrections = 0) {
+  return classifyItem(it) === 'general' && it.scope_hint !== 'institution_only' && (it.risk_hint || 'high') !== 'high' && !corrections;
 }
