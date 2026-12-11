@@ -48,16 +48,29 @@ function removeRanges(lines, ranges) {
 export const GUARDRAIL_AUTHORING_IDS = ['C22', 'C28', 'C29'];
 export const GUARDRAIL_ORCHESTRATION_ID = 'C41';
 
+/**
+ * 추론·문체 지침 조항(2026-12-12 주피터 지시: "기능에 영향이 없는 가드레일을 모두 제거").
+ * 태그·화면 흐름·안전·권한 경계·인간 전문가 연결·정보수집(PDV)에 연결된 조항은 남기고,
+ * 답변을 어떻게 생각·표현할지만 말하는 조항을 뺀다. 원문 파일은 그대로다(sp_full=1이면 복원).
+ * 남는 조항이 이 번호를 가리키면 가리킬 대상이 없다 — 모델은 그 참조를 무시한다.
+ */
+export const GUARDRAIL_REASONING_IDS = [
+  'C2', 'C4', 'C7', 'C8', 'C10', 'C12', 'C14', 'C15', 'C16', 'C16-S', 'C17', 'C18', 'C19', 'C20', 'C21',
+  'C24', 'C25', 'C26', 'C27', 'C31', 'C35', 'C36', 'C37', 'C38', 'C47',
+];
+
 /** 공통 가드레일에서 빼는 절을 계산해 본문을 돌려준다. ctx.orchestration이 참이면 C41을 남긴다. */
 export function trimGuardrails(text, ctx = {}) {
   if (typeof text !== 'string' || !text) return text;
   const lines = text.split('\n');
-  const ids = new Set(GUARDRAIL_AUTHORING_IDS);
+  const ids = new Set([...GUARDRAIL_AUTHORING_IDS, ...(ctx.keepReasoning ? [] : GUARDRAIL_REASONING_IDS)]);
   if (!ctx.orchestration) ids.add(GUARDRAIL_ORCHESTRATION_ID);
   const ranges = findSections(lines, 2, l => {
     const m = /^## (C\d+(?:-S)?)\./.exec(l);
     return !!m && ids.has(m[1]);
   });
+  // C50-4는 "코드가 이 태그를 어떻게 감지하는가"를 적은 유지보수 설명이라 모델이 따를 규칙이 아니다.
+  if (!ctx.keepReasoning) ranges.push(...findSections(lines, 3, l => /^### 50-4\./.test(l)));
   return removeRanges(lines, ranges);
 }
 
