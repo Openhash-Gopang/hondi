@@ -15,6 +15,11 @@
   try { skipped = sessionStorage.getItem('navi_gate_skip') === '1'; } catch (e) {}
   var inAndroidApp = false;
   try { inAndroidApp = !!(window.NaviStore && window.NaviStore.inApp); } catch (e) {}   // 2026-12-07: 안드로이드 앱(TWA) 안에서는 설치 안내가 필요 없다
+  // 2026-12-11: 다른 화면 안에 들어 있는 나비웹(도우미 패널 = naviweb.kr/webapp 을 iframe 으로 넣은 것)에서는 설치 안내를 띄우지 않는다 —
+  //  폰에서 패널 안에 안내창이 떠 닫을 수 없었다. 설치 안내는 최상위 화면(탭) 한 곳에서만 한다.
+  var embedded = false;
+  try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+  if (embedded) return;
   if (!isMobile || standalone || skipped || inAndroidApp) return;
 
   var isIOS = /iPhone|iPad|iPod/i.test(ua);
