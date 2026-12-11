@@ -35,3 +35,8 @@ test('일괄 등록 페이지는 기존 저장 코드와 같은 지갑 서명 �
   assert.match(html, /id="consent"/);
   assert.match(html, /RATE/);
 });
+
+test('서식 DB 시드: 한글 문서(HWP) 변환 때 생기는 깨진 글자가 본문에 남아 있지 않다', () => {
+  const garbage = /[氠瑢漠杳汤捯汫捤獥灳瑣桤灧㦐Ā-˿က-႟─-╿-]/;
+  for (const f of seed) assert.ok(!garbage.test(f.body), `${f.name}: ${(f.body.match(garbage) || [''])[0]}`);
+});
