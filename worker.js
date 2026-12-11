@@ -8150,7 +8150,7 @@ async function _l1SweepPendingSettlements(env, ctx) {
 // 검색·집계용이 아니다), /usage.html의 모델별·기간별 상세 내역을
 // 위해 L1에 요청 단위로 영구 기록한다. 컬렉션 스키마는
 // pb_migrations/1784800001_created_ai_usage_log.js 참조.
-async function _l1CreateUsageLog(env, { guid, serviceId, tier, model, hitTokens, missTokens, outTokens, costKRW, billedKRW }) {
+async function _l1CreateUsageLog(env, { guid, serviceId, tier, model, hitTokens, missTokens, outTokens, costKRW, billedKRW, spPersona, sysBytes }) {
   if (!guid) return;
   try {
     const token = await _l1AdminToken(env);
@@ -8163,6 +8163,7 @@ async function _l1CreateUsageLog(env, { guid, serviceId, tier, model, hitTokens,
         out_tokens: Math.round(outTokens || 0),
         cost_krw: Math.round((costKRW || 0) * 100) / 100,
         billed_krw: Math.round((billedKRW || 0) * 100) / 100,
+        ...(spPersona ? { sp_persona: String(spPersona).slice(0, 64), sys_bytes: Math.round(sysBytes || 0) } : {}),   // 2026-12-12 SP 토큰 실측(마이그레이션 1796400008)
       }),
     });
     if (!res.ok) {
@@ -8214,6 +8215,7 @@ async function _recordAiUsage(env, ctx, {
       guid, serviceId, tier, model,
       hitTokens: usage?.prompt_cache_hit_tokens, missTokens: usage?.prompt_cache_miss_tokens,
       outTokens: usage?.completion_tokens, costKRW: bill.apiCostKRW, billedKRW: bill.billedKRW,
+      spPersona: extraLogFields?.sp_persona, sysBytes: extraLogFields?.sys_bytes,
     }),
     ...spendKeys.map(key => _klawSpendAdd(env, key, bill.billedKRW)),
   ];

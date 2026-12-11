@@ -41,3 +41,12 @@ test('worker: 이력 제거는 모델에 실리는 SP 키에만 적용되고 템
   for (const k of ['GOV-TREE-PROTOCOL', 'GOV-COMMON-OVERLAY-TEMPLATE', 'SP-PROVINCE-TEMPLATE', 'NATIONAL-SP-CORE', 'GOV-UPDATE-DIGEST', 'HUMAN-AUTHORITY-GATE-SCHEMA']) assert.ok(!keys.includes(k), k + ' 은 제외');
   assert.ok(worker.includes('_stripSpHistory(await res.text())'));
 });
+
+test('ai_usage_log: 직역·프롬프트 크기 열 마이그레이션과 기록 코드가 맞물린다(과금 필드 불변)', () => {
+  const mig = fs.readFileSync(path.join(ROOT, 'pb_migrations/1796400008_updated_ai_usage_log_sp_persona.js'), 'utf8');
+  assert.ok(mig.includes('"sp_persona"') && mig.includes('"sys_bytes"') && mig.includes('a1u5g3l0g0000n1'));
+  assert.ok(/"required": false[^}]*"name"|"name": "sp_persona", "type": "text", "required": false/.test(mig));
+  assert.ok(worker.includes('spPersona: extraLogFields?.sp_persona, sysBytes: extraLogFields?.sys_bytes'));
+  assert.ok(worker.includes('...(spPersona ? { sp_persona:'));
+  assert.ok(worker.includes("billed_krw: Math.round((billedKRW || 0) * 100) / 100,"));
+});
