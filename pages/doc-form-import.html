@@ -136,7 +136,12 @@ async function checkSaved() {
       try {
         const f = seed[i];
         const found = await findForm(WORKER, { agency: f.agency, name: f.name, formNo: f.formNo });
-        if (found) setSt(i, 'saved');
+        if (found) {
+          // 같은 서식이 이미 있어도 본문이 다르면(시드를 고친 경우) 새 버전으로 다시 저장한다
+          const nb = x => String(x == null ? '' : x).replace(/\r\n?/g, '\n').trim();
+          if (typeof found.body === 'string' && nb(found.body) !== nb(f.body)) setSt(i, 'todo', '내용 갱신');
+          else setSt(i, 'saved');
+        }
       } catch (e) { /* 조회 실패는 대기로 둔다 */ }
       done++; if (done % 20 === 0) $('msg').textContent = `확인 중… ${done}/${seed.length}`;
     }
