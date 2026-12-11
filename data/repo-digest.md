@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 05:50 KST · 기준 커밋 ec32caeff
+- 갱신: 2026-12-12 05:50 KST · 기준 커밋 89d833d72
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1619 from Openhash-Gopang/feat/usage-log-persona-col-20261212
+- 2026-12-12 ai_usage_log에 sp_persona·sys_bytes 열 추가(마이그레이션)와 기록 연결
 - 2026-12-12 Merge pull request #1618 from Openhash-Gopang/feat/sp-strip-server-20261212
 - 2026-12-12 서버가 모델에 싣는 공통 SP도 변경 이력·버전 주석 제거(허용 목록 키만)
 - 2026-12-12 Merge pull request #1617 from Openhash-Gopang/feat/sp-usage-persona-log-20261212
@@ -42,8 +44,6 @@
 - 2026-12-11 Merge pull request #1597 from Openhash-Gopang/doc-form-v16
 - 2026-12-11 서류 작성 SP v1.6·지식재산처 SP: 마드리드 국제상표 서식 추가
 - 2026-12-11 Merge pull request #1596 from Openhash-Gopang/claude/sp-kipo-forms-rest-20261211
-- 2026-12-11 지식재산처 SP §2-FORMS: 디자인 도면·별표·헤이그·등록증 서식 추가
-- 2026-12-11 Merge pull request #1595 from Openhash-Gopang/claude/sp-doc-form-kipo-list-20261211
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
