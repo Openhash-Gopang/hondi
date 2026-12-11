@@ -93,6 +93,7 @@ import { assembleGovSystemPrompt } from './src/gopang/gov/gov-router.js';
 import { resolveGovFee, extractCityCodeFromTrace } from './src/gopang/gov/gov-fee-lookup.js';
 // 2026-07-14: 레거시 별칭 안전망 — HONDI_TIER_MODELS에 없는 model이
 // 클라이언트에서 그대로 들어와도(레거시 호출 등) 여기서 한 번 더 정규화한다.
+import { handleCallTestStart, handleCallTwiml, handleCallTurn, handleCallRecording, handleCallStatus, handleCallResult } from './src/worker/call-handler.js';
 import { resolveDeepseekModel, deepseekChatText, deepseekChat } from './src/gopang/core/deepseek-client.js';
 import { draftInsteadOfSend } from './src/worker/kmail-reply-draft.js';
 import { SYSTEM_ONLY_PATHS, isSystemCaller, checkAiChatRequest } from './src/worker/system-gate.js';
@@ -15493,6 +15494,14 @@ export default {
       return handleProfileVideoUpload(request, env, corsHeaders);
     if (pathname.startsWith('/media/profile-video/') && request.method === 'GET')
       return handleMediaVideoGet(request, env, corsHeaders);
+
+    // 2026-12-11 신설 — 나비 시험 통화(이용자 본인 번호로 발신). 시작·결과는 ADMIN_ACTION_SECRET, 웹훅은 Twilio 서명. 설정이 없으면 503(CALL_NOT_CONFIGURED).
+    if (pathname === '/call/test/start' && request.method === 'POST') return handleCallTestStart(request, env, corsHeaders);
+    if (pathname === '/call/test/result' && request.method === 'POST') return handleCallResult(request, env, corsHeaders);
+    if (pathname === '/call/twiml' && request.method === 'POST') return handleCallTwiml(request, env);
+    if (pathname === '/call/turn' && request.method === 'POST') return handleCallTurn(request, env);
+    if (pathname === '/call/recording' && request.method === 'POST') return handleCallRecording(request, env);
+    if (pathname === '/call/status' && request.method === 'POST') return handleCallStatus(request, env);
 
     // 2026-09-23 신설(주피터 지시) — 프로필 음성 업로드/서빙. 사진·영상과
     // 완전히 동일한 이유로 generic startsWith('/profile')보다 먼저 체크.

@@ -196,3 +196,18 @@ AC = `prompts/AC-PRO-CORE`(SP). 서버 `src/worker/kmail-assist.js` 가 SP 가 �
 - 음성 합성·실시간 음성 인식(통화 중 상대의 말을 알아듣고 대답하기)과 `nextUtterance`·`extract`·`extractUser` 의 모델 구현. 기본 말하기는 모델 없이 질문을 차례로 읽는 대본이다.
 - 화면: 서버가 route `call` 을 내지만 승인 카드·진행 표시를 그리는 화면 코드는 이 저장소에 없다(route 를 소비하는 화면은 mail 저장소 쪽). `callable: true` 를 보내는 화면이 생겨야 켜진다.
 - 부서 쪽 즉시 갱신의 운영 경로: 지금은 CLI(`tools/sp-diffusion.mjs`)가 저장소 파일을 바꾸는 방식이라, 운영 서버에서 실시간으로 반영하려면 SP Author 큐를 받아 적용하는 작업이 필요하다.
+
+## 12. 시험 통화와 통화 정책 (2026-12-11)
+
+### 12-1. 나비의 통화 방식 (주피터님 지시: 사람처럼 합리적으로, 목적 달성이 임무)
+`src/ai-secretary/conversationPolicy.js`. 대본을 읽지 않고 모델이 이용자의 지시 의도(목적·물을 것)를 알고 상대 말에 맞춰 다음 말을 정한다. 한 번에 여러 답이 나오면 다시 묻지 않고, 모호하면 되묻고, 중요한 값은 되받아 확인하고, "잠시만요"는 기다리고, 담당이 아니면 맞는 부서를 묻고, 거절·모름이면 한 번만 다른 길을 묻고 정중히 마무리한다. 모든 답을 얻으면 끝낸다.
+코드가 지키는 선(`guardUtterance`): 사람이라고 말하지 않기, 번호·주민번호·계좌 말하지 않기, 이용자 대신 신청·접수·결제·동의 약속하지 않기, 140자 이하. 어기거나 모델이 8초 안에 답하지 못하면 대본 말하기로 되돌린다(통화가 끊기지 않게).
+
+### 12-2. 이용자 본인 번호로 시험 통화
+`src/worker/call-handler.js`(Twilio 턴 방식: 한 마디 말하고 상대 말을 인식해 웹훅으로 이어감), 경로 `/call/test/start`·`/call/twiml`·`/call/turn`·`/call/recording`·`/call/status`·`/call/test/result`.
+- 발신 대상은 환경 비밀 `CALL_TEST_TO`(이용자 본인 번호) 하나뿐이고 요청으로 번호를 받지 않는다. 번호는 저장소에 적지 않는다.
+- 시작·결과 조회는 `ADMIN_ACTION_SECRET`(사람의 승인), 웹훅은 Twilio 서명 검증.
+- 시험 통화는 dryRun: 문자 기록·이용자 쪽 갱신안·부서 쪽 보고안을 KV 에 남겨 보여 줄 뿐 PDV·SP·SP Author 에는 쓰지 않는다. 받는 사람이 건축과 직원 역할을 한다.
+- 필요한 설정(값은 Cloudflare 에 직접): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`(Twilio 에서 발신 가능한 번호), `CALL_TEST_TO`(+82 형식), `PUBLIC_BASE_URL`(워커 공개 주소), KV 바인딩 `CALL_KV`, 선택 `DEEPSEEK_API_KEY`(없으면 대본 말하기). 하나라도 없으면 503 `CALL_NOT_CONFIGURED` 와 빠진 이름을 돌려준다.
+- 실행: `POST /call/test/start` 에 `Authorization: Bearer <ADMIN_ACTION_SECRET>`, 본문 `{"asks":["…","…"]}`. 받으면 `session` 이 나오고, 통화가 끝난 뒤 `POST /call/test/result?s=<session>` 로 결과를 본다.
+- 검증하지 못한 것: 실제 Twilio 발신(이 환경에는 계정·네트워크가 없다), 한국 번호로의 발신 가능 여부와 발신번호 등록 요건, 한국어 음성(`Polly.Seoyeon`)·음성 인식 품질. 시험은 가짜 Twilio·KV 로 서명·흐름·정책·결과 조립만 확인했다.
