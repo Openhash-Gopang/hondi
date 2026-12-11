@@ -22,7 +22,12 @@ export const OUT_FILE = 'SP_docwrite_common_v1_0.md';
 
 // 층별로 뺄 h2 절(번호 정규식). 나머지는 모두 남는다.
 export const PLAN = [
-  { key: 'UNIVERSAL-INTEGRITY', title: '무결성 원칙', dropH2: [/^U1\./, /^U3\./] },
+  {
+    key: 'UNIVERSAL-INTEGRITY', title: '무결성 원칙', dropH2: [/^U1\./, /^U3\./],
+    // U0 제1공리 중 범용 비서(AC)가 정부24 안내·생태계 대안 제안·전문가 AI 호출·형제 SP 호출을 하는 항목(5, 8~11)은
+    // 서류 작성 도구에 그 경로가 없고(소개·연결·호출 금지) 직역 SP의 §LEGAL-LIMIT과 어긋나므로 뺀다. 1~4·6·7과 맺음 문단은 남긴다.
+    dropSpans: [[/^5\. \*\*정부·공공기관/, /^6\. \*\*"죄송합니다"/], [/^8\. \*\*직접 해법이 없을 때는/, /^이 원칙은 U2\(불확실 식별자 생성 차단\)와 긴장/]],
+  },
   { key: 'UNIVERSAL-common', title: '공통 원칙', dropH2: [/^U0-1\./, /^U7\./, /^U11\./, /^U13\./] },
   { key: 'PROFESSIONAL-common', title: '직역 공통', dropH2: [] },
   { key: 'SP_common_guardrails', title: '공통 가드레일', dropH2: [/^C11\./, /^C34\./, /^C40\./, /^C43\./, /^C44\./, /^C48\./] },
@@ -44,10 +49,25 @@ export function splitH2(text) {
   return parts;
 }
 
+/** [시작 정규식 줄, 끝 정규식 줄) 줄 범위를 지운다(끝 줄은 남긴다). 둘 다 없으면 오류 — 원문이 바뀌면 조용히 틀어지지 않게 한다. */
+export function dropSpans(text, spans = []) {
+  let lines = text.split('\n');
+  for (const [a, b] of spans) {
+    const i = lines.findIndex(l => a.test(l));
+    const j = i < 0 ? -1 : lines.findIndex((l, k) => k > i && b.test(l));
+    if (i < 0 || j < 0) throw new Error('dropSpans: 범위를 찾지 못함 ' + a + ' → ' + b);
+    lines = [...lines.slice(0, i), ...lines.slice(j)];
+  }
+  return lines.join('\n');
+}
+
 export function selectLayer(spec, raw) {
   const text = applySpModules(spec.key, stripSpHistory(raw), { docWrite: true, ip: false });
   const kept = splitH2(text).filter(p => p.head === null || !spec.dropH2.some(re => re.test(p.head)));
-  return kept.map(p => p.lines.join('\n')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  // 머리말(첫 ## 앞)은 문서 제목 한 줄만 남긴다 — 나머지는 적용 범위·배경·보정 경위 같은 유지보수 서술이다.
+  const first = kept[0] && kept[0].head === null ? kept[0] : null;
+  if (first) first.lines = [first.lines.find(l => /^# /.test(l)) || '', ''];
+  return dropSpans(kept.map(p => p.lines.join('\n')).join('\n'), spec.dropSpans).replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function build(promptDir = P) {
