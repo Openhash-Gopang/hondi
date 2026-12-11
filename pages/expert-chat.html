@@ -329,6 +329,8 @@ async function composeExpertPrompt() {
   jobs.push(_loadSpRawByKey(COMMON_GUARDRAILS_KEY, '공통 가드레일').then(t => applySpModules(COMMON_GUARDRAILS_KEY, t, _modCtx))
     .catch(e => { throw new Error('공통 가드레일 로드 실패: ' + e.message); }));
 
+  const _nCommon = jobs.length;   // 2026-12-12 캐시 2블록: 여기까지(INTEGRITY·common·PROFESSIONAL·가드레일)는 직역과 무관하게 같다
+
   if (def.needsMedicalSafety) {
     jobs.push(_loadSpRawByKey(COMMON_MEDICAL_SAFETY_KEY, '의료 안전모듈')
       .catch(e => { throw new Error('의료 안전모듈 로드 실패: ' + e.message); }));
@@ -389,7 +391,10 @@ async function composeExpertPrompt() {
   jobs.push(_loadSpRawByKey(_spKey, def.label)
     .catch(e => { throw new Error(`${def.label} SP 로드 실패: ` + e.message); }));
 
-  return (await Promise.all(jobs)).filter(x => x != null).join('\n\n---\n\n');
+  const _res = await Promise.all(jobs);
+  const _SEP = '\n\n---\n\n';
+  window.__spCommonChars = _res.slice(0, _nCommon).filter(x => x != null).join(_SEP).length + _SEP.length;   // 공통부 + 구분자
+  return _res.filter(x => x != null).join(_SEP);
 }
 
 // 2026-08-07 신설(내부 자문 호출 기능) — 부모 SP가 대화 중 자식(세부분야)
@@ -538,7 +543,7 @@ async function callExpertAI(messages, onChunk) {
         ? await fetch(`${c.baseUrl}/deepseek`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...reqBody, guid: user?.ipv6 || null, pro_session: proSession || undefined, force_flash: _embedOn() ? true : undefined, sp_persona: (typeof PERSONA === 'string' ? PERSONA : undefined) }),   // 2026-11-07 서류 작성 화면은 사고 모드(pro)로 올리지 않는다
+            body: JSON.stringify({ ...reqBody, guid: user?.ipv6 || null, pro_session: proSession || undefined, force_flash: _embedOn() ? true : undefined, sp_persona: (typeof PERSONA === 'string' ? PERSONA : undefined), sp_common_chars: (!REVIEW_MODE && window.__spCommonChars > 0) ? window.__spCommonChars : undefined }),   // 2026-11-07 서류 작성 화면은 사고 모드(pro)로 올리지 않는다
           })
         : await fetch(`${RELAY_ENDPOINT}/llm/relay`, {
             method: 'POST',
