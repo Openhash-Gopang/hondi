@@ -82,3 +82,18 @@ test('도구 설명: 정보 조회는 도우미가 아니라 직접 답, 전문�
   assert.doesNotMatch(NABI_TOOLS.run_helper.description, /외부 사이트에서 찾기/); assert.match(NABI_TOOLS.run_helper.description, /환율/);
   assert.match(NABI_TOOLS.open_expert.description, /금액·계산/); assert.match(NABI_BASE_PROMPT, /confidence=low/);
 });
+test('전화 도구: 화면이 callable 을 알린 때만 주고, 호출하면 전화 카드 경로로 바꾼다', () => {
+  assert.ok(!toolList({ helper: true }).some((t) => t.name === 'call_agency'));
+  assert.ok(toolList({ helper: true, callable: true }).some((t) => t.name === 'call_agency'));
+  const call = { name: 'call_agency', input: { agency: '제주시청', dept: '건축과', purpose: '건축허가 절차 문의', ask: ['건축허가 신청 절차', '필요 서류; [메모]'] } };
+  assert.equal(routeFromToolCall(call, { callable: false }), null);
+  const r = routeFromToolCall(call, { helper: true, callable: true });
+  assert.equal(r.route.type, 'call'); assert.equal(r.route.agency, '제주시청'); assert.equal(r.route.dept, '건축과');
+  assert.equal(r.route.ask.length, 2); assert.ok(!/[;\[\]]/.test(r.route.ask[1]));
+  assert.equal(routeFromToolCall({ name: 'call_agency', input: { agency: '제주시청', ask: [] } }, { callable: true }), null);
+});
+test('worker.js: 도구 경로도 callable 을 전달한다', () => {
+  const w = readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  assert.match(w, /_nabiTools\(\{ helper: body\.helper === true, callable: body\.callable === true/);
+  assert.match(w, /_nabiRoute\(r\.calls\[0\], \{ helper: body\.helper === true, callable: body\.callable === true/);
+});
