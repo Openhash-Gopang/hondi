@@ -15,6 +15,7 @@ SUF = re.compile(r'(담당관|추진단|사업소|센터|과|팀|단|실|국|본
 
 def cls_of(k, n):
     if k.endswith('읍·면·동') or k.endswith('읍·면·동 행정복지센터') or k == '읍·면·동 행정복지센터': return 'EMD'
+    if k.endswith('시·군·구 아래 과'): return 'SGG_DEPT'
     if k.endswith('시·군·구') or k.endswith('구·군') or k == '제주시 · 서귀포시': return 'SGG'
     if k.endswith('실국 아래 과') or k == '시청 아래 국·과': return 'SIDO_DEPT' if k != '시청 아래 국·과' else 'CITY_DEPT'
     if k.endswith('· 본청') or k.endswith('· 실국') or k in ('본청', '실국'): return 'SIDO_DEPT'
