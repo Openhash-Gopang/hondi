@@ -100,7 +100,7 @@ test('UNIVERSAL-common: U0-3·U9·U10·U12·U15-2만 빠지고 처리되는 태�
   for (const gone of ['## U0-3.', '## U9.', '## U10.', '## U12.', '### U15-2.']) assert.ok(!t.includes(gone), gone);
   for (const kept of ['## U0.', '## U0-1.', '## U7.', '### U7-3.', '## U8.', '## U11.', '## U13.', '## U14.', '## U15.', '### U15-3.', '### U15-5.', 'PDV_REQUEST', 'PDV_HISTORY_REQUEST']) assert.ok(t.includes(kept), kept);
   const full = read('UNIVERSAL-common');
-  assert.ok(B(full) - B(t) > 15000 && B(full) - B(t) < 20000, String(B(full) - B(t)));
+  assert.ok(B(full) - B(t) > 15000 && B(full) - B(t) < 26000, String(B(full) - B(t)));
   assert.equal(trimUniversalCommon(t), t);
 });
 
@@ -128,4 +128,20 @@ test('가드레일: 추론·문체 조항은 빠지고 태그·안전·연결 �
   const k = trimGuardrails(g, { keepReasoning: true });
   assert.ok(k.includes('## C17.') && k.includes('## C47.') && !k.includes('### 50-4.') === false);
   assert.ok(B(g) - B(t) > 40000, String(B(g) - B(t)));
+});
+
+import { trimIntegrity } from '../gopang/ai/sp-modules.js';
+
+test('유지보수 서술 제거: INTEGRITY U5·U6·부록·2026-09-12 사고 경위, UC의 U11-1·U11-5·U0-1 구현 상태표, C43-1·C44-0·C44-3', () => {
+  const I = read('UNIVERSAL-INTEGRITY'), I2 = trimIntegrity(I);
+  for (const gone of ['## U5.', '## U6.', '## 부록.', '2026-09-12 실사고']) assert.ok(!I2.includes(gone), gone);
+  for (const kept of ['## U0.', '## U1.', '## U2.', '## U7.', '## U8.', '**금지되는 패턴**', '11. **"내 업무가 아니다"']) assert.ok(I2.includes(kept), kept);
+  assert.ok(B(I) - B(I2) > 3500, String(B(I) - B(I2)));
+  const U = read('UNIVERSAL-common'), U2 = trimUniversalCommon(U);
+  for (const gone of ['### U11-1.', '### U11-5.', '이 코드베이스의 현재 실제 구현 상태']) assert.ok(!U2.includes(gone), gone);
+  for (const kept of ['### U11-2.', '### U11-3.', '### U11-4.', '## U0-1.', '## U0-2.', '판별 기준', 'U0-2(아래)의']) assert.ok(U2.includes(kept), kept);
+  const G = trimGuardrails(read('SP_common_guardrails'), {});
+  for (const gone of ['### 44-0.', '### 44-3.', '### 43-1. ']) assert.ok(!G.includes(gone), gone);
+  for (const kept of ['### 44-1.', '### 44-2.', '### 43-1+.', '### 43-2.']) assert.ok(G.includes(kept), kept);
+  assert.equal(applySpModules('UNIVERSAL-INTEGRITY', I, { full: true }), I);
 });

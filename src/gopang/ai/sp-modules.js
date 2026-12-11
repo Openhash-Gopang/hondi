@@ -71,6 +71,8 @@ export function trimGuardrails(text, ctx = {}) {
   });
   // C50-4는 "코드가 이 태그를 어떻게 감지하는가"를 적은 유지보수 설명이라 모델이 따를 규칙이 아니다.
   if (!ctx.keepReasoning) ranges.push(...findSections(lines, 3, l => /^### 50-4\./.test(l)));
+  // 유지보수 서술: C44-0(원칙 이관 경위)·C44-3(반영 현황), C43-1(도입 배경). 규칙이 아니라 경위 설명이다.
+  ranges.push(...findSections(lines, 3, l => /^### (44-0|44-3|43-1)\.\s/.test(l)));
   return removeRanges(lines, ranges);
 }
 
@@ -99,8 +101,10 @@ export function trimUniversalCommon(text) {
   if (typeof text !== 'string' || !text) return text;
   const lines = text.split('\n');
   const r2 = findSections(lines, 2, l => /^## U(0-3|9|10|12)\./.test(l));
-  const r3 = findSections(lines, 3, l => /^### U15-2\./.test(l));
-  return removeRanges(lines, [...r2, ...r3]);
+  const r3 = findSections(lines, 3, l => /^### (U15-2|U11-1|U11-5)\./.test(l));
+  // U0-1의 "현재 구현 상태" 표와 정정 경위는 개발 진행 메모다(규칙은 위쪽 본문에 있다).
+  const r4 = findLineSpan(lines, /^\*\*이 코드베이스의 현재 실제 구현 상태/, /^U0-2\(아래\)의/);
+  return removeRanges(lines, [...r2, ...r3, ...r4]);
 }
 
 /** EXPERT_BASE에서 저작자용 설명·설계 메모(§0, §3, §5, §6, §7)를 뺀다(2026-12-12). §3-B·§5-1·§2는 남긴다. */
@@ -108,6 +112,31 @@ export function trimExpertBase(text) {
   if (typeof text !== 'string' || !text) return text;
   const lines = text.split('\n');
   return removeRanges(lines, findSections(lines, 2, l => /^## (0|3|5|6|7)\. /.test(l)));
+}
+
+/** [시작 정규식 줄, 끝 정규식 줄) 범위를 줄 단위로 찾는다(끝 줄은 남긴다). 울타리 안은 건너뛴다. */
+function findLineSpan(lines, startRe, endRe) {
+  let inFence = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (FENCE.test(lines[i])) { inFence = !inFence; continue; }
+    if (inFence || !startRe.test(lines[i])) continue;
+    let j = i + 1;
+    while (j < lines.length && !endRe.test(lines[j])) j++;
+    return [[i, j]];
+  }
+  return [];
+}
+
+/**
+ * UNIVERSAL-INTEGRITY에서 유지보수자용 절(U5 문서 간 관계, U6 판정 로직 수정 지침, 부록)과
+ * 사고 경위 소절(2026-09-12 실사고)을 뺀다(2026-12-12). 응답 규칙은 건드리지 않는다.
+ */
+export function trimIntegrity(text) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const r = findSections(lines, 2, l => /^## (U5|U6)\./.test(l) || /^## 부록\./.test(l));
+  r.push(...findLineSpan(lines, /^\s*-\s*2026-09-12 실사고:/, /^\s*$/));
+  return removeRanges(lines, r);
 }
 
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
@@ -149,6 +178,7 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'SP_common_guardrails') return trimGuardrails(text, ctx);
   if (manifestKey === 'SP_DOC_FORM') return trimDocForm(text, ctx);
   if (manifestKey === 'UNIVERSAL-common') return trimUniversalCommon(text);
+  if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text);
   return text;
 }

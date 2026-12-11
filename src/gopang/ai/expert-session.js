@@ -135,7 +135,7 @@ export async function _composeExpertPrompt(def) {
   // UNIVERSAL-INTEGRITY 자기 자신을 로드할 땐 _loadSpByKey()도 자동 결합을
   // 하지 않으므로(self-concat 방지 분기) 그대로 써도 무방하다.
   try {
-    parts.push(await _loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY'));
+    parts.push(applySpModules('UNIVERSAL-INTEGRITY', await _loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY'), { full: measureFull() }));
   } catch (e) { console.warn('[Expert] UNIVERSAL-INTEGRITY 로드 실패:', e.message); }
 
   // 2026-08-08 신설(버그 수정) — CONTROL-TOWER-PRINCIPLE(관제탑 원칙)이
