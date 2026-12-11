@@ -145,3 +145,15 @@ test('유지보수 서술 제거: INTEGRITY U5·U6·부록·2026-09-12 사고 �
   for (const kept of ['### 44-1.', '### 44-2.', '### 43-1+.', '### 43-2.']) assert.ok(G.includes(kept), kept);
   assert.equal(applySpModules('UNIVERSAL-INTEGRITY', I, { full: true }), I);
 });
+
+test('trimExpertBase: docWrite 모드는 상담용 절을 더 빼고 §0-0·§0-1·§2·§3-B는 남긴다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { trimExpertBase } = await import('../gopang/ai/sp-modules.js');
+  const raw = readFileSync(new URL('../../prompts/SP_EXPERT_BASE_v1_4.md', import.meta.url), 'utf8');
+  const base = trimExpertBase(raw, {});
+  const dw = trimExpertBase(raw, { docWrite: true });
+  assert.ok(Buffer.byteLength(dw) < Buffer.byteLength(base) - 8000);
+  for (const h of ['## 0-0. ', '## 0-1. ', '## 2. ', '## 3-B. ']) assert.ok(dw.includes(h), h);
+  for (const h of ['## 1. ', '## 1-2-A. ', '## 1-2-B. ', '## 5-1. ', '## 변경 이력']) assert.ok(!dw.includes(h), h);
+  assert.ok(base.includes('## 1-2-A. ') && base.includes('## 5-1. ') && !base.includes('## 변경 이력'));
+});

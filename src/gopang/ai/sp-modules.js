@@ -108,11 +108,17 @@ export function trimUniversalCommon(text) {
   return removeRanges(lines, [...r2, ...r3, ...r4]);
 }
 
-/** EXPERT_BASE에서 저작자용 설명·설계 메모(§0, §3, §5, §6, §7)를 뺀다(2026-12-12). §3-B·§5-1·§2는 남긴다. */
-export function trimExpertBase(text) {
+/**
+ * EXPERT_BASE에서 저작자용 설명·설계 메모(§0, §3, §5, §6, §7)와 변경 이력을 뺀다(2026-12-12). §3-B·§5-1·§2는 남긴다.
+ * ctx.docWrite(임베드 서류 작성 모드의 평면 -assistant 리프)이면 상담용 절(§1 STEP 골격, §1-2-A, §1-2-B, §5-1)도 뺀다.
+ * 직역 SP가 인용하는 §0-0·§0-1·§2·§3-B는 어느 모드에서도 남긴다.
+ */
+export function trimExpertBase(text, ctx = {}) {
   if (typeof text !== 'string' || !text) return text;
   const lines = text.split('\n');
-  return removeRanges(lines, findSections(lines, 2, l => /^## (0|3|5|6|7)\. /.test(l)));
+  const ranges = findSections(lines, 2, l => /^## (0|3|5|6|7)\. /.test(l) || /^## 변경 이력/.test(l));
+  if (ctx.docWrite) ranges.push(...findSections(lines, 2, l => /^## (1\.|1-2-A\.|1-2-B\.|5-1\.) /.test(l)));
+  return removeRanges(lines, ranges);
 }
 
 /** [시작 정규식 줄, 끝 정규식 줄) 범위를 줄 단위로 찾는다(끝 줄은 남긴다). 울타리 안은 건너뛴다. */
@@ -180,6 +186,6 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'SP_DOC_FORM') return trimDocForm(text, ctx);
   if (manifestKey === 'UNIVERSAL-common') return trimUniversalCommon(text);
   if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
-  if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text);
+  if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
   return text;
 }
