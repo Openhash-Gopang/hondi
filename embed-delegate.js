@@ -71,13 +71,20 @@
   var TASK_MAX = 2, SLOT_MAX = 80, GOAL_MAX = 300;
   function oneLine(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n); }
   function parseDocTags(text) {
-    var tasks = [], handback = null, feedback = null;
+    var tasks = [], handback = null, feedback = null, court = null;
     var clean = String(text == null ? '' : text)
       .replace(/\[AGENT_TASK:\s*([^\]]*)\]/g, function (m, body) {
         var mm = /slot\s*=\s*([^;]*?)\s*;\s*goal\s*=\s*([\s\S]+)$/.exec(body);
         if (!mm) return '';
         var slot = oneLine(mm[1], SLOT_MAX), goal = oneLine(mm[2], GOAL_MAX);
         if (slot && goal && tasks.length < TASK_MAX) tasks.push({ slot: slot, goal: goal });
+        return '';
+      })
+      .replace(/\[COURT_AGENT:\s*([^\]]*)\]/g, function (m, body) {   // 법원 SP(2026-12-12): 나비웹 도우미에게 법원·등기 사이트 열기·조작을 맡긴다. 허용 도메인 확인은 호스트도 다시 한다.
+        var f = {}, i, k, v;
+        body.split(';').forEach(function (p) { var j = p.indexOf('='); if (j > 0) f[p.slice(0, j).trim()] = p.slice(j + 1).trim(); });
+        var url = oneLine(f.url, 200), goal = oneLine(f.goal, 600);
+        if (/^https:\/\/([a-z0-9-]+\.)*(scourt\.go\.kr|iros\.go\.kr|courtauction\.go\.kr)(\/[^\s]*)?$/i.test(url) && goal && !court) court = { url: url, goal: goal };
         return '';
       })
       .replace(/\[FEEDBACK:\s*([^\]]*)\]/g, function (m, body) {   // 사용자가 알려 준 오류·잘못된 기관·없는 서류 → 호스트가 제보 창을 미리 채워 연다(전송은 사용자가 확인한 뒤)
@@ -91,7 +98,7 @@
         if (mm) handback = mm[1].toLowerCase();
         return '';
       });
-    return { tasks: tasks, handback: handback, feedback: feedback, clean: clean.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() };
+    return { tasks: tasks, handback: handback, feedback: feedback, court: court, clean: clean.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() };
   }
 
   var API = { HOSTS: HOSTS, isHost: isHost, create: create, packFiles: packFiles, parseDocTags: parseDocTags };

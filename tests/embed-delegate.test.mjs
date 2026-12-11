@@ -131,14 +131,15 @@ test('parseDocTags: [DOC_HANDBACK] 는 cancel·complete 만 인정하고 마지�
   assert.equal(E.parseDocTags('[DOC_HANDBACK: complete]').handback, null);
 });
 test('parseDocTags: 태그가 없으면 본문 그대로, 비문자열도 안전', () => {
-  assert.deepEqual(E.parseDocTags('안녕하세요'), { tasks: [], handback: null, feedback: null, clean: '안녕하세요' });
-  assert.deepEqual(E.parseDocTags(null), { tasks: [], handback: null, feedback: null, clean: '' });
+  assert.deepEqual(E.parseDocTags('안녕하세요'), { tasks: [], handback: null, feedback: null, court: null, clean: '안녕하세요' });
+  assert.deepEqual(E.parseDocTags(null), { tasks: [], handback: null, feedback: null, court: null, clean: '' });
 });
 test('webapp.html: 서류 SP(inline:doc:)일 때만 태그를 호스트로 올리고, 표시 전에 지운다', async () => {
   const { readFileSync } = await import('node:fs');
   const h = readFileSync(new URL('../webapp.html', import.meta.url), 'utf8');
   assert.match(h, /function _embedDocTags\(full\)/);
-  assert.match(h, /if \(!_isScreenSp\(\) \|\| window\.parent === window \|\| !ho/);
+  assert.match(h, /if \(\(!_isScreenSp\(\) && !court\) \|\| window\.parent === window \|\| !ho/);
+  assert.match(h, /function _isCourtSp\(\)/); assert.match(h, /type: 'hondi-embed-court-agent', url: r\.court\.url, goal: r\.court\.goal/);
   assert.match(h, /type: 'hondi-embed-agent-task', slot: t\.slot, goal: t\.goal/);
   assert.match(h, /type: 'hondi-embed-doc-handback', reason: r\.handback/);
   assert.match(h, /const _clean = _stripInternalTags\(_embedDocTags\(full\)\)/);
@@ -167,4 +168,14 @@ test('webapp.html: 자리표시 말풍선이 있는 동안 호스트에 hondi-em
   const h = readFileSync(new URL('../webapp.html', import.meta.url), 'utf8');
   assert.match(h, /type: 'hondi-embed-busy', on: !!on/);
   assert.match(h, /if \(anyPh !== _phBusy\) \{ _phBusy = anyPh; _tellBusy\(anyPh\); \}/);
+});
+
+test('법원 SP 도우미 호출 태그: 법원·등기 https 주소만 읽고 화면에서 지운다', () => {
+  const r = E.parseDocTags('도우미에 맡깁니다.\n[COURT_AGENT: url=https://ecfs.scourt.go.kr; goal=포털을 열고 로그인 화면에서 멈춘다]');
+  assert.equal(r.court.url, 'https://ecfs.scourt.go.kr');
+  assert.match(r.court.goal, /로그인/);
+  assert.equal(r.clean, '도우미에 맡깁니다.');
+  assert.equal(E.parseDocTags('[COURT_AGENT: url=https://evil.example.com; goal=x]').court, null);
+  assert.equal(E.parseDocTags('[COURT_AGENT: url=http://ecfs.scourt.go.kr; goal=x]').court, null);
+  assert.equal(E.parseDocTags('[COURT_AGENT: url=https://ecfs.scourt.go.kr.evil.com; goal=x]').court, null);
 });
