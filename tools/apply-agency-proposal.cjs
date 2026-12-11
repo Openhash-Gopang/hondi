@@ -46,7 +46,7 @@ if (url) { D.s = Array.isArray(D.s) ? D.s : []; if (!D.s.some((x) => x.u === url
 D.rev = (D.rev || []).concat([{ id: P.id, from: before, ver: D.ver, at: D.v, target: P.target }]);
 console.log((dry ? '[미리보기] ' : '') + P.code + ' ' + D.n + ': ' + before + ' → ' + D.ver + ' (' + P.target + ' ' + P.change_type + ')');
 if (dry) process.exit(0);
-fs.writeFileSync(dPath, JSON.stringify(duties, null, 2) + '\n');
+fs.writeFileSync(dPath, JSON.stringify(duties) + '\n');
 fs.writeFileSync(cPath, JSON.stringify(codes));
 const r = cp.spawnSync('node', [path.join(root, 'tools/apply-agency-duties.cjs')], { stdio: 'inherit' });
 console.log('관리자 화면에서 이 제안을 "반영 완료 기록"하고 반영 버전 ' + D.ver + ' 을 입력하세요.');
