@@ -37,12 +37,14 @@ test('분류: 조례·수수료·연락처는 관할 고유(T0), 전국 법령 �
 
 test('단계: 표본 부족→T0, 위험 높음→T1 이하, 직원 정정 이력→T0, 충분하면 T3 후보', () => {
   const base = { kind: 'required_doc', summary: '설계도서 제출', legal: ['건축법 제11조'], scope_hint: 'general_all', risk_hint: 'low', evidence: 'staff_answer' };
-  const rich = { sample: { conversations: 9, staffConfirmed: 6 } };
+  const rich = { sample: { conversations: 25, staffConfirmed: 10 } };
   assert.equal(decideTier(base, { sample: { conversations: 1, staffConfirmed: 1 } }).tier, 'T0');
   assert.equal(decideTier({ ...base, risk_hint: 'high' }, rich).tier, 'T1');
   assert.equal(decideTier(base, { ...rich, staffCorrections: 1 }).tier, 'T0');
   assert.equal(decideTier(base, rich).tier, 'T3');
   assert.equal(decideTier(base, { ...rich, satisfaction: 0.2 }).tier, 'T2');
+  assert.equal(decideTier(base, { sample: { conversations: 9, staffConfirmed: 6 } }).tier, 'T2');   // T3 표본(20/8) 미달
+  assert.equal(decideTier(base, { sample: { conversations: 5, staffConfirmed: 3 } }).tier, 'T1');   // T2 표본(8/4) 미달
 });
 
 test('대상: T1 은 같은 자치단체 안만, T2 는 묶음 전체(복사 아님·출처 제외), T0 는 없음', () => {
@@ -55,7 +57,7 @@ test('대상: T1 은 같은 자치단체 안만, T2 는 묶음 전체(복사 아
 });
 
 test('계획: 모든 초안은 pending_review, 대상은 미확인 표시+확인 필요 자리, 출처만 확인됨', () => {
-  const plan = planDiffusion(rep({ sample: { conversations: 9, staff_confirmed: 6 } }), { index, codes });
+  const plan = planDiffusion(rep({ sample: { conversations: 25, staff_confirmed: 10 } }), { index, codes });
   assert.equal(plan.ok, true);
   const [b] = plan.batches;
   assert.equal(b.approval, 'detail');
@@ -78,7 +80,7 @@ test('원장 CLI: plan --write → approve → rollback 이 대상 전체를 이
   const bak = [L, A].map((f) => [f, fs.existsSync(f) ? fs.readFileSync(f) : null]);
   try {
     for (const f of [L, A]) fs.rmSync(f, { force: true });
-    const rf = path.join(tmp, 'r.json'); fs.writeFileSync(rf, JSON.stringify(rep({ sample: { conversations: 9, staff_confirmed: 6 } })));
+    const rf = path.join(tmp, 'r.json'); fs.writeFileSync(rf, JSON.stringify(rep({ sample: { conversations: 25, staff_confirmed: 10 } })));
     const run = (...a) => execFileSync('node', ['tools/sp-diffusion.mjs', ...a], { encoding: 'utf8' });
     run('plan', rf, '--write');
     const id = JSON.parse(fs.readFileSync(L, 'utf8')).entries[0].id;
@@ -101,4 +103,16 @@ test('원장 CLI: plan --write → approve → rollback 이 대상 전체를 이
     for (const [f, b] of bak) { if (b) fs.writeFileSync(f, b); else fs.rmSync(f, { force: true }); }
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('연결: 대화 프로필이 학습 항목을 표시를 유지한 채 싣고, 승인 화면 스크립트 문법이 맞다', () => {
+  const w = fs.readFileSync('webapp.html', 'utf8');
+  assert.ok(w.includes("/assets/agency-learned.json") && w.includes('유사 부서 사례 기반(미확인)') && w.includes('확인 건수에 들어가지 않는다'));
+  const h = fs.readFileSync('admin/sp-diffusion.html', 'utf8');
+  const js = /<script>([\s\S]*)<\/script>/.exec(h)[1];
+  fs.writeFileSync(path.join(os.tmpdir(), 'spd-check.js'), js);
+  execFileSync('node', ['--check', path.join(os.tmpdir(), 'spd-check.js')]);
+  assert.ok(h.includes('sp-diffusion.mjs') && h.includes('--detail-reviewed') && h.includes('merge'));
+  const L = JSON.parse(fs.readFileSync('assets/sp-diffusion-ledger.json', 'utf8')), A = JSON.parse(fs.readFileSync('assets/agency-learned.json', 'utf8'));
+  assert.ok(Array.isArray(L.entries) && A.byCode && typeof A.byCode === 'object');
 });

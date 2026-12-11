@@ -6122,6 +6122,14 @@ async function openAgencyChat(serial) {
   { const _law = (duty && Array.isArray(duty.law)) ? duty.law : []; L.push('', '## 설치·운영 근거 법령 (확인일 2026-12-11, 국가법령정보센터 기준)'); if (_law.length) _law.forEach((x) => L.push('- ' + x.t + (x.u ? ' (' + x.u + ')' : ''))); else L.push('- (공란 — 확인된 설치·운영 근거 법령이 없다. 확인 필요)'); L.push('- 위 목록에 없는 법령·조문은 지어내지 말고 "확인 필요"라고 답한다.'); }
   if (duty) { L.push('', '## 소관 업무 (상태: ' + ({ ok: '확인됨', partial: '일부 확인', tbd: '확인 필요', inferred: '이름으로 추정 — 기관이 직접 수정 예정' }[duty.st] || '확인 필요') + ', 확인일 ' + duty.v + (duty.ver ? ', 버전 ' + duty.ver : '') + ')'); if (duty.note) L.push('- 주의: ' + duty.note); (duty.d || []).forEach((x) => L.push('- ' + x)); if (duty.c && duty.c.length) { L.push('', '자주 찾는 민원:'); duty.c.forEach((x) => L.push('- ' + x)); } if (duty.l && duty.l.length) { L.push('', '이어 줄 곳:'); duty.l.forEach((x) => L.push('- ' + x)); } }
   else L.push('', '## 소관 업무', '- 아직 조사하지 못했다(확인 필요). 이름과 분류에서 짐작되는 일반 원칙으로만 답하고, 구체 사항은 대표 전화 확인을 권한다.');
+  // 대화 학습·확산 반영(2026-12-11, 설계 SP-CONVERSATION-LEARNING-AND-DIFFUSION §5-4): 직원 확인분과 "유사 부서 사례 기반(미확인)"을 표시를 유지한 채 싣는다.
+  try {
+    const _lr = ((await (await fetch('/assets/agency-learned.json', { cache: 'no-cache', signal: AbortSignal.timeout(6000) })).json()).byCode || {})[serial];
+    if (_lr && Array.isArray(_lr.items) && _lr.items.length) {
+      L.push('', '## 대화에서 배운 업무 지식 (학습 ' + (_lr.ver || 'v0.1') + ')', '아래는 부서 직원 답변에서 일반화한 내용이다. "미확인" 항목은 다른 유사 부서의 사례라서 이 부서에서는 확인되지 않았다 — 답할 때 "유사 부서 사례 기반(미확인)"이라고 밝히고, 비워 둔 자리는 "확인 필요"로 답한다. 이 내용으로 한 답변은 확인 건수에 들어가지 않는다.');
+      _lr.items.slice(0, 30).forEach((x) => L.push('- [' + (x.confirmed ? '직원 확인' : '유사 부서 사례 기반(미확인)') + '] ' + String(x.summary).slice(0, 300) + (x.confirmed || !(x.blanks && x.blanks.length) ? '' : ' (' + x.blanks.join(', ') + ')')));
+    }
+  } catch (e) { /* 학습 반영 없이 */ }
   if (sp) L.push('', '## 이 기관·부서의 SP (잠정 초안일 수 있음 — 위 프로필·소관 업무가 우선)', '', sp);
   window.dispatchEvent(new CustomEvent('hondi-agency-sp', { detail: { key: 'agency:' + serial, label: a.n, text: L.join('\n'), greeting: a.n + '입니다. 무엇을 도와드릴까요?' } }));
 }

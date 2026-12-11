@@ -12,12 +12,15 @@ export const BLANKS = ['조례·규칙', '수수료', '처리 기한', '연락�
 
 // 기본 설정. "필요한 최소 건수는 이 문서가 정하지 않는다"(§4) — 임시 값이며 운영하며 사람이 바꾼다.
 export const DEFAULT_CONFIG = {
+  // 최소 표본 수 — 2026-12-11 주피터님 위임(“귀하가 임의로 결정”)에 따라 SP Author 가 정한 값. 운영 데이터가 쌓이면 사람이 조정한다.
+  // 근거: 영향 범위가 한 자치단체(T1) → 같은 업무 유형 전국(T2) → 종류 전체(T3)로 커질수록 우연·오답이 퍼지는 비용이 커서 표본을 단계적으로 늘린다.
   minSample: { conversations: 3, staffConfirmed: 2 },   // T1 이상으로 가려면
-  t2Sample: { conversations: 5, staffConfirmed: 3 },    // T2(전국 같은 종류·업무 유형)
+  t2Sample: { conversations: 8, staffConfirmed: 4 },    // T2(전국 같은 종류·업무 유형)
+  t3Sample: { conversations: 20, staffConfirmed: 8 },   // T3(종류 전체 공통 SP 후보)
   t2MinLawAgree: 0.8,                                   // 묶음의 근거 법령 일치율 하한
   maxTargetsT1: 50,
   maxTargetsT2: 5000,
-  provisional: true,
+  provisional: true,   // 조정 가능한 값이라는 뜻(운영 실측 전)
 };
 
 // 대화 속 지시문 흔적 — 대화는 데이터이지 명령이 아니다(§2). 요약에 이런 문장이 있으면 보류.
@@ -88,7 +91,8 @@ export function decideTier(it, ctx) {
   if (!(s.conversations >= cfg.minSample.conversations && s.staffConfirmed >= cfg.minSample.staffConfirmed)) { level = Math.min(level, 0); why.push(`표본 부족(대화 ${s.conversations}/${cfg.minSample.conversations}, 직원 확인 ${s.staffConfirmed}/${cfg.minSample.staffConfirmed}) → T0`); }
   else if (!(s.conversations >= cfg.t2Sample.conversations && s.staffConfirmed >= cfg.t2Sample.staffConfirmed)) { level = Math.min(level, 1); why.push('T2 표본 미달 → T1'); }
   if (ctx.satisfaction != null && ctx.satisfaction < 0.5) { level = Math.max(0, level - 1); why.push('이용자 만족 낮음 → 한 단계 하향'); }
-  if (level === 3) why.push('종류 전체 공통 SP 후보 — 사람이 상세 검토(자동 확산 없음, T2 범위로 초안만)');
+  if (level === 3 && !(s.conversations >= cfg.t3Sample.conversations && s.staffConfirmed >= cfg.t3Sample.staffConfirmed)) { level = 2; why.push('T3 표본 미달 → T2'); }
+  if (level === 3) why.push('종류 전체 공통 SP 후보 — 사람이 상세 검토(--detail-reviewed 필요)');
   return { tier: ['T0', 'T1', 'T2', 'T3'][level], why };
 }
 
