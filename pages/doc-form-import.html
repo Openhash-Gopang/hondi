@@ -48,8 +48,9 @@
       <span style="flex:1"></span>
       <button class="ghost" id="btnCheck" disabled>저장 여부 다시 확인</button>
       <button class="ghost" id="btnPick" disabled>대기 중 처음 20건 선택</button>
+      <button class="ghost" id="btnPickAll" disabled>대기 전부 선택</button>
     </div>
-    <p class="sub" style="margin:8px 0">서버 규칙상 한 계정은 하루 20건까지 저장할 수 있습니다. 20건이 찼다는 응답이 오면 멈추고, 다음 날 같은 화면에서 이어서 저장하면 됩니다(이미 저장된 서식은 건너뜁니다). 목록은 자주 쓰는 서식이 앞에 오도록 정렬되어 있습니다.</p>
+    <p class="sub" style="margin:8px 0">서버 규칙상 일반 계정은 하루 20건까지 저장할 수 있습니다(운영자 계정은 한도 없음). 20건이 찼다는 응답이 오면 멈추고, 다음 날 같은 화면에서 이어서 저장하면 됩니다(이미 저장된 서식은 건너뜁니다). 목록은 자주 쓰는 서식이 앞에 오도록 정렬되어 있습니다.</p>
     <div class="scroll"><table>
       <thead><tr><th style="width:32px"></th><th>서식</th><th style="width:150px">출처</th><th style="width:90px">상태</th></tr></thead>
       <tbody id="rows"></tbody>
@@ -145,6 +146,10 @@ async function checkSaved() {
   log(`저장 여부 확인 완료: 저장됨 ${state.filter(s => s === 'saved').length} / 전체 ${seed.length}`);
 }
 
+function pickAll() {
+  document.querySelectorAll('#rows input[type=checkbox]').forEach(c => { c.checked = state[+c.dataset.i] !== 'saved'; });
+  count();
+}
 function pickFirst() {
   document.querySelectorAll('#rows input[type=checkbox]').forEach(c => { c.checked = false; });
   let n = 0;
@@ -190,8 +195,9 @@ async function init() {
   $('consent').addEventListener('change', count);
   $('btnCheck').addEventListener('click', checkSaved);
   $('btnPick').addEventListener('click', pickFirst);
+  $('btnPickAll').addEventListener('click', pickAll);
   $('btnSave').addEventListener('click', saveSelected);
-  $('btnCheck').disabled = false; $('btnPick').disabled = false;
+  $('btnCheck').disabled = false; $('btnPick').disabled = false; $('btnPickAll').disabled = false;
   await checkSaved(); pickFirst();
 }
 init();
