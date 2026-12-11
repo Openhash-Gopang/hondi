@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════
 
 import { handleAiChat, handleEscalate } from './src/worker/ai-chat-handler.js';
+import { validateReport as _validateLearningReport } from './src/worker/sp-diffusion-core.js';
 import { isFcmSubscription as _isFcmSub, normalizeFcmSubscription as _normFcmSub, sendFcm as _sendFcm } from './src/worker/fcm-push.js';
 import { prepareDoctorRequest, doctorRateLimits } from './src/worker/kdoctor-guard.js';
 import { isAutomatedSender as _isAutomatedSender } from './src/worker/kmail-auto-sender.js';
@@ -10750,6 +10751,21 @@ async function handleSPAuthorQueue(request, env, corsHeaders, ctx) {
   try { payload = await request.json(); } catch { return new Response(JSON.stringify({ error: 'invalid json' }), { status: 400, headers: corsHeaders }); }
   if (!payload.request_type || !payload.signal_source) {
     return new Response(JSON.stringify({ error: 'request_type, signal_source required' }), { status: 400, headers: corsHeaders });
+  }
+
+  // ★ 2026-12-11 신설 — signal_source='conversation_learning'(부서 SP의 대화 학습 보고, 설계 SP-CONVERSATION-LEARNING-AND-DIFFUSION §3).
+  // 형식·익명화·직원 확인·지시문 흔적을 검사해 통과한 항목만 큐에 둔다(원문 대화는 받지 않는다). 항상 사전 검토(high) —
+  // 확산 단계·대상은 SP Author(tools/sp-diffusion.mjs plan)가 정하고, 사람이 승인하기 전에는 어떤 SP도 바뀌지 않는다.
+  if (payload.signal_source === 'conversation_learning') {
+    const v = _validateLearningReport(payload);
+    if (!v.items.length) {
+      return new Response(JSON.stringify({ status: 'rejected', reasons: v.reasons }), { status: 422, headers: corsHeaders });
+    }
+    payload = {
+      request_type: 'update', signal_source: 'conversation_learning', institution: String(payload.agency_code), task: `conversation_learning: 항목 ${v.items.length}건`,
+      target_sp_id: String(payload.target_sp_id || ''), priority: 'normal', risk_tier: 'high',
+      source_conversation: JSON.stringify({ agency_code: payload.agency_code, sample: payload.sample, learned: v.items, excluded: v.reasons }),
+    };
   }
 
   // ★ 2026-08-05 신설 — request_type='gov_tree_instance' 전용 분기
