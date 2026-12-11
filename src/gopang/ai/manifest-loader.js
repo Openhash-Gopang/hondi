@@ -16,6 +16,9 @@
  * 막는 근본 수정이다.
  */
 
+// 2026-12-12: 변경 이력·버전 주석은 모델이 따를 규칙이 아니므로 읽어 들일 때 뺀다(토큰 절감, sp-strip.js).
+import { stripSpHistory } from './sp-strip.js';
+
 const _SP_BASE = '/prompts/';
 let _manifestCache = null;
 let _universalIntegrityCache = null;
@@ -55,7 +58,7 @@ async function _loadUniversalIntegrityRaw() {
     if (!fname) return '';
     const res = await fetch(_SP_BASE + fname);
     if (!res.ok) return '';
-    _universalIntegrityCache = await res.text();
+    _universalIntegrityCache = stripSpHistory(await res.text());
     return _universalIntegrityCache;
   } catch (e) {
     console.warn('[SP] UNIVERSAL-INTEGRITY 로드 실패(무시, 개별 SP만 적용):', e.message);
@@ -78,7 +81,7 @@ async function _loadTaskDelegationGuideRaw() {
     if (!fname) return '';
     const res = await fetch(_SP_BASE + fname);
     if (!res.ok) return '';
-    _taskDelegationGuideCache = await res.text();
+    _taskDelegationGuideCache = stripSpHistory(await res.text());
     return _taskDelegationGuideCache;
   } catch (e) {
     console.warn('[SP] TASK-DELEGATION-GUIDE 로드 실패(무시, 개별 SP만 적용):', e.message);
@@ -104,7 +107,7 @@ async function _loadControlTowerPrincipleRaw() {
     if (!fname) return '';
     const res = await fetch(_SP_BASE + fname);
     if (!res.ok) return '';
-    _controlTowerPrincipleCache = await res.text();
+    _controlTowerPrincipleCache = stripSpHistory(await res.text());
     return _controlTowerPrincipleCache;
   } catch (e) {
     console.warn('[SP] CONTROL-TOWER-PRINCIPLE 로드 실패(무시, 개별 SP만 적용):', e.message);
@@ -134,7 +137,7 @@ async function _loadUniversalCommonRaw() {
     if (!fname) return '';
     const res = await fetch(_SP_BASE + fname);
     if (!res.ok) return '';
-    _universalCommonCache = await res.text();
+    _universalCommonCache = stripSpHistory(await res.text());
     return _universalCommonCache;
   } catch (e) {
     console.warn('[SP] UNIVERSAL-common 로드 실패(무시, 개별 SP만 적용):', e.message);
@@ -148,7 +151,7 @@ export async function _loadSpByKey(manifestKey, label) {
   if (!fname) throw new Error(`${label} manifest 키 없음: ${manifestKey}`);
   const res = await fetch(_SP_BASE + fname);
   if (!res.ok) throw new Error(`${label} SP 로드 실패: ${res.status} (${fname})`);
-  const sp = await res.text();
+  const sp = stripSpHistory(await res.text());
 
   // UNIVERSAL-INTEGRITY·UNIVERSAL-common·TASK-DELEGATION-GUIDE·
   // CONTROL-TOWER-PRINCIPLE 자기 자신을 로드할 때는 중복 결합하지
@@ -192,7 +195,7 @@ export async function _loadSpRawByKey(manifestKey, label) {
   if (!fname) throw new Error(`${label} manifest 키 없음: ${manifestKey}`);
   const res = await fetch(_SP_BASE + fname);
   if (!res.ok) throw new Error(`${label} SP 로드 실패: ${res.status} (${fname})`);
-  const sp = await res.text();
+  const sp = stripSpHistory(await res.text());
   console.info(`[SP] ${label} 로드 완료(원문, 상위계층 미결합): ${fname} (${sp.length} chars)`);
   return sp;
 }
