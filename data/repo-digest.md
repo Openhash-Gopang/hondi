@@ -1,9 +1,13 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-11 16:25 KST · 기준 커밋 c16225e9c
+- 갱신: 2026-12-11 17:59 KST · 기준 커밋 7784d9bf7
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 887건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-11 Merge pull request #1611 from Openhash-Gopang/doc-form-admin-no-daily-limit
+- 2026-12-11 서식 DB: 운영자(DOC_FORM_ADMINS)는 하루 20건 저장 한도에서 제외
+- 2026-12-11 Merge pull request #1609 from Openhash-Gopang/agency-duties-minify
+- 2026-12-11 agency-duties.json 압축 저장(26.1→22.8 MiB) — Cloudflare Pages 25 MiB 한도 초과로 배포가 막힘, 생성 도구도 압축 형식으로
 - 2026-12-11 Merge pull request #1608 from Openhash-Gopang/cf-redeploy-doc-form-import
 - 2026-12-11 서식 일괄 등록 페이지: Cloudflare Pages 재연결 뒤 재배포
 - 2026-12-11 Merge pull request #1607 from Openhash-Gopang/doc-form-import-origin-guard
@@ -40,10 +44,6 @@
 - 2026-12-11 feat(sp-author): 대화 학습 보고·확산 계획·원장·승인·되돌리기 1차 구현
 - 2026-12-11 docs: AI 정부 시·군·구 부서 반영 범위 갱신(211곳)
 - 2026-12-11 fix(ai-gov): 세종 단일 항목 제거(테스트 실패 해소)·보류 기록
-- 2026-12-11 feat(ai-gov): 세종특별자치시 부서 반영
-- 2026-12-11 feat(ai-gov): 경남 시·군 17곳 부서 반영 (창녕 보류)
-- 2026-12-11 feat(aigov): 경북 시·군 21곳 부서 반영 (문경 보류)
-- 2026-12-11 feat(aigov): 전남 시·군 20곳 부서 반영 (여수·담양 보류)
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
