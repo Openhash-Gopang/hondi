@@ -14,10 +14,10 @@ const read = key => stripSpHistory(fs.readFileSync(path.join(PROMPTS, catalog[ke
 const B = s => Buffer.byteLength(s);
 
 test('가드레일: 저작용(C22·C28·C29)은 항상, C41은 하위 호출이 아닐 때 빠진다', () => {
-  const src = ['# 머리', '## C23. 경고문A', '남는다', '## C22. 개정', '```', '## 가짜 제목', '```', '빠진다', '## C23. 경고문', '남는다2', '## C41. 하위 호출', '조건부', '## C42. 첨부', '남는다3', ''].join('\n');
+  const src = ['# 머리', '## C30. 경고문A', '남는다', '## C22. 개정', '```', '## 가짜 제목', '```', '빠진다', '## C30. 경고문', '남는다2', '## C41. 하위 호출', '조건부', '## C42. 첨부', '남는다3', ''].join('\n');
   const direct = trimGuardrails(src, {});
   assert.ok(!direct.includes('C22') && !direct.includes('가짜 제목') && !direct.includes('C41'));
-  assert.ok(direct.includes('## C23. 경고문A') && direct.includes('## C23.') && direct.includes('## C42.') && direct.includes('남는다3'));
+  assert.ok(direct.includes('## C30. 경고문A') && direct.includes('## C30.') && direct.includes('## C42.') && direct.includes('남는다3'));
   const orch = trimGuardrails(src, { orchestration: true });
   assert.ok(orch.includes('## C41.') && !orch.includes('## C22.'));
 });
@@ -67,7 +67,7 @@ test('실제 문서: 빠진 절 외의 줄은 하나도 사라지지 않는다',
     assert.ok(inserted <= 2, `${key}: 원문에 없는 줄 ${inserted}개`);
   }
   const g = trimGuardrails(read('SP_common_guardrails'), {});
-  for (const id of ['C1', 'C3', 'C5', 'C6', 'C23', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(new RegExp('^## ' + id + '\\.', 'm').test(g), id + ' 유지');
+  for (const id of ['C1', 'C3', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(new RegExp('^## ' + id + '\\.', 'm').test(g), id + ' 유지');
   for (const id of ['C22', 'C28', 'C29', 'C41']) assert.ok(!new RegExp('^## ' + id + '\\.', 'm').test(g), id + ' 제거');
   const d = trimDocForm(read('SP_DOC_FORM'), {});
   assert.ok(/### 9-1\./.test(d) && /### 6-1\./.test(d) && /FORM_LOOKUP/.test(d));
@@ -123,7 +123,7 @@ test('가드레일: 추론·문체 조항은 빠지고 태그·안전·연결 �
   const g = read('SP_common_guardrails');
   const t = trimGuardrails(g, {});
   for (const id of ['C17', 'C19', 'C21', 'C35', 'C47', 'C16-S']) assert.ok(!t.includes('## ' + id + '.'), id);
-  for (const id of ['C4', 'C8', 'C12', 'C20', 'C5', 'C6', 'C9', 'C23', 'C30', 'C34', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(t.includes('## ' + id + '.'), id);
+  for (const id of ['C4', 'C8', 'C12', 'C20', 'C9', 'C30', 'C34', 'C39', 'C42', 'C43', 'C45', 'C49', 'C50']) assert.ok(t.includes('## ' + id + '.'), id);
   assert.ok(t.includes('[NEXT_STEP:') && !t.includes('### 50-4.'));
   const k = trimGuardrails(g, { keepReasoning: true });
   assert.ok(k.includes('## C17.') && k.includes('## C47.') && !k.includes('### 50-4.') === false);
@@ -156,4 +156,15 @@ test('trimExpertBase: docWrite 모드는 상담용 절을 더 빼고 §0-0·§0-
   for (const h of ['## 0-0. ', '## 0-1. ', '## 2. ', '## 3-B. ']) assert.ok(dw.includes(h), h);
   for (const h of ['## 1. ', '## 1-2-A. ', '## 1-2-B. ', '## 5-1. ', '## 변경 이력']) assert.ok(!dw.includes(h), h);
   assert.ok(base.includes('## 1-2-A. ') && base.includes('## 5-1. ') && !base.includes('## 변경 이력'));
+});
+
+test('trimGuardrails: 직역 의무 조항(C5·C6·C23·C46, 33-2·34-2·34-3)은 빠지고 요지만 남으며 keepDuties로 복원된다', () => {
+  const f = fs.readdirSync(path.join(ROOT, 'prompts')).filter(x => /^SP_common_guardrails_v/.test(x)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop();
+  const raw = fs.readFileSync(path.join(ROOT, 'prompts', f), 'utf8');
+  const t = trimGuardrails(raw, {});
+  const k = trimGuardrails(raw, { keepDuties: true });
+  for (const h of ['## C5. ', '## C6. ', '## C23. ', '## C46. ', '### 33-2. ', '### 34-2. ', '### 34-3. ']) { assert.ok(!t.includes(h), h); assert.ok(k.includes(h), h); }
+  assert.ok(t.includes('## C5·C6·C23·C46 (요지)'));
+  for (const h of ['## C3. ', '## C8. ', '## C9. ', '## C39. ', '### C39-5. ', '### 45-5. ', '### 50-3. ']) assert.ok(t.includes(h), h);
+  assert.ok(Buffer.byteLength(k) - Buffer.byteLength(t) > 15000);
 });
