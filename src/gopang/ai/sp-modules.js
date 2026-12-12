@@ -224,11 +224,45 @@ export const FIELD_SPLITS = {
     tax2: { keep: n => n >= 11, label: '세무 서류 2(부록 A-11~A-20)' },
   },
 };
-export function trimByField(text, manifestKey, field) {
+
+/**
+ * 서류 이름으로 기능 분할을 고른다(2026-12-12). 호스트가 화면 주소에 `doc=<서류 이름>`만 넘기면 `field` 없이도 맞는 분할이 실린다.
+ * 부록 A의 `### A-n.` 제목과 표의 첫 칸(문서종류)을 서류 이름과 견주어 가장 잘 맞는 A-n을 찾는다.
+ */
+const _norm = v => String(v || '').replace(/\([^)]*\)|（[^）]*）/g, '').replace(/[\s·ㆍ,./\-_·]/g, '').toLowerCase();
+export function docAreaNumber(text, doc) {
+  const d = _norm(doc);
+  if (!d || d.length < 2 || typeof text !== 'string') return null;
+  const lines = text.split('\n');
+  let n = null, fence = false, best = null, bestScore = 0;
+  const toks = String(doc).split(/[\s·,/]+/).map(_norm).filter(t => t.length >= 2);
+  const score = (name, w) => {
+    const a = _norm(name); if (a.length < 2) return 0;
+    if ((a.includes(d)) || (a.length >= 3 && d.includes(a))) return Math.min(a.length, d.length) * w;
+    let b = 0; for (const t of toks) if (Math.min(a.length, t.length) >= 3 && (a.includes(t) || t.includes(a))) b = Math.max(b, Math.min(a.length, t.length));
+    return b * w * 0.5;   // 낱말 단위 부분 일치는 절반 점수
+  };
+  for (const l of lines) {
+    if (FENCE.test(l)) fence = !fence;
+    if (fence) continue;
+    const h = /^### A-(\d+)\. (.*)$/.exec(l);
+    if (h) { n = Number(h[1]); const sc = score(h[2].replace(/[(（].*$/, ''), 1); if (sc > bestScore) { bestScore = sc; best = n; } continue; }
+    if (/^#{1,3} /.test(l)) { n = null; continue; }
+    if (n != null && /^\|/.test(l) && !/^\|[\s|:-]+$/.test(l)) {
+      const cell = l.split('|')[1] || '';
+      for (const nm of cell.split(/[·/]|,/)) { const sc = score(nm, 2); if (sc > bestScore) { bestScore = sc; best = n; } }
+      const sc = score(cell, 2); if (sc > bestScore) { bestScore = sc; best = n; }
+    }
+  }
+  return best;
+}
+export function trimByField(text, manifestKey, field, doc) {
   const spec = FIELD_SPLITS[manifestKey];
   if (typeof text !== 'string' || !text || !spec) return text;
   const names = Object.keys(spec);
-  const f = names.includes(field) ? field : names[0];
+  let f = names.includes(field) ? field : null;
+  if (!f && doc) { const n = docAreaNumber(text, doc); if (n != null) f = names.find(k => spec[k].keep(n)) || null; }
+  if (!f) f = names[0];
   const lines = text.split('\n');
   const r = findSections(lines, 3, l => { const m = /^### A-(\d+)\. /.exec(l); return !!m && !spec[f].keep(Number(m[1])); });
   if (!r.length) return text;
@@ -259,6 +293,13 @@ export function trimPatentAttorneyField(text, field) {
   const body = removeRanges(lines, r);
   return insertAfterFirst(body, /^# /, note);
 }
+
+/**
+ * 변호사 상위 SP(SP_lawyer)를 세부분야(lawyer-*)의 조상으로 실을 때 STEP R-1v(세부분야 자문 호출, 약 8KB)를 뺀다(2026-12-12, 주피터 지시: 90K 이상 분할·축소).
+ * R-1v는 상위 변호사 페르소나가 세부분야 SP를 부르는 절차라 세부분야 대화에서는 쓰이지 않는다. 변호사 상위 화면 자체에는 그대로 실린다.
+ */
+export const LAWYER_ANCESTOR_NOTE = '## STEP R-1v (세부분야 화면에서는 제공하지 않음)\n세부분야 자문 호출은 변호사 상위 화면의 절차이며 이 화면에서는 하지 않는다.\n';
+export function trimLawyerAncestor(text) { return replaceH2(text, /^## STEP R-1v /, LAWYER_ANCESTOR_NOTE); }
 
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
@@ -302,7 +343,8 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
   if (manifestKey === 'SP_tax-accounting-assistant' && ctx.docWrite) return trimTaxAccountingDocWrite(text);
-  if (ctx.docWrite && FIELD_SPLITS[manifestKey]) return trimByField(text, manifestKey, ctx.field);
+  if (ctx.ancestor && manifestKey === 'SP_lawyer') return trimLawyerAncestor(text);
+  if (ctx.docWrite && FIELD_SPLITS[manifestKey]) return trimByField(text, manifestKey, ctx.field, ctx.doc);
   if (ctx.docWrite && manifestKey === 'SP_patent-attorney-assistant') return trimPatentAttorneyField(text, ctx.field);
   if (manifestKey === 'SP_tax-accounting' && ctx.consult) return trimTaxAccountingConsult(text, ctx.field);
   if (manifestKey === 'SP_hospital' && ctx.consult) return trimHospitalConsult(text);

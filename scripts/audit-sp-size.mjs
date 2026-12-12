@@ -51,7 +51,7 @@ export function audit() {
       const ip = isIp(def), nd = needsDocForm(def);
       // 상담 모드
       let t = consultCommon + (def.needsMedicalSafety ? med : 0);
-      for (const d of chain) t += B(rd(d.key));
+      for (const d of chain) t += B(M.applySpModules(d.key, rd(d.key), { consult: true, ancestor: true }));
       const cf = id === 'tax-accounting' ? ['', 'saving'] : [''];
       for (const f of cf) {
         const tt = t + B(M.applySpModules(def.key, rd(def.key), { consult: true, field: f })) + (nd && id !== 'tax-accounting' ? df(ip) : 0);

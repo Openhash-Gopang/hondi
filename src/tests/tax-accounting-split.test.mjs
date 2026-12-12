@@ -37,5 +37,6 @@ test('세무 SP는 세무 영역만, 회계 SP는 회계 영역만 싣고 STEP L
 
 test('expert-chat: 세무·회계 서류 작성은 field=accounting이면 회계 SP, 아니면 세무 SP', () => {
   const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
-  assert.match(h, /_modCtx\.docWrite && PERSONA === 'tax-accounting'\) _spKey = _qs\.get\('field'\) === 'accounting' \? 'SP_tax-accounting-accounting-assistant' : 'SP_tax-accounting-tax-assistant'/);
+  assert.match(h, /let _acc = _qs\.get\('field'\) === 'accounting';/);
+  assert.match(h, /_spKey = _acc \? 'SP_tax-accounting-accounting-assistant' : 'SP_tax-accounting-tax-assistant';/);
 });

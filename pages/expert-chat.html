@@ -172,7 +172,7 @@ import { EXPERT_REGISTRY, UNIVERSAL_INTEGRITY_KEY, COMMON_GUARDRAILS_KEY,
 import { _loadSpByKey, _loadSpRawByKey } from '/src/gopang/ai/manifest-loader.js';
 const DOCWRITE_COMMON_KEY = 'SP_DOCWRITE_COMMON';
 const CONSULT_COMMON_KEY = 'SP_CONSULT_COMMON';
-import { applySpModules, chainKeysOf, isIpChain, measureFull } from '/src/gopang/ai/sp-modules.js';   // 2026-12-12 SP 토큰 절감: 이 대화에 필요 없는 절 제외(sp_full=1이면 전체)
+import { applySpModules, docAreaNumber, chainKeysOf, isIpChain, measureFull } from '/src/gopang/ai/sp-modules.js';   // 2026-12-12 SP 토큰 절감: 이 대화에 필요 없는 절 제외(sp_full=1이면 전체)
 import { _missingNextStepMarker, _needsDocForm } from '/src/gopang/ai/expert-session.js';
 import { DOC_FORM_KEY } from '/src/gopang/ai/expert-registry.js';
 import { parseLookup, parseProposal, stripFormTags, findForm, lookupResultText, precheckProposal, saveForm, attachmentToText, rateForm, fetchMine, SHARE_NOTICE, REWARD_NOTICE, REWARD_STATUS_LABEL, statsLine }
@@ -318,7 +318,8 @@ function appendTyping() {
 async function composeExpertPrompt() {
   const _modCtx = { orchestration: false, ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() };
   _modCtx.docWrite = !_modCtx.full && _embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA);   // 임베드 서류 작성 모드: 상담용 공통 절을 더 뺀다   // 직접 상담 경로: 하위 호출 조항(C41)과 비(非)변리사의 지식재산처 전용 절은 뺀다
-  _modCtx.field = _qs.get('field') || '';   // 2026-12-12 기능 분할(SP 95K 상한): 화면 주소의 field가 같은 직역 SP의 어느 기능을 싣는지 정한다
+  _modCtx.field = _qs.get('field') || '';
+  _modCtx.doc = (_qs.get('doc') || '').slice(0, 80);   // 서류 이름(호스트가 넘김) — field가 없을 때 서류에 맞는 기능 분할을 고른다   // 2026-12-12 기능 분할(SP 95K 상한): 화면 주소의 field가 같은 직역 SP의 어느 기능을 싣는지 정한다
   _modCtx.consult = !_modCtx.full && !_modCtx.docWrite;   // 상담 모드(비임베드 또는 서류 작성 직역이 아닌 임베드)
   const jobs = []; // 2026-11-04: SP 계층을 동시에 받는다(순차 10.1초 → 병렬 약 2초). 조립 순서와 하드 실패 원칙은 그대로.
 
@@ -404,7 +405,7 @@ async function composeExpertPrompt() {
       cursorKey = ancestorDef.parentKey;
     }
     for (const ancestorDef of ancestors) {
-      jobs.push(_loadSpRawByKey(ancestorDef.key, `${ancestorDef.label}(상위 SP)`)
+      jobs.push(_loadSpRawByKey(ancestorDef.key, `${ancestorDef.label}(상위 SP)`).then(t => applySpModules(ancestorDef.key, t, { ..._modCtx, ancestor: true }))
         .catch(e => { throw new Error(`상위 SP(${ancestorDef.label}) 로드 실패: ` + e.message); }));
     }
   }
@@ -412,7 +413,13 @@ async function composeExpertPrompt() {
   // 2026-10-21: 법무사·행정사(2026-10-27 변호사 추가) 서류 작성하기(임베드)는 전문가용(-assistant) SP 를 쓴다 — 서류 작성 도구(STEP C·W)는 거기에만 있다.
   let _spKey = (_embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA)) ? def.key + '-assistant' : def.key;
   // 2026-12-12 세무·회계 분리: 서류 작성(임베드)은 세무 SP와 회계 SP 중 하나만 싣는다. 회계는 &field=accounting 으로 고르고 기본은 세무다. 되돌리기: sp_full=1.
-  if (_modCtx.docWrite && PERSONA === 'tax-accounting') _spKey = _qs.get('field') === 'accounting' ? 'SP_tax-accounting-accounting-assistant' : 'SP_tax-accounting-tax-assistant';
+  if (_modCtx.docWrite && PERSONA === 'tax-accounting') {
+    let _acc = _qs.get('field') === 'accounting';
+    if (!_qs.get('field') && _modCtx.doc) {   // 서류 이름으로 회계 영역(부록 A-21~)인지 판단 — 전체 카탈로그 원문으로 찾는다
+      try { const _n = docAreaNumber(await _loadSpRawByKey('SP_tax-accounting-assistant', 'tax-accounting-full'), _modCtx.doc); _acc = _n != null && _n >= 21; } catch (e) { /* 못 찾으면 세무 */ }
+    }
+    _spKey = _acc ? 'SP_tax-accounting-accounting-assistant' : 'SP_tax-accounting-tax-assistant';
+  }
   window.__PRO_ASSISTANT_SP = _spKey !== def.key;
   jobs.push(_loadSpRawByKey(_spKey, def.label).then(t => applySpModules(_spKey, t, _modCtx))   // 2026-12-12 세무·회계는 서류 작성 모드에서 STEP L·T 등을 뺀다
     .catch(e => { throw new Error(`${def.label} SP 로드 실패: ` + e.message); }));
