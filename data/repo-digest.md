@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 14:56 KST · 기준 커밋 7f67e4c63
+- 갱신: 2026-12-12 15:13 KST · 기준 커밋 fdeb7bf86
 - 전문가 페르소나 전용 페이지 154개 · 등록된 SP 892건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1641 from Openhash-Gopang/feat/ac-size-audit-2026-12-12
+- 2026-12-12 AC·K-Law 등 단독 SP를 크기 감사에 추가하고 호출 시 프롬프트 크기 가드(95K) 도입
 - 2026-12-12 Merge pull request #1640 from Openhash-Gopang/feat/sp-field-split3-2026-12-12
 - 2026-12-12 SP: 행정사 4분할·세무 재분할·법무사 2분할, 변호사 상담 예시·병원 상담 STEP C 제외(90K 이상 11→5)
 - 2026-12-12 Merge pull request #1639 from Openhash-Gopang/feat/sp-doc-field-2026-12-12
@@ -42,8 +44,6 @@
 - 2026-12-12 Merge pull request #1622 from Openhash-Gopang/feat/sp-cache-two-blocks-2026-12-12
 - 2026-12-12 캐시 2블록 분할: 공통부(INTEGRITY·common·PROFESSIONAL·가드레일)와 직역부를 각각 캐시 블록으로
 - 2026-12-12 Merge pull request #1621 from Openhash-Gopang/feat/sp-trim-common-authoring-2026-12-12
-- 2026-12-12 SP 토큰 절감: UNIVERSAL-common·EXPERT_BASE에서 전문가 경로가 처리하지 않는 절 제외 (sp_full=1이면 원문)
-- 2026-12-12 Merge pull request #1620 from Openhash-Gopang/feat/sp-modules-20261212
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
