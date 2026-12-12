@@ -1,9 +1,11 @@
 # hondi.net 저장소 요약
-- 갱신: 2026-12-12 09:14 KST · 기준 커밋 7e7e21c6a
-- 전문가 페르소나 전용 페이지 154개 · 등록된 SP 890건
+- 갱신: 2026-12-12 09:16 KST · 기준 커밋 37ad962b6
+- 전문가 페르소나 전용 페이지 154개 · 등록된 SP 891건
 - 이 요약은 자동 생성되며 저장소의 확정된 내용만 담는다. 계획·논의 단계 항목은 확정이 아니다.
 
 ## 최근 변경(최신순)
+- 2026-12-12 Merge pull request #1635 from Openhash-Gopang/feat/sp-consult-common-2026-12-12
+- 2026-12-12 SP: 상담 모드 공통 SP(SP_CONSULT_COMMON) 신설 — 공통층 171KB→133KB
 - 2026-12-12 Merge pull request #1634 from Openhash-Gopang/feat/sp-tax-accounting-split-2026-12-12
 - 2026-12-12 SP: 세무·회계 서류 작성 SP를 세무 SP와 회계 SP로 분리
 - 2026-12-12 Merge pull request #1633 from Openhash-Gopang/feat/sp-taxacct-docwrite-trim-2026-12-12
@@ -42,8 +44,6 @@
 - 2026-12-12 Merge pull request #1616 from Openhash-Gopang/feat/sp-strip-history-20261212
 - 2026-12-12 SP 읽어 들일 때 변경 이력·버전 주석·제목 버전 꼬리표 제거 + 공통층 토큰 예산 테스트
 - 2026-12-11 Merge pull request #1615 from Openhash-Gopang/seed-writing-notes
-- 2026-12-11 서식 DB 시드: 모범사례·사례집의 '작성 주의' 요지를 해당 서식 72종 본문 끝에 합침(SP에서 걷어낸 내용 보존)
-- 2026-12-11 Merge pull request #1614 from Openhash-Gopang/sp-form-db-lookup
 
 ## 주요 페이지(전문가 페르소나 전용 페이지 제외)
 - /pages/about-hondi.html — about-hondi.html
