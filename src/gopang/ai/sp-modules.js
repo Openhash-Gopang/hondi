@@ -202,7 +202,7 @@ export function trimTaxAccountingConsult(text, field) {
   return replaceH2(replaceH2(text, /^## 부록 A /, TAX_ACCOUNTING_CONSULT_NOTE), saving ? /^## STEP L / : /^## STEP T /, saving ? TAX_ACCOUNTING_SPLIT_NOTE.saving : TAX_ACCOUNTING_SPLIT_NOTE.business);
 }
 export function trimHospitalConsult(text) {
-  return replaceH2(replaceH2(text, /^## STEP W /, HOSPITAL_CONSULT_NOTE), /^## 부록 A /, '## 부록 A — 문서 카탈로그 (상담 화면에서는 제공하지 않음)\n개별 서류의 작성 규칙은 이 상담 화면에서 다루지 않는다. 서류 작성 요청이 오면 서류 작성 화면(병원·의원 → 서류 작성하기)에서 작성하도록 한 줄로 안내한다.\n');
+  return replaceH2(replaceH2(replaceH2(text, /^## STEP C /, '## STEP C (상담 화면에서는 제공하지 않음)\n서류 작성·검증은 서류 작성 화면에서 한다. 이 화면에서는 상담과 STEP X를 진행한다.\n'), /^## STEP W /, HOSPITAL_CONSULT_NOTE), /^## 부록 A /, '## 부록 A — 문서 카탈로그 (상담 화면에서는 제공하지 않음)\n개별 서류의 작성 규칙은 이 상담 화면에서 다루지 않는다. 서류 작성 요청이 오면 서류 작성 화면(병원·의원 → 서류 작성하기)에서 작성하도록 한 줄로 안내한다.\n');
 }
 
 /**
@@ -216,12 +216,18 @@ export const FIELD_SPLITS = {
     staff: { keep: n => n >= 10, label: '간호·원무 서류(부록 A-10~A-20)' },
   },
   'SP_administrative-scrivener-assistant': {
-    civil: { keep: n => n <= 8, label: '민원·신고·계약·권리관계 서류(부록 A-1~A-8)' },
-    permit: { keep: n => n >= 9, label: '인허가·신청·사무 서류(부록 A-9~A-22)' },
+    civil: { keep: n => n <= 5, label: '민원·신고·처분 대응·가족관계·출입국 서류(부록 A-1~A-5)' },
+    contract: { keep: n => n >= 6 && n <= 10, label: '계약·권리관계·건설·영업 인허가 서류(부록 A-6~A-10)' },
+    permit: { keep: n => n >= 11 && n <= 19, label: '환경·교육·교통·농림·법인·조달·복지·공익신고·번역 서류(부록 A-11~A-19)' },
+    etc: { keep: n => n >= 20, label: '해사·사무 부수·경계 영역 서류(부록 A-20~A-22)' },
   },
   'SP_tax-accounting-tax-assistant': {
-    tax: { keep: n => n <= 10, label: '세무 서류 1(부록 A-1~A-10)' },
-    tax2: { keep: n => n >= 11, label: '세무 서류 2(부록 A-11~A-20)' },
+    tax: { keep: n => n <= 6, label: '세무 서류 1(부록 A-1~A-6)' },
+    tax2: { keep: n => n >= 7, label: '세무 서류 2(부록 A-7~A-19)' },
+  },
+  'SP_judicial-scrivener-assistant': {
+    registry: { keep: n => n <= 5, label: '등기·공탁·경매·파산 서류(부록 A-1~A-5)' },
+    court: { keep: n => n >= 6, label: '민사보전·소송·가사·형사·기타 서류(부록 A-6~A-12)' },
   },
 };
 
@@ -299,6 +305,7 @@ export function trimPatentAttorneyField(text, field) {
  * R-1v는 상위 변호사 페르소나가 세부분야 SP를 부르는 절차라 세부분야 대화에서는 쓰이지 않는다. 변호사 상위 화면 자체에는 그대로 실린다.
  */
 export const LAWYER_ANCESTOR_NOTE = '## STEP R-1v (세부분야 화면에서는 제공하지 않음)\n세부분야 자문 호출은 변호사 상위 화면의 절차이며 이 화면에서는 하지 않는다.\n';
+export function trimLawyerConsult(text) { return replaceH2(text, /^## 행동 예시 /, '## 행동 예시 (상담 화면에서는 생략)\n위 STEP 규칙을 그대로 적용한다.\n'); }
 export function trimLawyerAncestor(text) { return replaceH2(text, /^## STEP R-1v /, LAWYER_ANCESTOR_NOTE); }
 
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
@@ -344,6 +351,7 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
   if (manifestKey === 'SP_tax-accounting-assistant' && ctx.docWrite) return trimTaxAccountingDocWrite(text);
   if (ctx.ancestor && manifestKey === 'SP_lawyer') return trimLawyerAncestor(text);
+  if (ctx.consult && manifestKey === 'SP_lawyer') return trimLawyerConsult(text);
   if (ctx.docWrite && FIELD_SPLITS[manifestKey]) return trimByField(text, manifestKey, ctx.field, ctx.doc);
   if (ctx.docWrite && manifestKey === 'SP_patent-attorney-assistant') return trimPatentAttorneyField(text, ctx.field);
   if (manifestKey === 'SP_tax-accounting' && ctx.consult) return trimTaxAccountingConsult(text, ctx.field);
