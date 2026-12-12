@@ -179,3 +179,11 @@ test('법원 SP 도우미 호출 태그: 법원·등기 https 주소만 읽고 �
   assert.equal(E.parseDocTags('[COURT_AGENT: url=http://ecfs.scourt.go.kr; goal=x]').court, null);
   assert.equal(E.parseDocTags('[COURT_AGENT: url=https://ecfs.scourt.go.kr.evil.com; goal=x]').court, null);
 });
+
+test('hondi-embed-sp-ask: 질문은 나비웹 AI 목록(약 4천자)과 계획서를 잘리지 않게 12000자까지 받는다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const h = readFileSync(new URL('../webapp.html', import.meta.url), 'utf8');
+  const i = h.indexOf("d.type === 'hondi-embed-sp-ask'");
+  assert.ok(i > 0, 'sp-ask 분기가 있어야 한다');
+  assert.match(h.slice(i, i + 300), /slice\(0, 12000\)/);
+});
