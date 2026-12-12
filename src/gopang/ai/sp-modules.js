@@ -181,6 +181,24 @@ export function trimTaxAccountingDocWrite(text) {
   return removeRanges(body, [[first[0] + 1, first[1]], ...l2.slice(1), ...l3]);
 }
 
+/**
+ * 상담 모드에서 100K를 넘는 두 직역의 서류 작성 부분을 뺀다(2026-12-12, 주피터 지시 "진행하십시오").
+ * 세무·회계: 부록 A(서류 카탈로그, 약 63KB) — 서류 작성은 서류 작성 화면(SP_tax-accounting-tax/accounting-assistant)에서 한다.
+ * 병원: STEP W(서류 작성 트랙). 빠진 자리에 안내 한 단락을 남긴다.
+ */
+export const TAX_ACCOUNTING_CONSULT_NOTE = '## 부록 A — 문서 카탈로그 (상담 화면에서는 제공하지 않음)\n개별 서류의 작성 규칙은 이 상담 화면에서 다루지 않는다. 서류 작성 요청이 오면 서류 작성 화면(세무·회계 → 서류 작성하기)에서 작성하도록 한 줄로 안내하고, 이 화면에서는 상담·쟁점 정리·STEP L·T를 진행한다.\n';
+export const HOSPITAL_CONSULT_NOTE = '## STEP W (상담 화면에서는 제공하지 않음)\n서류 작성 트랙은 이 상담 화면에서 하지 않는다. 서류 작성 요청이 오면 서류 작성 화면(병원·의원 → 서류 작성하기)에서 작성하도록 한 줄로 안내하고, 이 화면에서는 상담과 STEP X(진단 후보 정리)를 진행한다.\n';
+function replaceH2(text, re, note) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const r = findSections(lines, 2, l => re.test(l));
+  if (!r.length) return text;
+  const body = lines.map((l, k) => (k === r[0][0] ? note : l));
+  return removeRanges(body, [[r[0][0] + 1, r[0][1]], ...r.slice(1)]);
+}
+export function trimTaxAccountingConsult(text) { return replaceH2(text, /^## 부록 A /, TAX_ACCOUNTING_CONSULT_NOTE); }
+export function trimHospitalConsult(text) { return replaceH2(text, /^## STEP W /, HOSPITAL_CONSULT_NOTE); }
+
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
   return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^patent-attorney(?:-|$)/.test(k));
@@ -223,5 +241,7 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
   if (manifestKey === 'SP_tax-accounting-assistant' && ctx.docWrite) return trimTaxAccountingDocWrite(text);
+  if (manifestKey === 'SP_tax-accounting' && ctx.consult) return trimTaxAccountingConsult(text);
+  if (manifestKey === 'SP_hospital' && ctx.consult) return trimHospitalConsult(text);
   return text;
 }
