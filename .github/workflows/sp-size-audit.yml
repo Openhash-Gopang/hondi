@@ -1,0 +1,32 @@
+name: sp-size-audit
+# 모든 SP의 조립 크기가 95K 토큰을 넘지 않는지 감사한다(주피터 지시 2026-12-12). SP Author SP(§SIZE-GUARD)가 이 결과를 보고 90K 이상을 기능별로 분할한다.
+on:
+  pull_request:
+    paths: ['prompts/**', 'src/gopang/ai/**', 'pages/expert-chat.html', 'scripts/audit-sp-size.mjs']
+  schedule:
+    - cron: '17 21 * * 5'   # 매주 토요일 06:17 KST
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: audit
+        id: audit
+        run: |
+          set +e
+          node scripts/audit-sp-size.mjs | tee audit.txt
+          echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: weekly report issue
+        if: github.event_name == 'schedule'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh issue create --title "SP 크기 정기 감사 $(date +%F)" --label "sp-size" --body "$(printf '```\n'; cat audit.txt; printf '```\n90K 이상은 SP-AUTHOR §SIZE-GUARD에 따라 기능별로 분할한다.')" || gh issue create --title "SP 크기 정기 감사 $(date +%F)" --body "$(cat audit.txt)"
+      - name: fail on violation
+        if: steps.audit.outputs.code != '0'
+        run: exit 1
