@@ -18,7 +18,7 @@ test('기능 분할: 필드별로 부록 A 구간이 갈리고 두 분할이 모
     const raw = rd(key), all = aNums(raw), names = Object.keys(spec);
     const parts = names.map(f => aNums(applySpModules(key, raw, { docWrite: true, field: f })));
     assert.deepEqual([...new Set(parts.flat())].sort((a, b) => a - b), [...new Set(all)].sort((a, b) => a - b), key);
-    assert.deepEqual(parts[0].filter(n => parts[1].includes(n)), [], key + ' 겹침');
+    for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) assert.deepEqual(parts[a].filter(n => parts[b].includes(n)), [], key + ' 겹침');
     // 기본값은 첫 항목, field 없음·알 수 없는 값도 첫 항목
     assert.deepEqual(aNums(applySpModules(key, raw, { docWrite: true })), parts[0]);
     assert.deepEqual(aNums(applySpModules(key, raw, { docWrite: true, field: 'zzz' })), parts[0]);
@@ -84,7 +84,7 @@ test('서류 이름으로 기능 분할을 고른다(doc=)', () => {
   assert.ok(docAreaNumber(ta, '부가가치세 신고서') <= 20);
   assert.ok(docAreaNumber(ta, '외부감사') >= 21);
   const adm = rd('SP_administrative-scrivener-assistant');
-  assert.ok(aNums(applySpModules('SP_administrative-scrivener-assistant', adm, { docWrite: true, doc: '건축허가' })).every(n => n >= 9));
+  assert.ok(aNums(applySpModules('SP_administrative-scrivener-assistant', adm, { docWrite: true, doc: '건축허가' })).every(n => n >= 6 && n <= 10));
   const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
   assert.match(h, /_modCtx\.doc = \(_qs\.get\('doc'\)/);
   assert.match(h, /docAreaNumber\(await _loadSpRawByKey\('SP_tax-accounting-assistant'/);
