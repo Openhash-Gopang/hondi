@@ -4052,6 +4052,36 @@ function _setSendBtnGenerating(active) {
   }
 }
 
+// 2026-12-12 SP 크기 안전장치(주피터 지시: 모든 SP·요청이 95K를 넘지 않게) — 요청 전체의 토큰을 바이트÷2.2로 어림해 기록하고,
+// 95K를 넘으면 가장 오래된 대화 이력부터 뺀다(system·마지막 user는 유지). 기록: window.__lastPromptTokens, 콘솔 [PromptSize].
+export const PROMPT_TOKEN_LIMIT = 95000;
+export function _estimatePromptTokens(messages) {
+  let bytes = 0;
+  for (const m of messages || []) {
+    const c = m && m.content;
+    if (typeof c === 'string') bytes += new TextEncoder().encode(c).length;
+    else if (Array.isArray(c)) for (const part of c) if (part && typeof part.text === 'string') bytes += new TextEncoder().encode(part.text).length;
+  }
+  return Math.round(bytes / 2.2);
+}
+export function _guardPromptSize(messages, limit = PROMPT_TOKEN_LIMIT) {
+  let out = messages;
+  let tokens = _estimatePromptTokens(out);
+  let dropped = 0;
+  while (tokens > limit && out.length > 2) {
+    const i = out.findIndex((m, k) => k > 0 && k < out.length - 1 && m.role !== 'system');
+    if (i < 0) break;
+    out = [...out.slice(0, i), ...out.slice(i + 1)];
+    dropped++;
+    tokens = _estimatePromptTokens(out);
+  }
+  try { window.__lastPromptTokens = tokens; } catch { /* 브라우저 밖이면 무시 */ }
+  console.log(`[PromptSize] 요청 약 ${(tokens / 1000).toFixed(1)}K 토큰(한도 ${limit / 1000}K)` + (dropped ? ` — 오래된 이력 ${dropped}개 제외` : ''));
+  if (tokens > limit) console.warn('[PromptSize] 이력을 모두 빼도 한도를 넘음 — system 또는 현재 입력이 너무 큼');
+  return out;
+}
+
+
 // callAI는 얇은 래퍼 — 실제 로직(_callAIInner)이 어떤 경로로 끝나든(정상 종료/
 // 에러/중지) try/finally가 버튼 상태와 AbortController를 항상 정리한다.
 // [2026-08-06 신설] 5번째 인자 onFailure — 오케스트레이션 홉으로 호출된 경우
@@ -5776,11 +5806,12 @@ async function _callAIInner(userText, imageFile = null, _preTab = null, modelTie
   const dialogs = history.slice(1);           // system 제외 대화
   const recent  = dialogs.slice(-18);         // 최근 18턴
 
-  const messages = [
+  let messages = [
     ...sysMsg,                                // ★ system (완전 정적 → DeepSeek 캐시 100%)
     ...recent.slice(0, -1),                   // 대화 이력 (userRecord 제외)
     { role: 'user', content: withBrevityNote(enhancedUserContent) }, // ★ 동적 ctx + 현재 질문 + 답변 길이 지침 (캐시 무관)
   ];
+  messages = _guardPromptSize(messages);      // 2026-12-12: 요청 전체(system+이력+동적 맥락)가 95K 토큰을 넘지 않게 한다
 
   // ── 호출 후보 목록 생성 (순차 페일오버) ──────────────────
   // 사용자가 등록한 BYOK provider들 순서대로 시도한 뒤, 마지막엔 항상

@@ -77,7 +77,7 @@ export function audit() {
   }
   // 직역 화면 밖에서 _loadSpByKey로 직접 쓰는 SP: INTEGRITY + UNIVERSAL-common + TASK-DELEGATION-GUIDE + CONTROL-TOWER-PRINCIPLE + 해당 SP(원문, 트림 없음)
   const pre = ['UNIVERSAL-INTEGRITY', 'UNIVERSAL-common', 'TASK-DELEGATION-GUIDE', 'CONTROL-TOWER-PRINCIPLE'].reduce((n, k) => n + (cat[k] && fs.existsSync(path.join(P, cat[k])) ? B(rd(k)) : 0), 0);
-  for (const key of ['SP_tax-accountant-assistant', 'SP_tax-accountant-saving-assistant', 'profile-assistant']) {
+  for (const key of ['SP_tax-accountant-assistant', 'SP_tax-accountant-saving-assistant', 'profile-assistant', 'AC-PRO-CORE', 'AC-SHADOW-CORE', 'AC-FLASH-EXECUTOR', 'AC-PRO-ASSIST', 'SP-01_klaw', 'SP-25_kmail', 'SP-10_kpublic']) {
     if (cat[key] && fs.existsSync(path.join(P, cat[key]))) rows.push({ id: key, mode: 'standalone', bytes: pre + B(rd(key)) });
   }
   for (const r of rows) { r.tokens = Math.round(r.bytes / BYTES_PER_TOKEN); r.name = `${r.id}|${r.mode}`; }
