@@ -80,6 +80,18 @@ export function audit() {
   for (const key of ['SP_tax-accountant-assistant', 'SP_tax-accountant-saving-assistant', 'profile-assistant', 'AC-PRO-CORE', 'AC-SHADOW-CORE', 'AC-FLASH-EXECUTOR', 'AC-PRO-ASSIST', 'SP-01_klaw', 'SP-25_kmail', 'SP-10_kpublic']) {
     if (cat[key] && fs.existsSync(path.join(P, cat[key]))) rows.push({ id: key, mode: 'standalone', bytes: pre + B(rd(key)) });
   }
+  // mail 저장소 ops/klaw-court — 가상 재판(K-Law)·K-Med·K-Intel·쟁점·증거 SP. worker.js의 DEFAULT_*_URL이 가리키는 현행 파일만 잰다(버전이 바뀌면 자동 추적).
+  const mailDir = process.env.MAIL_DIR || path.join(ROOT, '..', 'mail');
+  const court = path.join(mailDir, 'ops', 'klaw-court');
+  if (fs.existsSync(path.join(court, 'worker.js'))) {
+    const w = fs.readFileSync(path.join(court, 'worker.js'), 'utf8');
+    const f = n => { const m = w.match(new RegExp(`DEFAULT_${n}_URL\\s*=\\s*'[^']*/([^/']+)'`)); return m ? m[1] : null; };
+    const sz = n => { const x = f(n); return x && fs.existsSync(path.join(court, x)) ? { x, b: B(fs.readFileSync(path.join(court, x), 'utf8')) } : null; };
+    const [law, med, intel, iss, ev, mev] = ['SP', 'KMED_SP', 'KINTEL_SP', 'ISSUE_SP', 'EVIDENCE_SP', 'KMED_EVIDENCE'].map(sz);
+    for (const [id, parts] of [['court-klaw', [law]], ['court-kmed', [med]], ['court-kintel', [intel]], ['court-issue', [iss]], ['court-evidence', [ev]], ['court-evidence-kmed', [ev, mev]]]) {
+      if (parts.every(Boolean)) rows.push({ id: `${id}(${parts.map(p => p.x).join('+')})`, mode: 'mail', bytes: parts.reduce((n, p) => n + p.b, 0) });
+    }
+  } else console.log('[audit] mail 저장소(MAIL_DIR)가 없어 K-Law 법정 SP는 건너뜀');
   for (const r of rows) { r.tokens = Math.round(r.bytes / BYTES_PER_TOKEN); r.name = `${r.id}|${r.mode}`; }
   return rows.sort((a, b) => b.tokens - a.tokens);
 }

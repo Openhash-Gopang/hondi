@@ -14,12 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: Openhash-Gopang/mail, path: mail-repo }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: audit
         id: audit
         run: |
           set +e
+          export MAIL_DIR="$PWD/mail-repo"
           node scripts/audit-sp-size.mjs | tee audit.txt
           echo "code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
       - name: weekly report issue
