@@ -196,8 +196,69 @@ function replaceH2(text, re, note) {
   const body = lines.map((l, k) => (k === r[0][0] ? note : l));
   return removeRanges(body, [[r[0][0] + 1, r[0][1]], ...r.slice(1)]);
 }
-export function trimTaxAccountingConsult(text) { return replaceH2(text, /^## 부록 A /, TAX_ACCOUNTING_CONSULT_NOTE); }
-export function trimHospitalConsult(text) { return replaceH2(text, /^## STEP W /, HOSPITAL_CONSULT_NOTE); }
+export const TAX_ACCOUNTING_SPLIT_NOTE = { saving: '## STEP L (field=saving 화면에서는 제공하지 않음)\n사업자·사무소 연동은 이 화면에서 하지 않는다. 그런 요청이 오면 field 없는 세무·회계 상담 화면에서 하도록 한 줄로 안내한다.\n', business: '## STEP T (이 화면에서는 제공하지 않음)\n절세 최적화 트랙은 field=saving 화면에서 진행하도록 한 줄로 안내한다.\n' };
+export function trimTaxAccountingConsult(text, field) {
+  const saving = field === 'saving';
+  return replaceH2(replaceH2(text, /^## 부록 A /, TAX_ACCOUNTING_CONSULT_NOTE), saving ? /^## STEP L / : /^## STEP T /, saving ? TAX_ACCOUNTING_SPLIT_NOTE.saving : TAX_ACCOUNTING_SPLIT_NOTE.business);
+}
+export function trimHospitalConsult(text) {
+  return replaceH2(replaceH2(text, /^## STEP W /, HOSPITAL_CONSULT_NOTE), /^## 부록 A /, '## 부록 A — 문서 카탈로그 (상담 화면에서는 제공하지 않음)\n개별 서류의 작성 규칙은 이 상담 화면에서 다루지 않는다. 서류 작성 요청이 오면 서류 작성 화면(병원·의원 → 서류 작성하기)에서 작성하도록 한 줄로 안내한다.\n');
+}
+
+/**
+ * 기능 분할(2026-12-12, 주피터 지시: "90K가 넘는 SP는 기능을 둘 이상으로 분할"). 한 SP를 화면 주소의 `field` 값에 따라 둘로 쓴다.
+ * 서류 작성(docWrite) 모드의 부록 A(서류 카탈로그)를 A-n 번호 구간으로 나눠 해당 구간만 싣는다. 첫 항목이 기본값이다.
+ * 빠진 구간의 서류 요청은 작성하지 않고 해당 화면(field)으로 한 줄 안내한다. 기능은 어느 한 분할에 반드시 남는다.
+ */
+export const FIELD_SPLITS = {
+  'SP_hospital-assistant': {
+    doctor: { keep: n => n <= 9, label: '의사 서류(부록 A-1~A-9)' },
+    staff: { keep: n => n >= 10, label: '간호·원무 서류(부록 A-10~A-20)' },
+  },
+  'SP_administrative-scrivener-assistant': {
+    civil: { keep: n => n <= 8, label: '민원·신고·계약·권리관계 서류(부록 A-1~A-8)' },
+    permit: { keep: n => n >= 9, label: '인허가·신청·사무 서류(부록 A-9~A-22)' },
+  },
+  'SP_tax-accounting-tax-assistant': {
+    tax: { keep: n => n <= 10, label: '세무 서류 1(부록 A-1~A-10)' },
+    tax2: { keep: n => n >= 11, label: '세무 서류 2(부록 A-11~A-20)' },
+  },
+};
+export function trimByField(text, manifestKey, field) {
+  const spec = FIELD_SPLITS[manifestKey];
+  if (typeof text !== 'string' || !text || !spec) return text;
+  const names = Object.keys(spec);
+  const f = names.includes(field) ? field : names[0];
+  const lines = text.split('\n');
+  const r = findSections(lines, 3, l => { const m = /^### A-(\d+)\. /.exec(l); return !!m && !spec[f].keep(Number(m[1])); });
+  if (!r.length) return text;
+  const others = names.filter(n => n !== f).map(n => `${spec[n].label}는 field=${n} 화면`).join(', ');
+  const note = `\n> **기능 분할본(2026-12-12)**: 이 SP는 ${spec[f].label}만 다룬다. 다른 서류 요청이 오면 작성하지 않고 "${others}에서 작성하세요"로 한 줄 안내한다.\n`;
+  return insertAfterFirst(removeRanges(lines, r), /^## 부록 A /, note);
+}
+function insertAfterFirst(text, re, note) {
+  const lines = text.split('\n');
+  const i = lines.findIndex(l => re.test(l));
+  if (i < 0) return text;
+  lines.splice(i + 1, 0, note);
+  return lines.join('\n');
+}
+
+/**
+ * 변리사 보조 SP(SP_patent-attorney-assistant) 서류 작성 모드의 기능 분할: 기본은 출원 서류(부록 A)만, field=invention이면 발명 출원 트랙(STEP T)만.
+ */
+export function trimPatentAttorneyField(text, field) {
+  if (typeof text !== 'string' || !text) return text;
+  const lines = text.split('\n');
+  const invention = field === 'invention';
+  const r = findSections(lines, 2, l => (invention ? /^## 부록 [AB] / : /^## STEP T /).test(l));
+  if (!r.length) return text;
+  const note = invention
+    ? '\n> **기능 분할본(2026-12-12)**: 이 SP는 발명 출원 트랙(STEP T)만 다룬다. 개별 출원·심사 서류는 field 없는 변리사 서류 작성 화면에서 작성하도록 한 줄 안내한다.\n'
+    : '\n> **기능 분할본(2026-12-12)**: 이 SP는 개별 출원·심사 서류(부록 A)만 다룬다. 신규 발명의 출원 준비 전 과정(STEP T)은 field=invention 화면에서 진행하도록 한 줄 안내한다.\n';
+  const body = removeRanges(lines, r);
+  return insertAfterFirst(body, /^# /, note);
+}
 
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
@@ -241,7 +302,9 @@ export function applySpModules(manifestKey, text, ctx = {}) {
   if (manifestKey === 'UNIVERSAL-INTEGRITY') return trimIntegrity(text);
   if (manifestKey === 'SP_EXPERT_BASE') return trimExpertBase(text, ctx);
   if (manifestKey === 'SP_tax-accounting-assistant' && ctx.docWrite) return trimTaxAccountingDocWrite(text);
-  if (manifestKey === 'SP_tax-accounting' && ctx.consult) return trimTaxAccountingConsult(text);
+  if (ctx.docWrite && FIELD_SPLITS[manifestKey]) return trimByField(text, manifestKey, ctx.field);
+  if (ctx.docWrite && manifestKey === 'SP_patent-attorney-assistant') return trimPatentAttorneyField(text, ctx.field);
+  if (manifestKey === 'SP_tax-accounting' && ctx.consult) return trimTaxAccountingConsult(text, ctx.field);
   if (manifestKey === 'SP_hospital' && ctx.consult) return trimHospitalConsult(text);
   return text;
 }

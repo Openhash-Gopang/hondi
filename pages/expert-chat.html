@@ -318,6 +318,7 @@ function appendTyping() {
 async function composeExpertPrompt() {
   const _modCtx = { orchestration: false, ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() };
   _modCtx.docWrite = !_modCtx.full && _embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA);   // 임베드 서류 작성 모드: 상담용 공통 절을 더 뺀다   // 직접 상담 경로: 하위 호출 조항(C41)과 비(非)변리사의 지식재산처 전용 절은 뺀다
+  _modCtx.field = _qs.get('field') || '';   // 2026-12-12 기능 분할(SP 95K 상한): 화면 주소의 field가 같은 직역 SP의 어느 기능을 싣는지 정한다
   _modCtx.consult = !_modCtx.full && !_modCtx.docWrite;   // 상담 모드(비임베드 또는 서류 작성 직역이 아닌 임베드)
   const jobs = []; // 2026-11-04: SP 계층을 동시에 받는다(순차 10.1초 → 병렬 약 2초). 조립 순서와 하드 실패 원칙은 그대로.
 
