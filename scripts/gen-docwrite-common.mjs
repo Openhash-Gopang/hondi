@@ -61,8 +61,8 @@ export function dropSpans(text, spans = []) {
   return lines.join('\n');
 }
 
-export function selectLayer(spec, raw) {
-  const text = applySpModules(spec.key, stripSpHistory(raw), { docWrite: true, ip: false });
+export function selectLayer(spec, raw, ctx = { docWrite: true, ip: false }) {
+  const text = applySpModules(spec.key, stripSpHistory(raw), ctx);
   const kept = splitH2(text).filter(p => p.head === null || !spec.dropH2.some(re => re.test(p.head)));
   // 머리말(첫 ## 앞)은 문서 제목 한 줄만 남긴다 — 나머지는 적용 범위·배경·보정 경위 같은 유지보수 서술이다.
   const first = kept[0] && kept[0].head === null ? kept[0] : null;

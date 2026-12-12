@@ -35,5 +35,5 @@ test('expert-chat: 서류 작성 모드는 SP_DOCWRITE_COMMON 한 파일만 싣�
   const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
   assert.match(h, /_modCtx\.docWrite = !_modCtx\.full && _embedOn\(\) && _PRO_WRITE_PERSONAS\.has\(PERSONA\);/);
   assert.match(h, /if \(_modCtx\.docWrite\) \{\s*jobs\.push\(_loadSpRawByKey\(DOCWRITE_COMMON_KEY/);
-  assert.match(h, /if \(!_modCtx\.docWrite\) \{[^]*?EXPERT_BASE_KEY/);
+  assert.match(h, /if \(!_modCtx\.docWrite && !_modCtx\.consult\) \{[^]*?EXPERT_BASE_KEY/);
 });

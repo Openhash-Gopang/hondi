@@ -171,6 +171,7 @@ import { EXPERT_REGISTRY, UNIVERSAL_INTEGRITY_KEY, COMMON_GUARDRAILS_KEY,
 // _loadSpRawByKey(원문만, 자동 결합 없음)로 받아 정확히 한 번만 조립한다.
 import { _loadSpByKey, _loadSpRawByKey } from '/src/gopang/ai/manifest-loader.js';
 const DOCWRITE_COMMON_KEY = 'SP_DOCWRITE_COMMON';
+const CONSULT_COMMON_KEY = 'SP_CONSULT_COMMON';
 import { applySpModules, chainKeysOf, isIpChain, measureFull } from '/src/gopang/ai/sp-modules.js';   // 2026-12-12 SP 토큰 절감: 이 대화에 필요 없는 절 제외(sp_full=1이면 전체)
 import { _missingNextStepMarker, _needsDocForm } from '/src/gopang/ai/expert-session.js';
 import { DOC_FORM_KEY } from '/src/gopang/ai/expert-registry.js';
@@ -317,6 +318,7 @@ function appendTyping() {
 async function composeExpertPrompt() {
   const _modCtx = { orchestration: false, ip: isIpChain(chainKeysOf(def, EXPERT_REGISTRY)), full: measureFull() };
   _modCtx.docWrite = !_modCtx.full && _embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA);   // 임베드 서류 작성 모드: 상담용 공통 절을 더 뺀다   // 직접 상담 경로: 하위 호출 조항(C41)과 비(非)변리사의 지식재산처 전용 절은 뺀다
+  _modCtx.consult = !_modCtx.full && !_modCtx.docWrite;   // 상담 모드(비임베드 또는 서류 작성 직역이 아닌 임베드)
   const jobs = []; // 2026-11-04: SP 계층을 동시에 받는다(순차 10.1초 → 병렬 약 2초). 조립 순서와 하드 실패 원칙은 그대로.
 
   // 2026-12-12 서류 작성 전용 공통 SP: 임베드 서류 작성(평면 -assistant 리프)은 상담용 공통층 다섯 겹 대신
@@ -324,6 +326,10 @@ async function composeExpertPrompt() {
   if (_modCtx.docWrite) {
     jobs.push(_loadSpRawByKey(DOCWRITE_COMMON_KEY, 'SP_DOCWRITE_COMMON')
       .catch(e => { throw new Error('SP_DOCWRITE_COMMON 로드 실패: ' + e.message); }));
+  } else if (_modCtx.consult) {
+    // 2026-12-12 상담 공통 SP: 상담 모드도 공통층 다섯 겹 대신 scripts/gen-consult-common.mjs가 만든 SP_CONSULT_COMMON 한 파일을 싣는다. 되돌리기: sp_full=1.
+    jobs.push(_loadSpRawByKey(CONSULT_COMMON_KEY, 'SP_CONSULT_COMMON')
+      .catch(e => { throw new Error('SP_CONSULT_COMMON 로드 실패: ' + e.message); }));
   } else {
     jobs.push(_loadSpByKey(UNIVERSAL_INTEGRITY_KEY, 'UNIVERSAL-INTEGRITY').then(t => applySpModules('UNIVERSAL-INTEGRITY', t, _modCtx))
       .catch(e => { throw new Error('UNIVERSAL-INTEGRITY 로드 실패: ' + e.message); }));
@@ -356,7 +362,7 @@ async function composeExpertPrompt() {
   // 패턴(_composeExpertPrompt()의 "실패해도 console.warn만 남기고 계속
   // 진행" 패턴과 의도적으로 다름 — 위 2026-08-06 주석이 그 이유를 이미
   // 설명하고 있다)은 그대로 유지한다.
-  if (!_modCtx.docWrite) {   // 서류 작성 모드는 SP_DOCWRITE_COMMON이 EXPERT_BASE 필요 절을 이미 담았다
+  if (!_modCtx.docWrite && !_modCtx.consult) {   // 서류 작성·상담 모드는 각 공통 SP가 EXPERT_BASE 필요 절을 이미 담았다
     jobs.push(_loadSpRawByKey(EXPERT_BASE_KEY, 'EXPERT_BASE').then(t => applySpModules('SP_EXPERT_BASE', t, _modCtx))
       .catch(e => { throw new Error('EXPERT_BASE 로드 실패: ' + e.message); }));
   }
