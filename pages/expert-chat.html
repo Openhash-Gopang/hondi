@@ -370,7 +370,7 @@ async function composeExpertPrompt() {
   // 2026-10-14 신설 — 서류를 작성하는 직역에만 서식 SP(SP_DOC_FORM)를 EXPERT_BASE 다음에 한 번 결합한다.
   // expert-session.js의 _composeExpertPrompt()에는 이미 있었지만 이 페이지는 독립 구현이라 빠져 있었다.
   // 서식 SP가 없어도 상담은 가능하므로 실패해도 경고만 남기고 진행한다(다른 계층과 달리 throw 하지 않음).
-  if (_needsDocForm(def)) {
+  if (_needsDocForm(def) && !(_modCtx.consult && PERSONA === 'tax-accounting')) {   // 2026-12-12 세무·회계 상담은 서식 SP를 싣지 않는다(100K 이하). 서류 작성 화면은 그대로
     jobs.push(_loadSpRawByKey(DOC_FORM_KEY, 'DOC_FORM').then(t => applySpModules(DOC_FORM_KEY, t, _modCtx)).catch(e => { console.warn('[Expert] DOC_FORM 로드 실패:', e.message); return null; }));
   }
 
