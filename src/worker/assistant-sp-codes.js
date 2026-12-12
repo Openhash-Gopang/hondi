@@ -137,6 +137,8 @@ export const ASSISTANT_SP_CODES = {
   "SP-ENG-17": "surveying-engineer",
   "SP-FIN-09": "tax-accountant",
   "SP-FIN-11": "tax-accounting",
+  "SP-FIN-11A": "tax-accounting-accounting",
+  "SP-FIN-11T": "tax-accounting-tax",
   "SP-TOUR-01A": "tour-guide",
   "SP-HEALTH-18A": "traditional-medicine-doctor",
   "SP-LANG-01A": "translator-interpreter",

@@ -403,7 +403,9 @@ async function composeExpertPrompt() {
   }
 
   // 2026-10-21: 법무사·행정사(2026-10-27 변호사 추가) 서류 작성하기(임베드)는 전문가용(-assistant) SP 를 쓴다 — 서류 작성 도구(STEP C·W)는 거기에만 있다.
-  const _spKey = (_embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA)) ? def.key + '-assistant' : def.key;
+  let _spKey = (_embedOn() && _PRO_WRITE_PERSONAS.has(PERSONA)) ? def.key + '-assistant' : def.key;
+  // 2026-12-12 세무·회계 분리: 서류 작성(임베드)은 세무 SP와 회계 SP 중 하나만 싣는다. 회계는 &field=accounting 으로 고르고 기본은 세무다. 되돌리기: sp_full=1.
+  if (_modCtx.docWrite && PERSONA === 'tax-accounting') _spKey = _qs.get('field') === 'accounting' ? 'SP_tax-accounting-accounting-assistant' : 'SP_tax-accounting-tax-assistant';
   window.__PRO_ASSISTANT_SP = _spKey !== def.key;
   jobs.push(_loadSpRawByKey(_spKey, def.label).then(t => applySpModules(_spKey, t, _modCtx))   // 2026-12-12 세무·회계는 서류 작성 모드에서 STEP L·T 등을 뺀다
     .catch(e => { throw new Error(`${def.label} SP 로드 실패: ` + e.message); }));
