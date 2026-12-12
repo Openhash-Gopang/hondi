@@ -201,7 +201,7 @@ export function trimHospitalConsult(text) { return replaceH2(text, /^## STEP W /
 
 /** 직역 키 체인(자기 자신 + 조상)에 변리사 계열이 있는가 */
 export function isIpChain(chainKeys) {
-  return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^patent-attorney(?:-|$)/.test(k));
+  return Array.isArray(chainKeys) && chainKeys.some(k => typeof k === 'string' && /^(?:SP_)?patent-attorney(?:-|$)/.test(k));
 }
 
 /** def 자신과 조상의 key 목록(순환·과잉 방지: 최대 6단) */

@@ -8831,7 +8831,7 @@ function _withGovDraftNotice(content) {
 async function _generateGovDraftSP(env, institution, task, tierHint, ctx, riskTier) {
   const REPO_RAW = 'https://raw.githubusercontent.com/Openhash-Gopang/hondi/main';
   // SP-AUTHOR 최신본을 정본으로 매번 fetch(하드코딩 사본 금지 원칙 유지).
-  const authorRes = await fetch(`${REPO_RAW}/prompts/SP-AUTHOR_v1_15.md`, { cache: 'no-cache' });
+  const authorRes = await fetch(`${REPO_RAW}/prompts/SP-AUTHOR_v1_16.md`, { cache: 'no-cache' });
   if (!authorRes.ok) throw new Error(`SP-AUTHOR 정본 fetch 실패 (HTTP ${authorRes.status})`);
   const authorSP = await authorRes.text();
 
