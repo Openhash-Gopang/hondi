@@ -70,3 +70,32 @@ test('expert-chat: field를 조립 컨텍스트로 넘긴다', () => {
   const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
   assert.match(h, /_modCtx\.field = _qs\.get\('field'\) \|\| ''/);
 });
+
+import { docAreaNumber } from '../gopang/ai/sp-modules.js';
+test('서류 이름으로 기능 분할을 고른다(doc=)', () => {
+  const hos = rd('SP_hospital-assistant');
+  assert.ok(docAreaNumber(hos, '진단서') <= 9);
+  assert.ok(docAreaNumber(hos, '간호기록지') >= 10 || docAreaNumber(hos, '간호기록') >= 10);
+  assert.ok(aNums(applySpModules('SP_hospital-assistant', hos, { docWrite: true, doc: '진료비 수납' })).every(n => n >= 10));
+  assert.ok(aNums(applySpModules('SP_hospital-assistant', hos, { docWrite: true, doc: '진단서' })).every(n => n <= 9));
+  assert.ok(aNums(applySpModules('SP_hospital-assistant', hos, { docWrite: true, field: 'doctor', doc: '진료비 수납' })).every(n => n <= 9), 'field가 doc보다 우선');
+  assert.equal(docAreaNumber(hos, '없는서류이름xyz'), null);
+  const ta = rd('SP_tax-accounting');
+  assert.ok(docAreaNumber(ta, '부가가치세 신고서') <= 20);
+  assert.ok(docAreaNumber(ta, '외부감사') >= 21);
+  const adm = rd('SP_administrative-scrivener-assistant');
+  assert.ok(aNums(applySpModules('SP_administrative-scrivener-assistant', adm, { docWrite: true, doc: '건축허가' })).every(n => n >= 9));
+  const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
+  assert.match(h, /_modCtx\.doc = \(_qs\.get\('doc'\)/);
+  assert.match(h, /docAreaNumber\(await _loadSpRawByKey\('SP_tax-accounting-assistant'/);
+});
+
+test('변호사 상위 SP는 세부분야의 조상으로 실릴 때 STEP R-1v를 뺀다', () => {
+  const raw = rd('SP_lawyer');
+  const anc = applySpModules('SP_lawyer', raw, { ancestor: true }), self = applySpModules('SP_lawyer', raw, {});
+  assert.ok(!anc.includes('## STEP R-1v —') && anc.includes('## STEP R-1v (세부분야 화면에서는 제공하지 않음)'));
+  assert.equal(self, raw);
+  assert.ok(Buffer.byteLength(raw) - Buffer.byteLength(anc) > 7000);
+  const h = fs.readFileSync(path.join(ROOT, 'pages/expert-chat.html'), 'utf8');
+  assert.match(h, /applySpModules\(ancestorDef\.key, t, \{ \.\.\._modCtx, ancestor: true \}\)/);
+});
