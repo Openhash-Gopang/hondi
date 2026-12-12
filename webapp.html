@@ -5733,7 +5733,7 @@ function _messagesWithLocation(historyArr) {
         const rows = [...msgList.querySelectorAll('.msg-row.ai .bubble')], last = rows[rows.length - 1];
         done(String((last && last.textContent) || '').slice(0, 4000));
       } else if (d.type === 'hondi-embed-sp-ask') {
-        const id = String(d.id || '').slice(0, 40), text = String(d.text || '').trim().slice(0, 2000);
+        const id = String(d.id || '').slice(0, 40), text = String(d.text || '').trim().slice(0, 12000);
         if (!id || !text) return;
         const fail = (m) => _spPost(e, { type: 'hondi-embed-sp-reply', id, text: m });
         if (!window.__hondiEmbedSp) { fail('이 기관의 상담은 준비 중입니다.'); return; }
