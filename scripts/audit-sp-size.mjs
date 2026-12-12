@@ -52,17 +52,22 @@ export function audit() {
       // 상담 모드
       let t = consultCommon + (def.needsMedicalSafety ? med : 0);
       for (const d of chain) t += B(rd(d.key));
-      t += B(M.applySpModules(def.key, rd(def.key), { consult: true }));
-      if (nd && id !== 'tax-accounting') t += df(ip);
-      rows.push({ id, mode: 'consult', bytes: t });
+      const cf = id === 'tax-accounting' ? ['', 'saving'] : [''];
+      for (const f of cf) {
+        const tt = t + B(M.applySpModules(def.key, rd(def.key), { consult: true, field: f })) + (nd && id !== 'tax-accounting' ? df(ip) : 0);
+        rows.push({ id: f ? `${id}#${f}` : id, mode: 'consult', bytes: tt });
+      }
       // 서류 작성 모드
       if (WRITE.has(id)) {
         let key = def.key + '-assistant';
         if (id === 'tax-accounting') key = 'SP_tax-accounting-tax-assistant';
         if (!cat[key]) continue;
-        let w = docCommon + (def.needsMedicalSafety ? med : 0) + (nd ? df(ip) : 0);
-        w += B(M.applySpModules(key, rd(key), { docWrite: true }));
-        rows.push({ id, mode: 'docwrite', bytes: w });
+        const base = docCommon + (def.needsMedicalSafety ? med : 0) + (nd ? df(ip) : 0);
+        const fields = M.FIELD_SPLITS[key] ? Object.keys(M.FIELD_SPLITS[key]) : key === 'SP_patent-attorney-assistant' ? ['', 'invention'] : [''];
+        for (const f of fields) {
+          const w = base + B(M.applySpModules(key, rd(key), { docWrite: true, field: f }));
+          rows.push({ id: f && !(M.FIELD_SPLITS[key] && f === fields[0]) ? `${id}#${f}` : id, mode: 'docwrite', bytes: w });
+        }
         if (id === 'tax-accounting') {
           const a = docCommon + df(ip) + B(rd('SP_tax-accounting-accounting-assistant'));
           rows.push({ id: 'tax-accounting(회계)', mode: 'docwrite', bytes: a });
@@ -70,9 +75,10 @@ export function audit() {
       }
     } catch { /* 파일 없는 항목은 건너뜀 */ }
   }
-  // 직역 화면 밖에서 직접 쓰는 SP(서류 작성 공통 + 해당 SP)
-  for (const key of ['SP_tax-accountant-assistant', 'SP_profile-assistant', 'profile-assistant']) {
-    if (cat[key] && fs.existsSync(path.join(P, cat[key]))) rows.push({ id: key, mode: 'standalone', bytes: docCommon + df(false) + B(rd(key)) });
+  // 직역 화면 밖에서 _loadSpByKey로 직접 쓰는 SP: INTEGRITY + UNIVERSAL-common + TASK-DELEGATION-GUIDE + CONTROL-TOWER-PRINCIPLE + 해당 SP(원문, 트림 없음)
+  const pre = ['UNIVERSAL-INTEGRITY', 'UNIVERSAL-common', 'TASK-DELEGATION-GUIDE', 'CONTROL-TOWER-PRINCIPLE'].reduce((n, k) => n + (cat[k] && fs.existsSync(path.join(P, cat[k])) ? B(rd(k)) : 0), 0);
+  for (const key of ['SP_tax-accountant-assistant', 'SP_tax-accountant-saving-assistant', 'profile-assistant']) {
+    if (cat[key] && fs.existsSync(path.join(P, cat[key]))) rows.push({ id: key, mode: 'standalone', bytes: pre + B(rd(key)) });
   }
   for (const r of rows) { r.tokens = Math.round(r.bytes / BYTES_PER_TOKEN); r.name = `${r.id}|${r.mode}`; }
   return rows.sort((a, b) => b.tokens - a.tokens);
