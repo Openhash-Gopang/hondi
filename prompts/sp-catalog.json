@@ -888,5 +888,6 @@
   "AGENCY-PROPOSAL-VERIFY": "AGENCY-PROPOSAL-VERIFY_v1_0.md",
   "SP_DOCWRITE_COMMON": "SP_docwrite_common_v1_0.md",
   "SP_tax-accounting-tax-assistant": "SP_tax-accounting-tax-assistant_v1_0.md",
-  "SP_tax-accounting-accounting-assistant": "SP_tax-accounting-accounting-assistant_v1_0.md"
+  "SP_tax-accounting-accounting-assistant": "SP_tax-accounting-accounting-assistant_v1_0.md",
+  "SP_CONSULT_COMMON": "SP_consult_common_v1_0.md"
 }
